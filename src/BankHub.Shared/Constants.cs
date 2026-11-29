@@ -1,0 +1,24 @@
+﻿namespace BankHub.Shared;
+
+/// <summary>Общие константы системы, используемые и сервером, и клиентом.</summary>
+public static class Constants
+{
+    public const int DefaultPort = 5050;
+    public const int MaxFrameBytes = 4_194_304;
+    public const decimal MaxTransferAmount = 100_000m;
+    public const decimal MaxDailyLimit = 1_000_000m;
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 200;
+    public const int StatementMaxRows = 1000;
+    public const int StatementMaxDays = 366;
+    public const int ReportMaxDays = 366;
+    public const int PingIntervalSeconds = 30;
+    public const int RequestTimeoutSeconds = 10;
+    public const int ConnectTimeoutSeconds = 5;
+
+    /// <summary>Допустимые коды валют счетов.</summary>
+    public static readonly string[] Currencies = ["BYN", "USD", "EUR"];
+
+    /// <summary>Фиксированный список категорий сервисов.</summary>
+    public static readonly string[] ServiceCategories = ["Основные", "Информирование", "Платежи", "Карты", "Поддержка"];
+}

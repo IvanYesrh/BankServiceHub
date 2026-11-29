@@ -1,0 +1,34 @@
+﻿namespace BankHub.Shared.Protocol;
+
+/// <summary>Коды действий журнала аудита.</summary>
+public static class AuditActions
+{
+    public const string LoginSuccess = "LOGIN_SUCCESS";
+    public const string LoginFailed = "LOGIN_FAILED";
+    public const string LoginLocked = "LOGIN_LOCKED";
+    public const string Logout = "LOGOUT";
+    public const string SessionReplaced = "SESSION_REPLACED";
+    public const string SessionTimeout = "SESSION_TIMEOUT";
+    public const string Disconnect = "DISCONNECT";
+    public const string Register = "REGISTER";
+    public const string PasswordChange = "PASSWORD_CHANGE";
+    public const string PasswordReset = "PASSWORD_RESET";
+    public const string ProfileUpdate = "PROFILE_UPDATE";
+    public const string Transfer = "TRANSFER";
+    public const string Deposit = "DEPOSIT";
+    public const string LimitChange = "LIMIT_CHANGE";
+    public const string ServiceCreate = "SERVICE_CREATE";
+    public const string ServiceUpdate = "SERVICE_UPDATE";
+    public const string ServiceDisconnect = "SERVICE_DISCONNECT";
+    public const string ApplicationCreate = "APPLICATION_CREATE";
+    public const string ApplicationReview = "APPLICATION_REVIEW";
+    public const string ApplicationApprove = "APPLICATION_APPROVE";
+    public const string ApplicationReject = "APPLICATION_REJECT";
+    public const string ClientBlock = "CLIENT_BLOCK";
+    public const string ClientUnblock = "CLIENT_UNBLOCK";
+    public const string UserCreate = "USER_CREATE";
+    public const string UserUpdate = "USER_UPDATE";
+    public const string UserBlock = "USER_BLOCK";
+    public const string UserUnblock = "USER_UNBLOCK";
+    public const string AccessDenied = "ACCESS_DENIED";
+}

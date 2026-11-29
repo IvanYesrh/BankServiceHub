@@ -1,0 +1,58 @@
+﻿namespace BankHub.Shared.Protocol;
+
+/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 40 действий.</summary>
+public static class ActionNames
+{
+    public const string SysPing = "sys.ping";
+
+    public const string AuthLogin = "auth.login";
+    public const string AuthRegister = "auth.register";
+    public const string AuthLogout = "auth.logout";
+    public const string AuthChangePassword = "auth.changePassword";
+
+    public const string ProfileGet = "profile.get";
+    public const string ProfileUpdate = "profile.update";
+
+    public const string AccountsMy = "accounts.my";
+    public const string AccountsTransactions = "accounts.transactions";
+    public const string AccountsStatement = "accounts.statement";
+    public const string AccountsDeposit = "accounts.deposit";
+    public const string AccountsSetLimit = "accounts.setLimit";
+
+    public const string TransfersExecute = "transfers.execute";
+
+    public const string ServicesList = "services.list";
+    public const string ServicesMy = "services.my";
+    public const string ServicesDisconnect = "services.disconnect";
+    public const string ServicesSave = "services.save";
+
+    public const string ApplicationsCreate = "applications.create";
+    public const string ApplicationsMy = "applications.my";
+    public const string ApplicationsQueue = "applications.queue";
+    public const string ApplicationsGet = "applications.get";
+    public const string ApplicationsTakeInReview = "applications.takeInReview";
+    public const string ApplicationsDecide = "applications.decide";
+
+    public const string ClientsSearch = "clients.search";
+    public const string ClientsGet = "clients.get";
+    public const string ClientsSetBlocked = "clients.setBlocked";
+
+    public const string OperationsList = "operations.list";
+
+    public const string NotificationsList = "notifications.list";
+    public const string NotificationsUnreadCount = "notifications.unreadCount";
+    public const string NotificationsMarkRead = "notifications.markRead";
+    public const string NotificationsMarkAllRead = "notifications.markAllRead";
+
+    public const string ReportsApplications = "reports.applications";
+    public const string ReportsOperations = "reports.operations";
+    public const string ReportsAdminStats = "reports.adminStats";
+
+    public const string UsersList = "users.list";
+    public const string UsersCreate = "users.create";
+    public const string UsersUpdate = "users.update";
+    public const string UsersSetBlocked = "users.setBlocked";
+    public const string UsersResetPassword = "users.resetPassword";
+
+    public const string AuditList = "audit.list";
+}

@@ -1,0 +1,147 @@
+﻿using BankHub.Server.Data.Entities;
+using BankHub.Shared;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace BankHub.Server.Data;
+
+/// <summary>Контекст базы данных BankServiceHub (создаётся на каждый запрос).</summary>
+public class BankDbContext : DbContext
+{
+    private static readonly ValueConverter<DateTime, DateTime> UtcConverter = new(
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private static readonly ValueConverter<DateTime?, DateTime?> NullableUtcConverter = new(
+        v => v.HasValue && v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : v,
+        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+    public BankDbContext(DbContextOptions<BankDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Client> Clients => Set<Client>();
+
+    public DbSet<Service> Services => Set<Service>();
+
+    public DbSet<ClientService> ClientServices => Set<ClientService>();
+
+    public DbSet<Account> Accounts => Set<Account>();
+
+    public DbSet<Application> Applications => Set<Application>();
+
+    public DbSet<BankTransaction> Transactions => Set<BankTransaction>();
+
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(e =>
+        {
+            e.HasIndex(x => x.Login).IsUnique();
+            e.Property(x => x.Status).HasDefaultValue(UserStatus.Active);
+            e.Property(x => x.FailedAttempts).HasDefaultValue(0);
+        });
+
+        modelBuilder.Entity<Client>(e =>
+        {
+            e.HasIndex(x => x.Passport).IsUnique();
+            e.HasIndex(x => x.Phone).IsUnique();
+            e.Property(x => x.BirthDate).HasColumnType("date");
+            e.HasOne(x => x.User).WithOne(u => u.Client)
+                .HasForeignKey<Client>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Service>(e =>
+        {
+            e.ToTable("Services", t => t.HasCheckConstraint("CK_Services_MonthlyFee", "[MonthlyFee] >= 0"));
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<ClientService>(e =>
+        {
+            e.HasOne(x => x.Client).WithMany(c => c.ClientServices)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Service).WithMany(s => s.ClientServices)
+                .HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ClientId, x.ServiceId }).IsUnique().HasFilter("[Status] = 1");
+        });
+
+        modelBuilder.Entity<Account>(e =>
+        {
+            e.ToTable("Accounts", t =>
+            {
+                t.HasCheckConstraint("CK_Accounts_Balance", "[Balance] >= 0");
+                t.HasCheckConstraint("CK_Accounts_DailyLimit", "[DailyLimit] > 0");
+            });
+            e.HasIndex(x => x.Number).IsUnique();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasOne(x => x.Client).WithMany(c => c.Accounts)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Application>(e =>
+        {
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasOne(x => x.Client).WithMany(c => c.Applications)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Service).WithMany(s => s.Applications)
+                .HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Operator).WithMany()
+                .HasForeignKey(x => x.OperatorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankTransaction>(e =>
+        {
+            e.ToTable("Transactions", t => t.HasCheckConstraint("CK_Transactions_Amount", "[Amount] > 0"));
+            e.HasIndex(x => new { x.FromAccountId, x.CreatedAt });
+            e.HasIndex(x => new { x.ToAccountId, x.CreatedAt });
+            e.HasOne(x => x.FromAccount).WithMany(a => a.OutgoingTransactions)
+                .HasForeignKey(x => x.FromAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ToAccount).WithMany(a => a.IncomingTransactions)
+                .HasForeignKey(x => x.ToAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.InitiatedByUser).WithMany()
+                .HasForeignKey(x => x.InitiatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Notification>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.IsRead });
+            e.Property(x => x.IsRead).HasDefaultValue(false);
+            e.HasOne(x => x.User).WithMany(u => u.Notifications)
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.HasIndex(x => x.CreatedAt);
+            e.HasOne(x => x.User).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        ApplyUtcDates(modelBuilder);
+    }
+
+    /// <summary>Даты из БД читаются с Kind=Utc.</summary>
+    private static void ApplyUtcDates(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                if (property.ClrType == typeof(DateTime))
+                {
+                    property.SetValueConverter(UtcConverter);
+                }
+                else if (property.ClrType == typeof(DateTime?))
+                {
+                    property.SetValueConverter(NullableUtcConverter);
+                }
+            }
+        }
+    }
+}

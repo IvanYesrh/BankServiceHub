@@ -1,0 +1,47 @@
+﻿namespace BankHub.Shared.Dto;
+
+/// <summary>Базовый запрос со списком и постраничной выдачей.</summary>
+public class PageRequest
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = Constants.DefaultPageSize;
+
+    /// <summary>Приводит номер страницы к значению не меньше 1, а размер страницы к диапазону 1…MaxPageSize.</summary>
+    public void Normalize()
+    {
+        if (Page < 1)
+        {
+            Page = 1;
+        }
+
+        if (PageSize < 1)
+        {
+            PageSize = Constants.DefaultPageSize;
+        }
+        else if (PageSize > Constants.MaxPageSize)
+        {
+            PageSize = Constants.MaxPageSize;
+        }
+    }
+}
+
+/// <summary>Страница результатов списка.</summary>
+public class PagedResult<T>
+{
+    public List<T> Items { get; set; } = new();
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public int TotalCount { get; set; }
+}
+
+/// <summary>Запрос с идентификатором объекта.</summary>
+public class IdRequest
+{
+    public int Id { get; set; }
+}
+
+/// <summary>Результат sys.ping: время сервера (UTC).</summary>
+public class PingResult
+{
+    public DateTime Time { get; set; }
+}

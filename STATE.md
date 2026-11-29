@@ -1,0 +1,207 @@
+# STATE
+
+Проект: BankServiceHub. ТЗ: версия 1.5. Платформа: .NET 10 (`net10.0`, клиент `net10.0-windows`), C# 14.
+
+## Статус подэтапов
+
+| Подэтап | Статус | Примечание |
+| --- | --- | --- |
+| S0 | готов | Каркас решения; сборка проверена заказчиком: `dotnet build BankServiceHub.slnx` — успешно (Shared, ProtocolTester, Server) |
+| S1a | готов | Shared: Enums, Constants, Protocol/*; выдан, сборку проверяет человек |
+| S1b | готов | Shared: Dto/*, Validators; выдан, сборку проверяет человек |
+| S2a | готов | Server: ServerSettings, Entities/*, BankDbContext; выдан, сборку проверяет человек |
+| S2b | готов | Server: PasswordHasher, AccountNumberGenerator, DbSeeder, appsettings.json; выдан, сборку проверяет человек |
+| S3a | не начат | Server: Log, ServerStats, AuditService, Session, ClientConnection, SessionManager |
+| S3b | не начат | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers |
+| S3c | не начат | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`) |
+| S3d | не начат | ProtocolTester: ping, login, send, push, load |
+| S4a | не начат | AuthHandlers, ProfileHandlers |
+| S4b | не начат | TransferService |
+| S4c | не начат | AccountHandlers (эталон обработчика), TransferHandlers |
+| S4d | не начат | NotificationHandlers, ServiceHandlers |
+| S5a | не начат | ApplicationHandlers |
+| S5b | не начат | ClientHandlers, OperationHandlers |
+| S6a | не начат | ReportHandlers |
+| S6b | не начат | UserHandlers, AuditHandlers |
+| S6c | не начат | ProtocolTester: smoke |
+| S7a | не начат | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates |
+| S7b | не начат | Client: Buttons, Inputs, DataGrid, подключение в App.xaml |
+| S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, Hint, AppState |
+| S7d | не начат | Client: DialogService, DialogWindow, ToastService, FileDialogService, PagerControl, EmptyStateControl |
+| S8a | не начат | NetworkClient, ApiClient |
+| S8b | не начат | RegisterView + RegisterViewModel |
+| S8c | не начат | LoginWindow + LoginViewModel, App (запуск LoginWindow) |
+| S8d | не начат | MainWindow, ShellViewModel, MenuItemViewModel, MenuCatalog, App (окончательный) |
+| S9a | не начат | ProfileView (эталон страницы) |
+| S9b | не начат | DashboardView |
+| S9c | не начат | AccountsView (без экспорта CSV) |
+| S9d | не начат | TransferView |
+| S9e | не начат | ServicesView, ConnectServiceDialog |
+| S9f | не начат | MyApplicationsView, OpenAccountDialog |
+| S10a | не начат | DepositDialog (эталон диалога), LimitDialog, BlockReasonDialog |
+| S10b | не начат | ClientsView, ClientDetailDialog |
+| S10c | не начат | QueueView |
+| S11a | не начат | UsersView, UserEditDialog, ResetPasswordDialog |
+| S11b | не начат | AuditView (конец P0) |
+| S12a | не начат (P1) | NotificationsView |
+| S12b | не начат (P1) | OperationsView |
+| S12c | не начат (P1) | ServicesAdminView, ServiceEditDialog |
+| S12d | не начат (P1) | AdminDashboardView |
+| S12e | не начат (P1) | Экспорт CSV в AccountsView |
+| S13 | не начат (P2) | ReportsView |
+| S14a | не начат (P2) | README, docs/test-cases.md, docs/db-description.md |
+| S14b | не начат (P2) | docs/traceability-matrix.md, class-descriptions.md, screens.md |
+| S14c | не начат (P2) | docs/diagrams/*.puml |
+| S15 | не начат (P2) | Итоговое ревью |
+
+## Выданные файлы
+
+- BankServiceHub.slnx
+- global.json
+- Directory.Build.props
+- .editorconfig
+- .gitignore
+- README.md (заготовка)
+- STATE.md
+- src/BankHub.Shared/BankHub.Shared.csproj
+- src/BankHub.Server/BankHub.Server.csproj
+- src/BankHub.Server/Program.cs (временный, будет заменён в S3c)
+- src/BankHub.ProtocolTester/BankHub.ProtocolTester.csproj
+- src/BankHub.ProtocolTester/Program.cs (временный, будет заменён в S3d и S6c)
+- src/BankHub.Shared/Enums.cs
+- src/BankHub.Shared/Constants.cs
+- src/BankHub.Shared/Protocol/Frame.cs
+- src/BankHub.Shared/Protocol/FrameCodec.cs
+- src/BankHub.Shared/Protocol/Serializer.cs
+- src/BankHub.Shared/Protocol/ActionNames.cs
+- src/BankHub.Shared/Protocol/EventNames.cs
+- src/BankHub.Shared/Protocol/ErrorCodes.cs
+- src/BankHub.Shared/Protocol/AuditActions.cs
+- src/BankHub.Shared/Protocol/ApiException.cs
+- src/BankHub.Shared/Dto/Common.cs
+- src/BankHub.Shared/Dto/Auth.cs
+- src/BankHub.Shared/Dto/Accounts.cs
+- src/BankHub.Shared/Dto/Services.cs
+- src/BankHub.Shared/Dto/Applications.cs
+- src/BankHub.Shared/Dto/Clients.cs
+- src/BankHub.Shared/Dto/Notifications.cs
+- src/BankHub.Shared/Dto/Reports.cs
+- src/BankHub.Shared/Dto/Users.cs
+- src/BankHub.Shared/Dto/Audit.cs
+- src/BankHub.Shared/Validation/Validators.cs
+- src/BankHub.Server/Config/ServerSettings.cs
+- src/BankHub.Server/Data/BankDbContext.cs
+- src/BankHub.Server/Data/DbSeeder.cs
+- src/BankHub.Server/Data/Entities/User.cs
+- src/BankHub.Server/Data/Entities/Client.cs
+- src/BankHub.Server/Data/Entities/Service.cs
+- src/BankHub.Server/Data/Entities/ClientService.cs
+- src/BankHub.Server/Data/Entities/Account.cs
+- src/BankHub.Server/Data/Entities/Application.cs
+- src/BankHub.Server/Data/Entities/BankTransaction.cs
+- src/BankHub.Server/Data/Entities/Notification.cs
+- src/BankHub.Server/Data/Entities/AuditLog.cs
+- src/BankHub.Server/Services/PasswordHasher.cs
+- src/BankHub.Server/Services/AccountNumberGenerator.cs
+- src/BankHub.Server/appsettings.json
+- Пустые папки: docs/
+
+## Индекс публичного API
+
+Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus, TransactionType, TransactionStatus, AuditResult, NotificationType; Constants.cs — Constants (все значения по п. 6.2); ActionNames (40 const string), EventNames (5), ErrorCodes (15), AuditActions (28) — имена по п. 6.6.
+
+Shared/Dto (только имена типов, свойства — по п. 6.3 ТЗ без изменений):
+- Common.cs: PageRequest (+ `void Normalize()`), PagedResult<T>, IdRequest, PingResult
+- Auth.cs: LoginRequest, LoginResult, RegisterRequest, ChangePasswordRequest, UserDto, ClientDto, UpdateProfileRequest
+- Accounts.cs: AccountDto, TransactionDto, TransactionsQuery, StatementQuery, TransferRequest, DepositRequest, SetLimitRequest
+- Services.cs: ServiceDto, ServiceEditRequest, ServicesQuery, ClientServiceDto
+- Applications.cs: ApplicationDto, CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
+- Clients.cs: ClientsQuery, ClientListItemDto, ClientDetailDto, SetBlockedRequest
+- Notifications.cs: NotificationDto, NotificationsQuery, SessionTerminatedEvent, BalanceChangedEvent, ApplicationChangedEvent
+- Reports.cs: PeriodRequest, NamedCount, DayValue, ApplicationsReportDto, CurrencySum, OperationsReportDto, AdminStatsDto
+- Users.cs: UsersQuery, CreateUserRequest, UpdateUserRequest, ResetPasswordRequest
+- Audit.cs: AuditLogDto, AuditQuery
+
+Shared/Validation: `Validators` (static, namespace BankHub.Shared.Validation), методы `string? Login(string?)`, `Password(string?)`, `FullName(string?)`, `BirthDate(DateTime)`, `Passport(string?)`, `Phone(string?)`, `Email(string?)`, `Address(string?)`, `Amount(decimal)`, `Purpose(string?)`, `Comment(string?)`, `Reason(string?)`, `ServiceName(string?)`, `ServiceDescription(string?)`, `MonthlyFee(decimal)`, `AccountNumber(string?)`, `Currency(string?)` — все возвращают текст ошибки или null.
+
+Shared/Protocol (сигнатуры):
+- Serializer (static): `JsonSerializerOptions Options { get; }`; `string Serialize(object? value)`; `T? Deserialize<T>(string json)` (JsonException при битом JSON); `JsonElement ToElement(object? value)`; `T? FromElement<T>(JsonElement? element)` (null/Null/Undefined → default)
+- Frame (sealed): свойства `string Type`, `string? Id`, `string? Action`, `string? Event`, `string? Token`, `bool? Ok`, `string? ErrorCode`, `string? Message`, `JsonElement? Payload`; `static Frame CreateRequest(string action, object? payload, string? token)`; `CreateOk(string id, object? payload)`; `CreateError(string id, string errorCode, string message)`; `CreatePush(string eventName, object? payload)`
+- FrameCodec (static): `Task<int> WriteFrameAsync(Stream stream, Frame frame, CancellationToken ct = default)`; `Task<Frame?> ReadFrameAsync(Stream stream, Action<int>? onBytesRead = null, CancellationToken ct = default)`
+- ApiException (sealed): `string Code { get; }`; `ApiException(string code, string message)`
+
+Server (S2a, S2b):
+- Config/ServerSettings.cs (namespace BankHub.Server.Config): `ServerSettings` (sealed): `ServerSection Server`, `DatabaseSection Database`, `SecuritySection Security`, `LimitsSection Limits`, `static ServerSettings Load(string path)` (FileNotFoundException, InvalidDataException, JsonException); `ServerSection`: string Host, int Port, int MaxConnections, int IdleSessionMinutes, int ReadTimeoutSeconds; `DatabaseSection`: string ConnectionString; `SecuritySection`: int MaxFailedAttempts, int LockMinutes; `LimitsSection`: decimal DefaultDailyLimitByn, decimal DefaultDailyLimitForeign, int MaxAccountsPerClient
+- Data/Entities (namespace BankHub.Server.Data.Entities; свойства названы как столбцы в п. 5 ТЗ, плюс навигации):
+  - User: Id, Login, PasswordHash, Role, Status, FullName, FailedAttempts, LockedUntil?, CreatedAt, LastLoginAt?; навигации `Client? Client`, `List<Notification> Notifications`
+  - Client: Id, UserId, Passport, BirthDate, Phone, Email, Address?, CreatedAt; навигации `User User`, `List<Account> Accounts`, `List<Application> Applications`, `List<ClientService> ClientServices`
+  - Service: Id, Name, Description, Category, MonthlyFee, Requirements?, IsActive, CreatedAt, UpdatedAt; навигации `List<ClientService> ClientServices`, `List<Application> Applications`
+  - ClientService: Id, ClientId, ServiceId, Status, ConnectedAt, DisconnectedAt?; навигации `Client Client`, `Service Service`
+  - Account: Id, ClientId, Number, Currency, Balance, DailyLimit, OpenedAt, `byte[] RowVersion`; навигации `Client Client`, `List<BankTransaction> OutgoingTransactions` (From), `List<BankTransaction> IncomingTransactions` (To)
+  - Application: Id, ClientId, Type, ServiceId?, Currency?, ClientComment?, Status, OperatorId?, OperatorComment?, CreatedAt, UpdatedAt, DecidedAt?; навигации `Client Client`, `Service? Service`, `User? Operator`
+  - BankTransaction (таблица Transactions): Id, Type, FromAccountId?, ToAccountId?, Amount, Currency, Purpose?, Status, RejectReason?, FromBalanceAfter?, ToBalanceAfter?, InitiatedByUserId, CreatedAt; навигации `Account? FromAccount`, `Account? ToAccount`, `User InitiatedByUser`
+  - Notification: Id, UserId, Type, Title, Message, IsRead, CreatedAt; навигация `User User`
+  - AuditLog: `long Id`, UserId?, Login?, Action, Entity?, EntityId?, Details?, Result, IpAddress, CreatedAt; навигация `User? User`
+- Data/BankDbContext: `BankDbContext(DbContextOptions<BankDbContext> options)`; DbSet: `Users`, `Clients`, `Services`, `ClientServices`, `Accounts`, `Applications`, `Transactions` (BankTransaction), `Notifications`, `AuditLogs`
+- Data/DbSeeder (static): `Task SeedAsync(BankDbContext db)` — ничего не делает, если в Users есть записи
+- Services/PasswordHasher (static): `string Hash(string password)`, `bool Verify(string password, string stored)`
+- Services/AccountNumberGenerator (static): `Task<string> GenerateAsync(BankDbContext db)`
+
+## Эталоны
+
+- Обработчик сервера: Handlers/AccountHandlers.cs (после S4c)
+- Страница клиента: Views/Pages/ProfileView.xaml + ViewModels/Pages/ProfileViewModel.cs (после S9a)
+- Диалог клиента: Views/Dialogs/DepositDialogView.xaml + ViewModels/Dialogs/DepositDialogViewModel.cs (после S10a)
+
+## Принятые соглашения
+
+- Решение: `BankServiceHub.slnx` (формат .slnx по умолчанию для .NET 10 SDK). Сборка: `dotnet build BankServiceHub.slnx`.
+- `Nullable`, `ImplicitUsings`, `LangVersion=14` заданы в Directory.Build.props; `TargetFramework` — в каждом .csproj.
+- `global.json`: SDK 10.0.100 с `rollForward: latestFeature` (на машине заказчика выбирается 10.0.404).
+- В Server.csproj заранее объявлено копирование `appsettings.json` (файл создаётся в S2b); в Client.csproj аналогично будет объявлено `client.settings.json` (S7a).
+- Файлы выдаются с переводами строк CRLF, `.cs` — в UTF-8 с BOM (как в .editorconfig). Если файлы скопированы из чата вручную, Visual Studio приведёт окончания строк сама; на сборку это не влияет.
+- JSON: перечисления передаются именами без смены регистра (`"Customer"`), числа-значения при чтении перечислений не принимаются; даты всегда UTC в формате ISO 8601 (`O`), `DateTime` с Kind=Unspecified считается UTC, Local приводится к UTC; кириллица пишется без экранирования (`UnsafeRelaxedJsonEscaping`), чтобы кадры были читаемы в Wireshark; чтение регистронезависимое.
+- Идентификатор запроса `Frame.Id` — `Guid.NewGuid().ToString("N")`. Поле `payload` не пишется, если результата нет (null).
+- Типы кадров "req"/"res"/"push" в Shared существуют только как приватные константы `Frame`; сервер и клиент сравнивают `Frame.Type` с литералами `"req"`, `"res"`, `"push"`.
+- FrameCodec: `WriteFrameAsync` кидает `InvalidOperationException` при теле больше `MaxFrameBytes`; `ReadFrameAsync` кидает `InvalidDataException` (нулевая/слишком большая длина, битый JSON, пустой кадр) и `EndOfStreamException` (обрыв посреди кадра); `onBytesRead` вызывается один раз на кадр после полного чтения, с числом байт вместе с префиксом длины. Вызывающая сторона закрывает соединение при любом из этих исключений.
+- Пространства имён Shared: `BankHub.Shared` (Enums, Constants), `BankHub.Shared.Protocol`, `BankHub.Shared.Dto`, `BankHub.Shared.Validation`. Из вложенных пространств типы родительского `BankHub.Shared` видны без `using`.
+- `PageRequest.Normalize()`: Page < 1 → 1; PageSize < 1 → DefaultPageSize (20); PageSize > MaxPageSize → MaxPageSize (200).
+- DTO push-событий (SessionTerminatedEvent, BalanceChangedEvent, ApplicationChangedEvent) лежат в `Dto/Notifications.cs`.
+- Validators: в регулярных выражениях вместо `$` используется `\z`, вместо `\d` — `[0-9]` (иначе проходят символ перевода строки в конце и нелатинские цифры); поведение для обычных значений совпадает с п. 6.4. Пустое или null значение: обязательные поля (Login, Password, FullName, Passport, Phone, Email, Reason, ServiceName, ServiceDescription, AccountNumber, Currency) дают ошибку, необязательные (Address, Purpose, Comment) — null (нет ошибки). Длины ФИО, Reason, названия и описания сервиса считаются после Trim.
+- `Validators.BirthDate`: корректна дата не позже `DateTime.Today.AddYears(-18)` и не раньше 1900 года (защита от незаполненной даты); сравнивается только календарная дата (`value.Date`).
+- `Validators.Amount` и `MonthlyFee`: «не более 2 знаков» проверяется как `decimal.Round(value, 2) == value`.
+- Сущности EF: строковые длины и точность чисел заданы атрибутами (`[MaxLength]`, `[Precision]`), связи, индексы, CHECK, `RowVersion` и значения по умолчанию — в `BankDbContext.OnModelCreating` (fluent). `BankDbContext.cs` вмещается в один файл (≈150 строк), `partial` не нужен.
+- Даты: все `DateTime` и `DateTime?` модели читаются из БД с `Kind=Utc` через `ValueConverter`, который назначается циклом по всем свойствам модели (`ApplyUtcDates`); `BirthDate` хранится как `date`.
+- Все внешние ключи `DeleteBehavior.Restrict`, кроме `AuditLogs.UserId` (`SetNull`); `Clients.UserId` уникален (связь 1:1); отфильтрованный уникальный индекс `ClientServices(ClientId, ServiceId) WHERE [Status] = 1`.
+- Имена навигаций: `Client.ClientServices`, `Account.OutgoingTransactions`/`IncomingTransactions`, `Application.Operator`, `BankTransaction.InitiatedByUser` (см. индекс API). Обработчики используют эти имена без изменений.
+- `DbSeeder.SeedAsync` добавляет все демо-данные из п. 5.2 (в том числе `operator2`) одним `SaveChangesAsync`; операции датированы «сейчас минус 2 суток», чтобы не попасть в «потрачено сегодня». Остатки счетов в сиде согласованы с `FromBalanceAfter`/`ToBalanceAfter`: Иванов BYN 2500.00, Сидорова BYN 1200.50.
+- `PasswordHasher.Verify` возвращает `false` (не бросает исключение) при любом неверном формате хеша.
+- `AccountNumberGenerator.GenerateAsync` при исчерпании 10 попыток бросает `InvalidOperationException` (это не бизнес-ошибка, клиенту уйдёт `INTERNAL_ERROR`).
+- Требование заказчика: каждый раз, когда выдаётся несколько файлов, в ответ добавляется актуальная структура корневой папки проекта (дерево с учётом всех выданных к этому моменту файлов).
+- Приватные поля `_camelCase`, file-scoped namespace, одна публичная сущность на файл (раздел 11 ТЗ).
+
+## Накопленный опыт
+
+| № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
+| --- | --- | --- | --- | --- | --- |
+| 1 | S0 | CS1056 (недопустимый символ) в начале файла | При выдаче файла в начало попал текст «\xef\xbb\xbf» вместо BOM | Не вставлять BOM в текст ответа литералом; файлы `.cs` выдавать без видимых символов в начале (Visual Studio сохранит кодировку по .editorconfig) | src/BankHub.Server/Program.cs, src/BankHub.ProtocolTester/Program.cs |
+| 2 | S0 | NU1301 при `dotnet restore` для BankHub.Server (нет связи с api.nuget.org, «response ended prematurely») | Проблема сети заказчика, не кода | Устранена: восстановление и сборка всего решения проходят. Если повторится — повторить `dotnet restore`, при необходимости проверить источник пакетов (`dotnet nuget list source`), прокси/VPN | src/BankHub.Server/BankHub.Server.csproj |
+
+## Решения и отклонения от ТЗ
+
+- S0: оба временных Program.cs выданы повторно (см. «Накопленный опыт», № 1) — допустимое переписывание (раздел 16.1).
+- STATE.md создан по ТЗ v1.3; приведён к v1.5: нумерация подэтапов S4–S10 по таблице 16.1 ТЗ v1.5, добавлен раздел «Накопленный опыт». Код S0 от этого не меняется.
+
+## Предложения (не реализованы)
+
+- Добавить в Shared публичные константы типов кадра (`"req"`, `"res"`, `"push"`), чтобы не повторять литералы на сервере и клиенте: сейчас в контракт раздела 9.0 не входят, поэтому не реализовано.
+
+## Известные проблемы
+
+- Компиляция S2a и S2b не проверялась в среде генерации (нет .NET SDK). Пакет `Microsoft.EntityFrameworkCore.SqlServer` 10.0.* объявлен в Server.csproj (проверено заказчиком при сборке S0).
+- Что проверить человеку: `dotnet build BankServiceHub.slnx`; затем — при желании — убедиться, что БД создаётся и сид выполняется (это произойдёт при первом запуске сервера в S3c).
+
+## Следующий шаг
+
+Подэтап S3a: `src/BankHub.Server/Logging/Log.cs`, `Net/ServerStats.cs`, `Services/AuditService.cs`, `Net/Session.cs`, `Net/ClientConnection.cs`, `Net/SessionManager.cs`.
+Зависит от: STATE.md, Shared (`Frame`, `FrameCodec`, `Serializer`, `Enums.cs`, `ErrorCodes`, `AuditActions`, `ApiException`), `Data/BankDbContext.cs`, `Data/Entities/AuditLog.cs`, `Config/ServerSettings.cs`. Разделы ТЗ: 0, 11, 3.4, 3.5, 3.6, 8.7, 8.8, 9.1.

@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+    <File Path="STATE.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/BankHub.ProtocolTester/BankHub.ProtocolTester.csproj" />
+    <Project Path="src/BankHub.Server/BankHub.Server.csproj" />
+    <Project Path="src/BankHub.Shared/BankHub.Shared.csproj" />
+  </Folder>
+</Solution>

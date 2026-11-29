@@ -1,0 +1,24 @@
+# Сборка
+bin/
+obj/
+publish/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+launchSettings.json
+
+# Логи сервера и временные файлы
+logs/
+*.log
+*.tmp
+
+# Настройки клиента, созданные при запуске
+**/client.settings.local.json
+
+# ОС
+Thumbs.db
+.DS_Store

@@ -1,0 +1,72 @@
+﻿using System.Text.Json;
+
+namespace BankHub.Server.Config;
+
+/// <summary>Настройки сервера, считываемые из appsettings.json.</summary>
+public sealed class ServerSettings
+{
+    private static readonly JsonSerializerOptions LoadOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>Сетевые параметры.</summary>
+    public ServerSection Server { get; set; } = new();
+
+    /// <summary>Параметры базы данных.</summary>
+    public DatabaseSection Database { get; set; } = new();
+
+    /// <summary>Параметры безопасности.</summary>
+    public SecuritySection Security { get; set; } = new();
+
+    /// <summary>Лимиты по умолчанию.</summary>
+    public LimitsSection Limits { get; set; } = new();
+
+    /// <summary>Загружает настройки из JSON-файла.</summary>
+    /// <param name="path">Путь к appsettings.json.</param>
+    public static ServerSettings Load(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"Не найден файл настроек: {path}", path);
+        }
+
+        var json = File.ReadAllText(path);
+        return JsonSerializer.Deserialize<ServerSettings>(json, LoadOptions)
+               ?? throw new InvalidDataException("Файл настроек пуст.");
+    }
+}
+
+/// <summary>Секция «Server»: сеть и соединения.</summary>
+public sealed class ServerSection
+{
+    public string Host { get; set; } = "0.0.0.0";
+    public int Port { get; set; } = 5050;
+    public int MaxConnections { get; set; } = 200;
+    public int IdleSessionMinutes { get; set; } = 15;
+    public int ReadTimeoutSeconds { get; set; } = 90;
+}
+
+/// <summary>Секция «Database»: подключение к SQL Server.</summary>
+public sealed class DatabaseSection
+{
+    public string ConnectionString { get; set; } =
+        "Server=(localdb)\\MSSQLLocalDB;Database=BankServiceHub;Trusted_Connection=True;TrustServerCertificate=True";
+}
+
+/// <summary>Секция «Security»: блокировка после неудачных входов.</summary>
+public sealed class SecuritySection
+{
+    public int MaxFailedAttempts { get; set; } = 3;
+    public int LockMinutes { get; set; } = 5;
+}
+
+/// <summary>Секция «Limits»: суточные лимиты и число счетов.</summary>
+public sealed class LimitsSection
+{
+    public decimal DefaultDailyLimitByn { get; set; } = 5000m;
+    public decimal DefaultDailyLimitForeign { get; set; } = 2000m;
+    public int MaxAccountsPerClient { get; set; } = 5;
+}
