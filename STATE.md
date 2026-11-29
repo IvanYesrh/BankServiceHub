@@ -11,9 +11,9 @@
 | S1b | готов | Shared: Dto/*, Validators; сборка проверена заказчиком |
 | S2a | готов | Server: ServerSettings, Entities/*, BankDbContext; сборка проверена заказчиком |
 | S2b | готов | Server: PasswordHasher, AccountNumberGenerator, DbSeeder, appsettings.json; сборка проверена заказчиком |
-| S3a | готов | Server: Log, ServerStats, AuditService (partial), Session, ClientConnection, SessionManager; выдан, сборку проверяет человек |
-| S3b | готов | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers, AuditService.Context.cs; выдан, сборку проверяет человек |
-| S3c | не начат | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`) |
+| S3a | готов | Server: Log, ServerStats, AuditService (partial), Session, ClientConnection, SessionManager; сборка проверена заказчиком |
+| S3b | готов | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers, AuditService.Context.cs; сборка проверена заказчиком |
+| S3c | готов | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`); выдан, сборку и запуск проверяет человек |
 | S3d | не начат | ProtocolTester: ping, login, send, push, load |
 | S4a | не начат | AuthHandlers, ProfileHandlers |
 | S4b | не начат | TransferService |
@@ -65,7 +65,7 @@
 - STATE.md
 - src/BankHub.Shared/BankHub.Shared.csproj
 - src/BankHub.Server/BankHub.Server.csproj
-- src/BankHub.Server/Program.cs (временный, будет заменён в S3c)
+- src/BankHub.Server/Program.cs (окончательный, S3c; заменил временный из S0)
 - src/BankHub.ProtocolTester/BankHub.ProtocolTester.csproj
 - src/BankHub.ProtocolTester/Program.cs (временный, будет заменён в S3d и S6c)
 - src/BankHub.Shared/Enums.cs
@@ -117,6 +117,8 @@
 - src/BankHub.Server/Net/IHandlerGroup.cs
 - src/BankHub.Server/Net/Dispatcher.cs
 - src/BankHub.Server/Handlers/SystemHandlers.cs
+- src/BankHub.Server/Net/TcpServer.cs
+- src/BankHub.Server/Logging/ServerConsole.cs
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -177,6 +179,11 @@ Server (S3b):
 - Net/Dispatcher (sealed): `Dispatcher(ServerServices services)`; `void Register(string action, Role[]? roles, Func<RequestContext, Task<object?>> handler)` (повторная регистрация действия → `InvalidOperationException`); `void RegisterAll(Assembly assembly)`; `Task<Frame> HandleAsync(Frame request, ClientConnection connection)` (всегда возвращает кадр res)
 - Handlers/SystemHandlers (sealed, IHandlerGroup): `SystemHandlers(ServerServices s)`; регистрирует `sys.ping` (roles = null) → `PingResult`
 
+Server (S3c):
+- Net/TcpServer (sealed): `TcpServer(ServerServices services, Dispatcher dispatcher)`; `Task RunAsync(CancellationToken ct)` — слушает Host:Port (`"::"` → IPv6Any + DualMode, иначе явный IP), пишет «Сервер запущен на {Host}:{Port}», принимает подключения до отмены `ct`, раз в 30 с завершает простаивающие сессии; `Task StopAsync()` — push «Сервер остановлен» всем сессиям, закрытие соединений, ожидание до 5 с
+- Logging/ServerConsole (sealed, namespace BankHub.Server.Logging): `ServerConsole(ServerServices services, Action requestStop)`; `Task RunAsync(CancellationToken ct)` — команды `help`, `sessions`, `kick <login>`, `stats`, `stop`
+- Program.cs (top-level statements, без публичных типов): порядок запуска — кодировка консоли UTF-8 → разбор ключа `--recreate-db` → загрузка `appsettings.json` (из `AppContext.BaseDirectory`) → `EnsureDeleted` (только с ключом) → `EnsureCreated` → `DbSeeder.SeedAsync` → сборка сервисов → `Dispatcher.RegisterAll` → `ServerConsole` и `TcpServer.RunAsync` → `TcpServer.StopAsync`; код выхода 0 или 1 (ошибка настроек, БД, инициализации или сети)
+
 ## Эталоны
 
 - Обработчик сервера: Handlers/AccountHandlers.cs (после S4c)
@@ -209,6 +216,8 @@ Server (S3b):
 - `AccountNumberGenerator.GenerateAsync` при исчерпании 10 попыток бросает `InvalidOperationException` (это не бизнес-ошибка, клиенту уйдёт `INTERNAL_ERROR`).
 - Требование заказчика: каждый раз, когда выдаётся несколько файлов, в ответ добавляется актуальная структура корневой папки проекта (дерево с учётом всех выданных к этому моменту файлов).
 - Требование заказчика: файлы выдаются созданными (на диске, через present_files), а не текстом в чате.
+- Требование заказчика: в дереве папки проекта (которое прилагается к выдаче файлов) файлы текущего подэтапа помечаются: `← новый` для созданных, `← изменён` для переписанных ранее выданных файлов.
+- Требование заказчика: в конце каждой выдачи нейросеть даёт готовый текст сообщения коммита на русском: первая строка — `Sx: краткое описание` (до ~72 символов), затем пустая строка и список изменений по пунктам.
 - Счётчики `ServerStats` ведёт сам `ClientConnection`: `RunAsync` вызывает `ConnectionOpened()` в начале и `ConnectionClosed()` в конце, после каждого ответа — `RequestHandled(response.Ok != true)`, байты считает при чтении и записи. `TcpServer` и `Dispatcher` эти методы не вызывают.
 - `ClientConnection`: кадры с типом, отличным от "req", игнорируются; запись в уже закрытое соединение молча пропускается (без исключения); при активном соединении ошибка записи передаётся вызывающему; таймаут `ReadTimeoutSeconds` ограничивает ожидание следующего кадра (закрытие с INFO); `InvalidDataException` (битый кадр) закрывает соединение с WARN; необработанное исключение обработчика → ответ INTERNAL_ERROR и ERROR в журнале. `OnClosed` вызывается ровно один раз в конце `RunAsync`, после `Close()`.
 - `SessionManager.Create` без push удаляет прежнюю сессию того же пользователя и сессию, уже связанную с этим соединением. Push «Выполнен вход с другого устройства» и аудит SESSION_REPLACED отправляет `AuthHandlers` (S4a) до `Create` вызовом `TerminateUserAsync`.
@@ -234,6 +243,13 @@ Server (S3b):
 - S3b: `RequestContext.Payload<T>()` при отсутствующем payload возвращает `new T()` (контракт 9.1 этого не оговаривает; нужно для запросов без параметров и со значениями по умолчанию). Проверка «payload десериализуется» из п. 7 выполняется не в Dispatcher (тип запроса ему неизвестен), а при вызове `Payload<T>()` в обработчике; результат для клиента тот же: BAD_REQUEST «Некорректные данные запроса».
 - S3b: конструктор `SystemHandlers(ServerServices s)` не сохраняет параметр (sys.ping не использует сервисы); сигнатура сохранена ради единообразия групп и поиска через `Activator.CreateInstance(type, services)`.
 - S3b: `Dispatcher.Register` бросает `InvalidOperationException` при повторной регистрации действия (в контракте не оговорено; ошибка обнаруживается при старте сервера, а не как незаметная перезапись).
+- S3c: `Program.cs` переписан целиком (допустимое переписывание, раздел 16.1: S0 → S3c). Баннер выводится через `Log.Info`, а не `Console.WriteLine` (правило 5 раздела 11 ТЗ запрещает прямой вывод в консоль вне `Log`, `ServerConsole`, ProtocolTester). Строка «Сервер запущен на {Host}:{Port}» пишется в `TcpServer.RunAsync` после успешного `Start()` листенера (а не раньше), чтобы она не появлялась при ошибке занятого порта.
+- S3c: соединения `ClientConnection` работают на собственном токене отмены `TcpServer`, а не на токене остановки из `Program.cs`. Иначе при остановке они закрылись бы до отправки push «Сервер остановлен». Закрывает их `TcpServer.StopAsync` (`TerminateAllAsync` с закрытием, затем `Close()` оставшимся, ожидание до 5 с).
+- S3c: превышение `MaxConnections` определяется по числу объектов в собственном словаре соединений `TcpServer` (а не по `ServerStats.CurrentConnections`, которое растёт только при старте `RunAsync` и допускает гонку). Отклонённое соединение закрывается сразу, пишется WARN; в `ServerStats` оно не попадает.
+- S3c: `OnClosed` соединения удаляет его из словаря, снимает сессию через `SessionManager.Remove` и пишет аудит DISCONNECT (только если сессия ещё была, т. е. не завершена через `TerminateAsync` или logout; см. «Принятые соглашения»).
+- S3c: очистка простаивающих сессий вызывает `TerminateAsync(session, "Сессия завершена из-за неактивности", AuditActions.SessionTimeout)` без закрытия соединения: по п. 3.5 ТЗ соединение закрывает клиент после push session.terminated. Ошибка очистки логируется и не останавливает цикл.
+- S3c: команда `kick <login>` завершает сессию с `closeConnection: true` и причиной «Сеанс завершён администратором сервера»; аудит не пишется (отдельного действия для kick в списке п. 8.7 нет).
+- S3c: `ServerConsole.RunAsync` читает `Console.ReadLine` в фоновой задаче: чтение не отменяется, при остановке сервера ожидание прерывается, а висящее чтение завершается вместе с процессом. Если поток ввода закрыт (`ReadLine` вернул null), консоль останавливается, сервер продолжает работать.
 - STATE.md создан по ТЗ v1.3; приведён к v1.5: нумерация подэтапов S4–S10 по таблице 16.1 ТЗ v1.5, добавлен раздел «Накопленный опыт». Код S0 от этого не меняется.
 
 ## Предложения (не реализованы)
@@ -242,9 +258,11 @@ Server (S3b):
 
 ## Известные проблемы
 
-- Компиляция S3a и S3b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`.
+- Компиляция S3c не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`, затем запуск сервера (см. «Следующий шаг» и чек-лист S3c).
+- S3a и S3b: сборка проверена заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S3c: `src/BankHub.Server/Net/TcpServer.cs`, `Logging/ServerConsole.cs`, `Program.cs` (окончательный, с ключом `--recreate-db`; заменяет временный).
-Зависит от: STATE.md, `Config/ServerSettings.cs`, `Data/BankDbContext.cs`, `Data/DbSeeder.cs`, `Logging/Log.cs`, `Net/ServerStats.cs`, `Net/Session.cs`, `Net/ClientConnection.cs`, `Net/SessionManager.cs`, `Net/ServerServices.cs`, `Net/Dispatcher.cs`, `Net/RequestContext.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Services/NotificationService.cs`, `Handlers/SystemHandlers.cs`, текущий `Program.cs`, `appsettings.json`, Shared (`AuditActions`, `EventNames`, `Dto/Notifications.cs`). Разделы ТЗ: 0, 11, 3.1, 3.2, 3.2.1, 3.4, 3.8, 8.8, 9.1, 15 (ключ `--recreate-db`).
+Подэтап S3d: `src/BankHub.ProtocolTester/Program.cs` (окончательный для S3d; заменяет временный; команды `ping`, `login`, `send`, `push`, `load`, `exit`; параметры запуска `--host`, `--port`).
+Зависит от: STATE.md, `src/BankHub.ProtocolTester/Program.cs` (временный) и `.csproj`, Shared (`Frame.cs`, `FrameCodec.cs`, `Serializer.cs`, `ApiException.cs`, `ActionNames.cs`, `EventNames.cs`, `ErrorCodes.cs`, `Constants.cs`, `Dto/Common.cs`, `Dto/Auth.cs`, `Dto/Notifications.cs`). Разделы ТЗ: 0, 11, 3.3, 9.0, 9.3.
+Перед S3d человеку: запустить сервер (`dotnet run --project src/BankHub.Server`, при необходимости с `-- --recreate-db`), проверить баннер, строку «Сервер запущен на 0.0.0.0:5050», команды `help`, `stats`, `stop` (проверка S3c).
