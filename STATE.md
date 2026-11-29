@@ -6,12 +6,12 @@
 
 | Подэтап | Статус | Примечание |
 | --- | --- | --- |
-| S0 | готов | Каркас решения; сборка проверена заказчиком: `dotnet build BankServiceHub.slnx` — успешно (Shared, ProtocolTester, Server) |
-| S1a | готов | Shared: Enums, Constants, Protocol/*; выдан, сборку проверяет человек |
-| S1b | готов | Shared: Dto/*, Validators; выдан, сборку проверяет человек |
-| S2a | готов | Server: ServerSettings, Entities/*, BankDbContext; выдан, сборку проверяет человек |
-| S2b | готов | Server: PasswordHasher, AccountNumberGenerator, DbSeeder, appsettings.json; выдан, сборку проверяет человек |
-| S3a | не начат | Server: Log, ServerStats, AuditService, Session, ClientConnection, SessionManager |
+| S0 | готов | Каркас решения; сборка проверена заказчиком: `dotnet build BankServiceHub.slnx` — успешно |
+| S1a | готов | Shared: Enums, Constants, Protocol/*; сборка проверена заказчиком |
+| S1b | готов | Shared: Dto/*, Validators; сборка проверена заказчиком |
+| S2a | готов | Server: ServerSettings, Entities/*, BankDbContext; сборка проверена заказчиком |
+| S2b | готов | Server: PasswordHasher, AccountNumberGenerator, DbSeeder, appsettings.json; сборка проверена заказчиком |
+| S3a | готов | Server: Log, ServerStats, AuditService (partial), Session, ClientConnection, SessionManager; выдан, сборку проверяет человек |
 | S3b | не начат | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers |
 | S3c | не начат | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`) |
 | S3d | не начат | ProtocolTester: ping, login, send, push, load |
@@ -104,6 +104,12 @@
 - src/BankHub.Server/Services/PasswordHasher.cs
 - src/BankHub.Server/Services/AccountNumberGenerator.cs
 - src/BankHub.Server/appsettings.json
+- src/BankHub.Server/Logging/Log.cs
+- src/BankHub.Server/Net/ServerStats.cs
+- src/BankHub.Server/Net/Session.cs
+- src/BankHub.Server/Net/ClientConnection.cs
+- src/BankHub.Server/Net/SessionManager.cs
+- src/BankHub.Server/Services/AuditService.cs
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -147,6 +153,14 @@ Server (S2a, S2b):
 - Services/PasswordHasher (static): `string Hash(string password)`, `bool Verify(string password, string stored)`
 - Services/AccountNumberGenerator (static): `Task<string> GenerateAsync(BankDbContext db)`
 
+Server (S3a):
+- Logging/Log (static, namespace BankHub.Server.Logging): `void Info(string text)`, `void Warn(string text)`, `void Error(string text, Exception? ex = null)`; вывод в консоль цветом и в файл `logs/server-yyyyMMdd.log` рядом с исполняемым файлом
+- Net/ServerStats (sealed, namespace BankHub.Server.Net): `DateTime StartedAt`; `long TotalConnections`, `CurrentConnections`, `TotalRequests`, `TotalErrors`, `BytesReceived`, `BytesSent`; `void ConnectionOpened()`, `ConnectionClosed()`, `RequestHandled(bool error)`, `AddBytesReceived(long n)`, `AddBytesSent(long n)`
+- Services/AuditService (sealed partial): `AuditService(DbContextOptions<BankDbContext> dbOptions)`; `Task WriteAsync(int? userId, string? login, string action, string? entity, string? entityId, string? details, AuditResult result, string ip)` (сбой записи ловится и пишется как WARN). Перегрузка с `RequestContext` будет во второй части partial (S3b)
+- Net/Session (sealed): required `string Token`, `int UserId`, `string Login`, `Role Role`, `string FullName`, `ClientConnection Connection`; `int? ClientId`; `DateTime CreatedAt`; `DateTime LastActivityAt { get; set; }`
+- Net/ClientConnection (sealed): `ClientConnection(TcpClient client, Func<Frame, ClientConnection, Task<Frame>> handler, ServerStats stats, ServerSection settings)`; `Func<ClientConnection, Task>? OnClosed { get; set; }`; `string Id`; `string RemoteAddress`; `Session? Session { get; set; }`; `DateTime LastReceivedAt`; `Task SendAsync(Frame frame, CancellationToken ct = default)`; `Task RunAsync(CancellationToken ct)`; `void Close()`
+- Net/SessionManager (sealed): `SessionManager(AuditService audit)`; `int Count`; `Session Create(int userId, string login, Role role, string fullName, int? clientId, ClientConnection connection)`; `Session? GetByToken(string token)`; `Session? GetByUserId(int userId)`; `IReadOnlyCollection<Session> All()`; `void Remove(Session session)`; `Task TerminateAsync(Session session, string reason, string? auditAction, bool closeConnection = false)`; `Task TerminateUserAsync(int userId, string reason, string? auditAction)`; `Task SendToUserAsync(int userId, string eventName, object payload)`; `Task SendToRoleAsync(Role role, string eventName, object payload)`; `Task TerminateAllAsync(string reason)`
+
 ## Эталоны
 
 - Обработчик сервера: Handlers/AccountHandlers.cs (после S4c)
@@ -178,6 +192,12 @@ Server (S2a, S2b):
 - `PasswordHasher.Verify` возвращает `false` (не бросает исключение) при любом неверном формате хеша.
 - `AccountNumberGenerator.GenerateAsync` при исчерпании 10 попыток бросает `InvalidOperationException` (это не бизнес-ошибка, клиенту уйдёт `INTERNAL_ERROR`).
 - Требование заказчика: каждый раз, когда выдаётся несколько файлов, в ответ добавляется актуальная структура корневой папки проекта (дерево с учётом всех выданных к этому моменту файлов).
+- Счётчики `ServerStats` ведёт сам `ClientConnection`: `RunAsync` вызывает `ConnectionOpened()` в начале и `ConnectionClosed()` в конце, после каждого ответа — `RequestHandled(response.Ok != true)`, байты считает при чтении и записи. `TcpServer` и `Dispatcher` эти методы не вызывают.
+- `ClientConnection`: кадры с типом, отличным от "req", игнорируются; запись в уже закрытое соединение молча пропускается (без исключения); при активном соединении ошибка записи передаётся вызывающему; таймаут `ReadTimeoutSeconds` ограничивает ожидание следующего кадра (закрытие с INFO); `InvalidDataException` (битый кадр) закрывает соединение с WARN; необработанное исключение обработчика → ответ INTERNAL_ERROR и ERROR в журнале. `OnClosed` вызывается ровно один раз в конце `RunAsync`, после `Close()`.
+- `SessionManager.Create` без push удаляет прежнюю сессию того же пользователя и сессию, уже связанную с этим соединением. Push «Выполнен вход с другого устройства» и аудит SESSION_REPLACED отправляет `AuthHandlers` (S4a) до `Create` вызовом `TerminateUserAsync`.
+- `SessionManager.TerminateAsync`: порядок — удалить сессию (`Connection.Session` становится null), отправить push session.terminated (ошибка отправки — WARN), записать аудит (Details = причина), закрыть соединение при `closeConnection = true`. Поэтому DISCONNECT не пишется для сессий, завершённых этим методом или через logout.
+- `AuditService`: строки усекаются по длинам столбцов (Login 20, Action 40, Entity 30, EntityId 30, Details 500, IpAddress 45); ошибка записи не пробрасывается (WARN).
+- `Log`: время локальное, формат `[yyyy-MM-dd HH:mm:ss] [LEVEL] текст`; при сбое записи в файл файловый вывод отключается до перезапуска (одно предупреждение в консоль).
 - Приватные поля `_camelCase`, file-scoped namespace, одна публичная сущность на файл (раздел 11 ТЗ).
 
 ## Накопленный опыт
@@ -190,18 +210,18 @@ Server (S2a, S2b):
 ## Решения и отклонения от ТЗ
 
 - S0: оба временных Program.cs выданы повторно (см. «Накопленный опыт», № 1) — допустимое переписывание (раздел 16.1).
+- S3a: перегрузка `AuditService.WriteAsync(RequestContext ctx, …)` из контракта 9.1 не компилируется до появления `RequestContext` (S3b). Поэтому `AuditService` выдан как `sealed partial`, а перегрузка выдаётся в S3b отдельным файлом `Services/AuditService.Context.cs` (вторая часть partial). Публичный API после S3b совпадает с контрактом.
 - STATE.md создан по ТЗ v1.3; приведён к v1.5: нумерация подэтапов S4–S10 по таблице 16.1 ТЗ v1.5, добавлен раздел «Накопленный опыт». Код S0 от этого не меняется.
 
 ## Предложения (не реализованы)
 
-- Добавить в Shared публичные константы типов кадра (`"req"`, `"res"`, `"push"`), чтобы не повторять литералы на сервере и клиенте: сейчас в контракт раздела 9.0 не входят, поэтому не реализовано.
+Нет.
 
 ## Известные проблемы
 
-- Компиляция S2a и S2b не проверялась в среде генерации (нет .NET SDK). Пакет `Microsoft.EntityFrameworkCore.SqlServer` 10.0.* объявлен в Server.csproj (проверено заказчиком при сборке S0).
-- Что проверить человеку: `dotnet build BankServiceHub.slnx`; затем — при желании — убедиться, что БД создаётся и сид выполняется (это произойдёт при первом запуске сервера в S3c).
+- Компиляция S3a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`.
 
 ## Следующий шаг
 
-Подэтап S3a: `src/BankHub.Server/Logging/Log.cs`, `Net/ServerStats.cs`, `Services/AuditService.cs`, `Net/Session.cs`, `Net/ClientConnection.cs`, `Net/SessionManager.cs`.
-Зависит от: STATE.md, Shared (`Frame`, `FrameCodec`, `Serializer`, `Enums.cs`, `ErrorCodes`, `AuditActions`, `ApiException`), `Data/BankDbContext.cs`, `Data/Entities/AuditLog.cs`, `Config/ServerSettings.cs`. Разделы ТЗ: 0, 11, 3.4, 3.5, 3.6, 8.7, 8.8, 9.1.
+Подэтап S3b: `src/BankHub.Server/Services/NotificationService.cs`, `Net/ServerServices.cs`, `Net/RequestContext.cs`, `Net/IHandlerGroup.cs`, `Net/Dispatcher.cs`, `Handlers/SystemHandlers.cs` (sys.ping) и `Services/AuditService.Context.cs` (вторая часть `partial class AuditService` с перегрузкой `WriteAsync(RequestContext ctx, …)`).
+Зависит от: STATE.md, Shared (`Frame`, `FrameCodec`, `Serializer`, `Enums.cs`, `ErrorCodes`, `ActionNames`, `EventNames`, `AuditActions`, `ApiException`, `Dto/Notifications.cs`, `Dto/Common.cs`), `Config/ServerSettings.cs`, `Data/BankDbContext.cs`, `Data/Entities/Notification.cs`, а также файлы S3a: `Logging/Log.cs`, `Net/ServerStats.cs`, `Net/Session.cs`, `Net/ClientConnection.cs`, `Net/SessionManager.cs`, `Services/AuditService.cs`. Разделы ТЗ: 0, 11, 3.5, 7 (введение, sys.ping), 7.1, 9.1.
