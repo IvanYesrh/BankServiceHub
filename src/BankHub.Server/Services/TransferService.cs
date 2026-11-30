@@ -1,0 +1,238 @@
+﻿using System.Globalization;
+using BankHub.Server.Data;
+using BankHub.Server.Data.Entities;
+using BankHub.Server.Logging;
+using BankHub.Server.Net;
+using BankHub.Shared;
+using BankHub.Shared.Dto;
+using BankHub.Shared.Protocol;
+using BankHub.Shared.Validation;
+using Microsoft.EntityFrameworkCore;
+
+namespace BankHub.Server.Services;
+
+/// <summary>Денежные операции: перевод между счетами (п. 8.3) и пополнение счёта оператором (п. 8.5).</summary>
+public sealed partial class TransferService
+{
+    private const int MaxAttempts = 3;
+    private const string DefaultTransferPurpose = "Перевод";
+    private const string DefaultDepositPurpose = "Пополнение счёта";
+    private const string ConflictMessage = "Операция не выполнена из-за одновременного изменения счёта, повторите";
+
+    private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+
+    private readonly ServerServices _s;
+
+    /// <summary>Создаёт сервис операций.</summary>
+    public TransferService(ServerServices services)
+    {
+        _s = services;
+    }
+
+    /// <summary>
+    /// Выполняет перевод со счёта клиента сессии. Отклонённые операции (разные валюты, нехватка средств, лимит)
+    /// сохраняются со статусом Rejected, после чего выбрасывается соответствующий ApiException.
+    /// </summary>
+    public async Task<TransactionDto> TransferAsync(Session session, TransferRequest request, string ip)
+    {
+        var toNumber = request.ToAccountNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+        var error = Validators.Amount(request.Amount)
+                    ?? Validators.AccountNumber(toNumber)
+                    ?? Validators.Purpose(request.Purpose);
+        if (error is not null)
+        {
+            throw new ApiException(ErrorCodes.Validation, error);
+        }
+
+        if (session.ClientId is not { } clientId)
+        {
+            throw new ApiException(ErrorCodes.Forbidden, "Операция доступна только клиентам банка");
+        }
+
+        var amount = request.Amount;
+        var purpose = string.IsNullOrWhiteSpace(request.Purpose) ? DefaultTransferPurpose : request.Purpose.Trim();
+
+        AccountInfo fromInfo;
+        AccountInfo toInfo;
+        await using (var lookup = _s.NewDb())
+        {
+            fromInfo = await LoadInfoAsync(lookup, a => a.Id == request.FromAccountId)
+                       ?? throw new ApiException(ErrorCodes.NotFound, "Счёт не найден");
+            if (fromInfo.ClientId != clientId)
+            {
+                throw new ApiException(ErrorCodes.Forbidden, "Счёт не принадлежит вам");
+            }
+
+            toInfo = await LoadInfoAsync(lookup, a => a.Number == toNumber)
+                     ?? throw new ApiException(ErrorCodes.NotFound, "Счёт получателя не найден");
+        }
+
+        if (toInfo.Id == fromInfo.Id)
+        {
+            throw new ApiException(ErrorCodes.Validation, "Нельзя переводить на тот же счёт");
+        }
+
+        if (fromInfo.Currency != toInfo.Currency)
+        {
+            throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Разные валюты счетов",
+                ErrorCodes.CurrencyMismatch, "Перевод возможен только между счетами в одной валюте");
+        }
+
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            await using var db = _s.NewDb();
+            await using var tx = await db.Database.BeginTransactionAsync();
+
+            // Счета перечитываются внутри транзакции: проверки идут по актуальным остаткам
+            var src = await db.Accounts.FirstAsync(a => a.Id == fromInfo.Id);
+            var dst = await db.Accounts.FirstAsync(a => a.Id == toInfo.Id);
+
+            if (src.Balance < amount)
+            {
+                await tx.RollbackAsync();
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
+                    ErrorCodes.InsufficientFunds, "Недостаточно средств на счёте");
+            }
+
+            var spent = await SpentTodayAsync(db, src.Id);
+            if (spent + amount > src.DailyLimit)
+            {
+                await tx.RollbackAsync();
+                var remaining = Math.Max(0m, src.DailyLimit - spent);
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
+                    ErrorCodes.LimitExceeded,
+                    $"Превышен суточный лимит. Остаток лимита: {Money(remaining)} {fromInfo.Currency}");
+            }
+
+            src.Balance -= amount;
+            dst.Balance += amount;
+            var entity = new BankTransaction
+            {
+                Type = TransactionType.Transfer,
+                FromAccountId = src.Id,
+                ToAccountId = dst.Id,
+                Amount = amount,
+                Currency = src.Currency,
+                Purpose = purpose,
+                Status = TransactionStatus.Success,
+                FromBalanceAfter = src.Balance,
+                ToBalanceAfter = dst.Balance,
+                InitiatedByUserId = session.UserId,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Transactions.Add(entity);
+
+            try
+            {
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
+                continue;
+            }
+
+            await PublishTransferAsync(session, ip, fromInfo, toInfo, entity);
+            return ToTransferDto(entity, fromInfo, toInfo, session.FullName);
+        }
+
+        throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+
+    /// <summary>Пополняет счёт (операция оператора): увеличивает баланс и сохраняет операцию Deposit.</summary>
+    public async Task<TransactionDto> DepositAsync(Session session, DepositRequest request, string ip)
+    {
+        var error = Validators.Amount(request.Amount) ?? Validators.Purpose(request.Note);
+        if (error is not null)
+        {
+            throw new ApiException(ErrorCodes.Validation, error);
+        }
+
+        var amount = request.Amount;
+        var purpose = string.IsNullOrWhiteSpace(request.Note) ? DefaultDepositPurpose : request.Note.Trim();
+
+        AccountInfo info;
+        await using (var lookup = _s.NewDb())
+        {
+            info = await LoadInfoAsync(lookup, a => a.Id == request.AccountId)
+                   ?? throw new ApiException(ErrorCodes.NotFound, "Счёт не найден");
+        }
+
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            await using var db = _s.NewDb();
+            await using var tx = await db.Database.BeginTransactionAsync();
+
+            var account = await db.Accounts.FirstAsync(a => a.Id == info.Id);
+            account.Balance += amount;
+            var entity = new BankTransaction
+            {
+                Type = TransactionType.Deposit,
+                FromAccountId = null,
+                ToAccountId = account.Id,
+                Amount = amount,
+                Currency = account.Currency,
+                Purpose = purpose,
+                Status = TransactionStatus.Success,
+                ToBalanceAfter = account.Balance,
+                InitiatedByUserId = session.UserId,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Transactions.Add(entity);
+
+            try
+            {
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                continue;
+            }
+
+            await PublishDepositAsync(session, ip, info, entity);
+            return ToDepositDto(entity, info, session.FullName);
+        }
+
+        throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+
+    // Отклонённая операция пишется отдельным контекстом, вне откатываемой транзакции
+    private async Task<ApiException> RejectAsync(
+        Session session, string ip, AccountInfo payer, AccountInfo payee, decimal amount,
+        string purpose, string reason, string code, string message)
+    {
+        var entity = new BankTransaction
+        {
+            Type = TransactionType.Transfer,
+            FromAccountId = payer.Id,
+            ToAccountId = payee.Id,
+            Amount = amount,
+            Currency = payer.Currency,
+            Purpose = purpose,
+            Status = TransactionStatus.Rejected,
+            RejectReason = reason,
+            InitiatedByUserId = session.UserId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        try
+        {
+            await using var db = _s.NewDb();
+            db.Transactions.Add(entity);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            // Клиент всё равно должен получить бизнес-ошибку, а не INTERNAL_ERROR
+            Log.Warn($"Не удалось сохранить отклонённую операцию: {ex.Message}");
+        }
+
+        var entityId = entity.Id > 0 ? entity.Id.ToString() : null;
+        await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.Transfer, "Transaction", entityId,
+            $"Отклонён: {reason}; {Money(amount)} {payer.Currency}, {payer.Number} → {payee.Number}",
+            AuditResult.Failure, ip);
+        return new ApiException(code, message);
+    }
+}

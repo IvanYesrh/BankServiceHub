@@ -15,8 +15,8 @@
 | S3b | готов | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers, AuditService.Context.cs; сборка проверена заказчиком |
 | S3c | готов | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`); сборка и запуск проверены заказчиком (баннер, `help`, `stats`, `sessions`, `stop`) |
 | S3d | готов | ProtocolTester: Program.cs, TesterConnection.cs, LoadTest.cs; сборка и запуск проверены заказчиком (`ping`, `load 10 5`: 460 запросов, 0 ошибок; переподключение после остановки сервера) |
-| S4a | выдан | AuthHandlers, ProfileHandlers (auth.login, auth.register, auth.logout, auth.changePassword, profile.get, profile.update); сборку и проверку через ProtocolTester выполняет человек |
-| S4b | не начат | TransferService |
+| S4a | готов | AuthHandlers, ProfileHandlers (auth.login, auth.register, auth.logout, auth.changePassword, profile.get, profile.update); сборка проверена заказчиком, сервер пишет «Групп обработчиков: 3, действий: 7» |
+| S4b | выдан | TransferService (sealed partial: TransferService.cs, TransferService.Helpers.cs); сборку проверяет человек |
 | S4c | не начат | AccountHandlers (эталон обработчика), TransferHandlers |
 | S4d | не начат | NotificationHandlers, ServiceHandlers |
 | S5a | не начат | ApplicationHandlers |
@@ -123,6 +123,8 @@
 - src/BankHub.ProtocolTester/LoadTest.cs (S3d)
 - src/BankHub.Server/Handlers/AuthHandlers.cs (S4a)
 - src/BankHub.Server/Handlers/ProfileHandlers.cs (S4a)
+- src/BankHub.Server/Services/TransferService.cs (S4b)
+- src/BankHub.Server/Services/TransferService.Helpers.cs (S4b; вторая часть partial)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -192,6 +194,9 @@ Server (S4a; namespace BankHub.Server.Handlers):
 - Handlers/AuthHandlers (sealed, IHandlerGroup): `AuthHandlers(ServerServices s)`; регистрирует `auth.login` и `auth.register` (roles = null), `auth.logout` и `auth.changePassword` (все три роли); `internal static UserDto ToUserDto(User user, int? clientId)`
 - Handlers/ProfileHandlers (sealed, IHandlerGroup): `ProfileHandlers(ServerServices s)`; регистрирует `profile.get` → `ClientDto`, `profile.update` → `ClientDto` (роль Customer); `internal static ClientDto ToClientDto(Client client)` (клиент должен быть загружен вместе с `User`; будет использоваться в `clients.get`)
 
+Server (S4b; namespace BankHub.Server.Services):
+- Services/TransferService (sealed partial; файлы TransferService.cs и TransferService.Helpers.cs): `TransferService(ServerServices services)`; `Task<TransactionDto> TransferAsync(Session session, TransferRequest request, string ip)` (п. 8.3); `Task<TransactionDto> DepositAsync(Session session, DepositRequest request, string ip)` (п. 8.5); бросает `ApiException` с кодами VALIDATION, FORBIDDEN, NOT_FOUND, CURRENCY_MISMATCH, INSUFFICIENT_FUNDS, LIMIT_EXCEEDED, CONFLICT; internal (не public) для следующих групп обработчиков: `static Task<decimal> SpentTodayAsync(BankDbContext db, int accountId)` (сумма успешных исходящих переводов со счёта с `DateTime.Today.ToUniversalTime()`; для `accounts.my`), `static string MaskName(string fullName)` («Иванов Иван Иванович» → «Иванов И.И.»; для маскирования чужих имён в `accounts.transactions` и `accounts.statement`)
+
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
 - TesterConnection.cs (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived`; `event Action<string>? Closed` (не вызывается при Dispose); `Task ConnectAsync(string host, int port)` (ApiException NETWORK_TIMEOUT/NETWORK_ERROR); `Task<Frame> SendAsync(string action, object? payload, string? token)` (ответ до RequestTimeoutSeconds, иначе ApiException NETWORK_TIMEOUT «Сервер не отвечает»); `void Dispose()`
@@ -255,6 +260,15 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `profile.update`: телефон занят другим клиентом → CONFLICT «Телефон уже используется»; пустой адрес сохраняется как `null`; ответ — обновлённый `ClientDto`. Доступ только для роли Customer; ClientId берётся из сессии, чужой профиль запросить нельзя.
 - Приватный метод `ThrowFirst(params string?[] errors)` (первая ошибка валидации → `ApiException(Validation)`) пока продублирован в `AuthHandlers` и `ProfileHandlers`, см. «Предложения».
 
+- `TransferService.TransferAsync`: порядок — валидация (`Validators.Amount` → `Validators.AccountNumber` → `Validators.Purpose`) → сессия должна быть клиентской (`ClientId`, иначе FORBIDDEN «Операция доступна только клиентам банка») → счёт-источник (нет — NOT_FOUND «Счёт не найден»; чужой — FORBIDDEN «Счёт не принадлежит вам») → счёт получателя (NOT_FOUND «Счёт получателя не найден») → тот же счёт (VALIDATION «Нельзя переводить на тот же счёт») → валюты → транзакция БД. Номер счёта получателя нормализуется (`Trim` + верхний регистр) до проверки формата; пустое назначение заменяется на «Перевод».
+- Отклонённые операции (разные валюты, нехватка средств, суточный лимит) пишутся методом `RejectAsync` отдельным контекстом вне транзакции перевода: Status=Rejected, Currency = валюта счёта-источника, RejectReason — «Разные валюты счетов» / «Недостаточно средств» / «Превышен суточный лимит»; аудит TRANSFER с результатом Failure (Details «Отклонён: …»). Сбой записи отклонённой операции только логируется (WARN): клиент всё равно получает бизнес-ошибку. Валюты сравниваются до начала транзакции; баланс и лимит — внутри транзакции по перечитанным счетам.
+- Сообщения бизнес-ошибок перевода: CURRENCY_MISMATCH «Перевод возможен только между счетами в одной валюте»; INSUFFICIENT_FUNDS «Недостаточно средств на счёте»; LIMIT_EXCEEDED «Превышен суточный лимит. Остаток лимита: {сумма} {валюта}»; CONFLICT «Операция не выполнена из-за одновременного изменения счёта, повторите». Суммы в сообщениях, уведомлениях и аудите форматируются как «1 234,50» (`N2`, культура ru-RU).
+- Перевод и пополнение: до 3 попыток при `DbUpdateConcurrencyException` (RowVersion); каждая попытка — новый контекст, новая транзакция, перечитывание счетов. После трёх неудач — CONFLICT.
+- Действия после коммита (`PublishTransferAsync`, `PublishDepositAsync`) выполняются в порядке: аудит → уведомление → push balance.changed. Любой сбой этих шагов пишется как WARN и не отменяет успешную операцию. Уведомление `TransferIn` («Входящий перевод», текст «Поступление {сумма} {валюта} от {Фамилия И.О.}») создаётся, только если счёт получателя принадлежит другому клиенту; при переводе между своими счетами оба push balance.changed уходят одному пользователю. При пополнении уведомление `Deposit` («Пополнение счёта», «Счёт {номер} пополнен на {сумма} {валюта}»).
+- Аудит денежных операций: Entity «Transaction», EntityId — Id операции; Details перевода — «{сумма} {валюта}: {счёт отправителя} → {счёт получателя}», пополнения — «{сумма} {валюта} на счёт {номер}».
+- `TransactionDto` из `TransferAsync`: Direction=«Out», BalanceAfter = остаток отправителя, FromClientName — полное имя отправителя, ToClientName — полное имя при переводе между своими счетами, иначе «Фамилия И.О.»; InitiatedBy = ФИО из сессии. Из `DepositAsync`: Direction=«In», BalanceAfter = новый остаток, FromAccountNumber = null, ToClientName — полное имя владельца (оператор видит полностью).
+- `DepositAsync`: примечание проверяется `Validators.Purpose` (≤ 140, как столбец Purpose); пустое заменяется на «Пополнение счёта». Роль Operator проверяет Dispatcher, сервис её повторно не проверяет.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -279,6 +293,9 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S3d: вместо одного файла `Program.cs` выдано три (`Program.cs`, `TesterConnection.cs`, `LoadTest.cs`): по п. 11.1 ТЗ файл не длиннее ~300 строк, а на S6c в `Program.cs` добавится команда `smoke`. Типы ProtocolTester объявлены `internal` (утилита не библиотека; контракт раздела 9.3 задаёт только команды). Пространство имён по ТЗ: `BankHub.ProtocolTester`.
 - S3d: команды строго по п. 9.3 (`smoke` появится в S6c). Выход — команда `exit` или конец ввода (Ctrl+Z, Enter).
 - STATE.md создан по ТЗ v1.3; приведён к v1.5: нумерация подэтапов S4–S10 по таблице 16.1 ТЗ v1.5, добавлен раздел «Накопленный опыт». Код S0 от этого не меняется.
+- S4b: `TransferService` разделён на `partial` — `TransferService.cs` (операции и отклонение) и `TransferService.Helpers.cs` (вспомогательные методы, DTO-маппинг, `AccountInfo`): единый файл получался около 370 строк при пределе ~300 (п. 11.1 ТЗ); прецедент — `AuditService` (S3a/S3b). Публичный API совпадает с контрактом 9.1.
+- S4b: сверх контракта 9.1 добавлены два `internal static` члена (`SpentTodayAsync`, `MaskName`) — они понадобятся в S4c (`accounts.my`, маскирование имён в операциях). Публичный API не расширен.
+- S4b: параметры методов названы `payer`/`payee` (а не `from`/`to`), чтобы не пересекаться с контекстным ключевым словом `from`.
 
 ## Предложения (не реализованы)
 
@@ -287,12 +304,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 
 ## Известные проблемы
 
-- Компиляция S4a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 3, действий: 7»; затем проверка через ProtocolTester (чек-лист S4a).
+- S4a: сборка и запуск проверены заказчиком (сервер пишет «Групп обработчиков: 3, действий: 7»), замечаний нет.
+- Компиляция S4b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`. Действий протокола S4b не добавляет (сервис вызывается обработчиками S4c): при запуске сервер по-прежнему пишет «Групп обработчиков: 3, действий: 7».
 - Зарегистрированы действия: `sys.ping`, `auth.*` (4), `profile.*` (2). Остальные 33 пока возвращают BAD_REQUEST «Неизвестное действие».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S4b: `src/BankHub.Server/Services/TransferService.cs` (`TransferAsync` по п. 8.3, `DepositAsync` по п. 8.5).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/SessionManager.cs`, `Services/AuditService.cs`, `Services/NotificationService.cs`, `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Account`, `BankTransaction`, `Client`, `User`, `Notification`), `Config/ServerSettings.cs`. Разделы ТЗ: 0, 11, 5 (Accounts, Transactions), 8.3, 8.5, 9.1 (TransferService).
-Перед S4b человеку: пройти чек-лист S4a (ниже в ответе нейросети), убедиться, что сервер пишет «Групп обработчиков: 3, действий: 7».
+Подэтап S4c: `src/BankHub.Server/Handlers/AccountHandlers.cs` (эталон обработчика сервера; `accounts.my`, `accounts.transactions`, `accounts.statement`, `accounts.deposit`, `accounts.setLimit`) и `src/BankHub.Server/Handlers/TransferHandlers.cs` (`transfers.execute`). Если `AccountHandlers.cs` выходит за ~300 строк — делить на `partial` (как `TransferService`).
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Services/TransferService.cs`, `Services/TransferService.Helpers.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Account`, `BankTransaction`, `Client`, `User`), `Handlers/AuthHandlers.cs` и `Handlers/ProfileHandlers.cs` (стиль группы обработчиков). Разделы ТЗ: 0, 11, 5 (Accounts, Transactions), 7 (accounts.*, transfers.*), 9.1 (шаблон обработчика).
+Перед S4c человеку: собрать решение (`dotnet build BankServiceHub.slnx`) и убедиться, что сервер запускается как раньше («Групп обработчиков: 3, действий: 7»). Проверка денежных сценариев через ProtocolTester возможна только после S4c.
