@@ -14,8 +14,8 @@
 | S3a | готов | Server: Log, ServerStats, AuditService (partial), Session, ClientConnection, SessionManager; сборка проверена заказчиком |
 | S3b | готов | Server: NotificationService, ServerServices, RequestContext, IHandlerGroup, Dispatcher, SystemHandlers, AuditService.Context.cs; сборка проверена заказчиком |
 | S3c | готов | Server: TcpServer, ServerConsole, Program.cs (окончательный, `--recreate-db`); сборка и запуск проверены заказчиком (баннер, `help`, `stats`, `sessions`, `stop`) |
-| S3d | выдан | ProtocolTester: Program.cs, TesterConnection.cs, LoadTest.cs (ping, login, send, push, load, exit); сборку и запуск проверяет человек |
-| S4a | не начат | AuthHandlers, ProfileHandlers |
+| S3d | готов | ProtocolTester: Program.cs, TesterConnection.cs, LoadTest.cs; сборка и запуск проверены заказчиком (`ping`, `load 10 5`: 460 запросов, 0 ошибок; переподключение после остановки сервера) |
+| S4a | выдан | AuthHandlers, ProfileHandlers (auth.login, auth.register, auth.logout, auth.changePassword, profile.get, profile.update); сборку и проверку через ProtocolTester выполняет человек |
 | S4b | не начат | TransferService |
 | S4c | не начат | AccountHandlers (эталон обработчика), TransferHandlers |
 | S4d | не начат | NotificationHandlers, ServiceHandlers |
@@ -121,6 +121,8 @@
 - src/BankHub.ProtocolTester/Program.cs (окончательный для S3d; заменил временный из S0; будет дополнен в S6c)
 - src/BankHub.ProtocolTester/TesterConnection.cs (S3d)
 - src/BankHub.ProtocolTester/LoadTest.cs (S3d)
+- src/BankHub.Server/Handlers/AuthHandlers.cs (S4a)
+- src/BankHub.Server/Handlers/ProfileHandlers.cs (S4a)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -186,6 +188,10 @@ Server (S3c):
 - Logging/ServerConsole (sealed, namespace BankHub.Server.Logging): `ServerConsole(ServerServices services, Action requestStop)`; `Task RunAsync(CancellationToken ct)` — команды `help`, `sessions`, `kick <login>`, `stats`, `stop`
 - Program.cs (top-level statements, без публичных типов): порядок запуска — кодировка консоли UTF-8 → разбор ключа `--recreate-db` → загрузка `appsettings.json` (из `AppContext.BaseDirectory`) → `EnsureDeleted` (только с ключом) → `EnsureCreated` → `DbSeeder.SeedAsync` → сборка сервисов → `Dispatcher.RegisterAll` → `ServerConsole` и `TcpServer.RunAsync` → `TcpServer.StopAsync`; код выхода 0 или 1 (ошибка настроек, БД, инициализации или сети)
 
+Server (S4a; namespace BankHub.Server.Handlers):
+- Handlers/AuthHandlers (sealed, IHandlerGroup): `AuthHandlers(ServerServices s)`; регистрирует `auth.login` и `auth.register` (roles = null), `auth.logout` и `auth.changePassword` (все три роли); `internal static UserDto ToUserDto(User user, int? clientId)`
+- Handlers/ProfileHandlers (sealed, IHandlerGroup): `ProfileHandlers(ServerServices s)`; регистрирует `profile.get` → `ClientDto`, `profile.update` → `ClientDto` (роль Customer); `internal static ClientDto ToClientDto(Client client)` (клиент должен быть загружен вместе с `User`; будет использоваться в `clients.get`)
+
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
 - TesterConnection.cs (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived`; `event Action<string>? Closed` (не вызывается при Dispose); `Task ConnectAsync(string host, int port)` (ApiException NETWORK_TIMEOUT/NETWORK_ERROR); `Task<Frame> SendAsync(string action, object? payload, string? token)` (ответ до RequestTimeoutSeconds, иначе ApiException NETWORK_TIMEOUT «Сервер не отвечает»); `void Dispose()`
@@ -241,6 +247,14 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - ProtocolTester: `send` передаёт JSON как есть (`JsonElement`), печатает весь кадр-ответ (включая ok, errorCode, message) форматированным JSON. JSON после имени действия читается до конца строки (пробелы внутри допустимы).
 - ProtocolTester: `load` ограничен 1–1000 соединений и 1–600 секунд. Соединения открываются параллельно до начала отсчёта времени теста; неудачные подключения считаются ошибками. Задержка считается только по успешным ответам.
 
+- `auth.login`: проверки по порядку п. 8.1 — формат логина и непустой пароль (VALIDATION) → пользователь есть → не заблокирован (ACCOUNT_BLOCKED) → нет временной блокировки (ACCOUNT_LOCKED, минуты — округление вверх, не менее 1) → пароль. Логин ищется без учёта регистра (сортировка БД); в сессии и аудите используется логин из БД. Аудит: LOGIN_FAILED (Failure) для неизвестного логина (Details «Пользователь не найден»), блокировки учётной записи (в т. ч. заблокированной по п. 8.6), временной блокировки входа и неверного пароля; LOGIN_LOCKED (Failure) — когда неверный пароль исчерпал `MaxFailedAttempts` (LOGIN_FAILED в этом случае не пишется); LOGIN_SUCCESS (Details «Роль …»). При блокировке по неверному паролю сообщение содержит `LockMinutes`.
+- `auth.login`: если у пользователя уже есть сессия на другом соединении — ей уходит push session.terminated «Выполнен вход с другого устройства» и пишется SESSION_REPLACED (`SessionManager.TerminateAsync`, соединение не закрывается). Если сессия на этом же соединении — заменяется без push (`SessionManager.Create`). `ClientId` для роли Customer берётся из таблицы Clients.
+- `auth.register`: валидация всех полей в порядке п. 6.4 (первая ошибка → VALIDATION); уникальность логина, паспорта, телефона проверяется до записи; User, Client, счёт BYN (баланс 0, лимит `DefaultDailyLimitByn`), подключение «Интернет-банкинг» и приветственное уведомление сохраняются одним `SaveChangesAsync` (одна транзакция БД). Если сервиса «Интернет-банкинг» нет в каталоге — клиент регистрируется без него, пишется WARN. При `DbUpdateException` (параллельная регистрация) поля проверяются повторно и клиент получает точное CONFLICT-сообщение, иначе исключение уходит как INTERNAL_ERROR. Приветственное уведомление пишется напрямую в БД (push не нужен: пользователь не в сети). Дата рождения сохраняется как дата (`.Date`), ФИО — после `Trim`, пустой адрес — как `null`. Аудит REGISTER пишется с UserId и логином нового пользователя.
+- `auth.logout`: удаляет сессию (`SessionManager.Remove`), пишет LOGOUT; соединение остаётся открытым, DISCONNECT при его закрытии не пишется.
+- `auth.changePassword`: порядок проверок — старый пароль (INVALID_CREDENTIALS «Неверный текущий пароль», аудит PASSWORD_CHANGE с результатом Failure) → новый пароль по `Validators.Password` → новый не равен старому (VALIDATION «Новый пароль должен отличаться от текущего»). Другие сессии пользователя не завершаются (ТЗ этого не требует).
+- `profile.update`: телефон занят другим клиентом → CONFLICT «Телефон уже используется»; пустой адрес сохраняется как `null`; ответ — обновлённый `ClientDto`. Доступ только для роли Customer; ClientId берётся из сессии, чужой профиль запросить нельзя.
+- Приватный метод `ThrowFirst(params string?[] errors)` (первая ошибка валидации → `ApiException(Validation)`) пока продублирован в `AuthHandlers` и `ProfileHandlers`, см. «Предложения».
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -268,16 +282,17 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 
 ## Предложения (не реализованы)
 
-Нет.
+- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) в общий вспомогательный класс сервера, чтобы не дублировать его в каждой группе обработчиков (сейчас дубль в `AuthHandlers` и `ProfileHandlers`; к S6b групп станет больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
+- Завершать остальные сессии пользователя после `auth.changePassword` (ТЗ этого не требует).
 
 ## Известные проблемы
 
-- Компиляция S3d не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`, затем запуск сервера и ProtocolTester (чек-лист S3d).
-- На сервере зарегистрирован пока только `sys.ping` (группа `SystemHandlers`), поэтому `login` и `send` на других действиях до S4a вернут BAD_REQUEST: это ожидаемо.
-- S3a, S3b, S3c: сборка и запуск проверены заказчиком, замечаний нет.
+- Компиляция S4a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 3, действий: 7»; затем проверка через ProtocolTester (чек-лист S4a).
+- Зарегистрированы действия: `sys.ping`, `auth.*` (4), `profile.*` (2). Остальные 33 пока возвращают BAD_REQUEST «Неизвестное действие».
+- S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S4a: `src/BankHub.Server/Handlers/AuthHandlers.cs`, `src/BankHub.Server/Handlers/ProfileHandlers.cs` (действия `auth.login`, `auth.register`, `auth.logout`, `auth.changePassword`, `profile.get`, `profile.update`).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/ServerServices.cs`, `Net/SessionManager.cs`, `Net/Session.cs`, `Net/IHandlerGroup.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Services/NotificationService.cs`, `Services/PasswordHasher.cs`, `Services/AccountNumberGenerator.cs`, `Handlers/SystemHandlers.cs` (образец структуры группы), `Data/BankDbContext.cs`, `Data/Entities/*`, `Config/ServerSettings.cs`. Разделы ТЗ: 0, 11, 5 (Users, Clients), 6.4, 7 (auth.*, profile.*), 8.1, 8.2, 9.1 (шаблон обработчика).
-Перед S4a человеку: запустить сервер и ProtocolTester, выполнить `ping` (ответ pong со временем сервера), `load 10 5` (0 ошибок), `stats` на сервере (счётчики соединений и запросов выросли), `login x y` (ожидаемо ошибка BAD_REQUEST, пока нет AuthHandlers).
+Подэтап S4b: `src/BankHub.Server/Services/TransferService.cs` (`TransferAsync` по п. 8.3, `DepositAsync` по п. 8.5).
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/SessionManager.cs`, `Services/AuditService.cs`, `Services/NotificationService.cs`, `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Account`, `BankTransaction`, `Client`, `User`, `Notification`), `Config/ServerSettings.cs`. Разделы ТЗ: 0, 11, 5 (Accounts, Transactions), 8.3, 8.5, 9.1 (TransferService).
+Перед S4b человеку: пройти чек-лист S4a (ниже в ответе нейросети), убедиться, что сервер пишет «Групп обработчиков: 3, действий: 7».
