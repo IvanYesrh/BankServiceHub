@@ -19,8 +19,8 @@
 | S4b | готов | TransferService (sealed partial: TransferService.cs, TransferService.Helpers.cs); сборка проверена заказчиком |
 | S4c | готов | AccountHandlers (эталон обработчика), TransactionMapper, TransferHandlers; сборка и сценарии через ProtocolTester проверены заказчиком (перевод, отказы, лимит, пополнение, push получателю) |
 | S4d | готов | NotificationHandlers, ServiceHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
-| S5a | выдан | ApplicationHandlers (sealed partial: ApplicationHandlers.cs, ApplicationHandlers.Decisions.cs); сборку и проверку через ProtocolTester выполняет человек |
-| S5b | не начат | ClientHandlers, OperationHandlers |
+| S5a | готов | ApplicationHandlers (sealed partial: ApplicationHandlers.cs, ApplicationHandlers.Decisions.cs); сборка и сценарии через ProtocolTester проверены заказчиком (создание, отказы, push, взятие в работу, TC17, одобрение подключения и счёта, отклонение, права, фильтры очереди) |
+| S5b | выдан | ClientHandlers, OperationHandlers; сборку и проверку через ProtocolTester выполняет человек |
 | S6a | не начат | ReportHandlers |
 | S6b | не начат | UserHandlers, AuditHandlers |
 | S6c | не начат | ProtocolTester: smoke |
@@ -132,6 +132,8 @@
 - src/BankHub.Server/Handlers/ServiceHandlers.cs (S4d)
 - src/BankHub.Server/Handlers/ApplicationHandlers.cs (S5a)
 - src/BankHub.Server/Handlers/ApplicationHandlers.Decisions.cs (S5a; вторая часть partial)
+- src/BankHub.Server/Handlers/ClientHandlers.cs (S5b)
+- src/BankHub.Server/Handlers/OperationHandlers.cs (S5b)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -215,6 +217,10 @@ Server (S4d; namespace BankHub.Server.Handlers):
 
 Server (S5a; namespace BankHub.Server.Handlers):
 - Handlers/ApplicationHandlers (sealed partial, IHandlerGroup; файлы ApplicationHandlers.cs и ApplicationHandlers.Decisions.cs): `ApplicationHandlers(ServerServices s)`; регистрирует `applications.create`, `applications.my`, `applications.get` (Customer; `get` также Operator), `applications.queue`, `applications.takeInReview`, `applications.decide` (Operator); `internal static ApplicationDto ToDto(Application application, bool maskOperator = false)` (заявка с загруженными `Client.User`, `Service`, `Operator`); `internal static IQueryable<Application> WithDetails(BankDbContext db)`
+
+Server (S5b; namespace BankHub.Server.Handlers):
+- Handlers/ClientHandlers (sealed, IHandlerGroup): `ClientHandlers(ServerServices s)`; регистрирует `clients.search` → `PagedResult<ClientListItemDto>`, `clients.get` → `ClientDetailDto`, `clients.setBlocked` (все — Operator)
+- Handlers/OperationHandlers (sealed, IHandlerGroup): `OperationHandlers(ServerServices s)`; регистрирует `operations.list` (Operator) → `PagedResult<TransactionDto>`
 
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
@@ -308,6 +314,11 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `applications.takeInReview`: условный `UPDATE … WHERE Status = New` (атомарно); не найдено — NOT_FOUND, иначе (в работе, одобрена, отклонена, в том числе у этого же оператора) — CONFLICT «Заявка уже взята в работу или обработана». Клиенту — push `application.changed` (уведомление в БД не создаётся, п. 8.4). Аудит APPLICATION_REVIEW.
 - `applications.decide`: отклонение требует комментарий ≥ 5 символов (`Validators.Reason`, VALIDATION), одобрение — комментарий необязателен, ≤ 300. Уже Approved/Rejected — CONFLICT «Заявка уже обработана»; InReview у другого оператора — CONFLICT «Заявка взята в работу оператором {ФИО}»; потеря гонки на захвате — CONFLICT «Заявка уже обработана или взята в работу другим оператором». Одно решение выполняется в транзакции БД: захват заявки условным `UPDATE` (из New или из InReview у этого же оператора), затем для ConnectService — повторная проверка активного подключения и создание `ClientService`, для OpenAccount — повторная проверка лимита счетов и создание `Account` (баланс 0, лимит `DefaultDailyLimitByn` для BYN, иначе `DefaultDailyLimitForeign`, номер из `AccountNumberGenerator`); любая ошибка откатывает всё, включая статус заявки.
 - После коммита решения: аудит APPLICATION_APPROVE / APPLICATION_REJECT (Details «Заявка №N: {описание}; комментарий: …»), уведомление клиенту (`NotificationType.ApplicationStatus`, заголовок «Заявка одобрена» / «Заявка отклонена», текст «{Подключение сервиса «X» | Открытие счёта в Y}. Комментарий оператора: …»), затем push `application.changed`. Сбой уведомления или push пишется в журнал как WARN и ответ не меняет.
+- Требование заказчика к ответам исполнителя: в каждом ответе по подэтапу нейросеть сразу пишет полный текст команд, которые человеку нужно выполнить для проверки (по окнам ProtocolTester, с готовыми JSON), и ожидаемый результат по каждой команде — так же, как она выдаёт структуру корневой папки; ссылка на раздел «Следующий шаг» этого файла вместо команд не допускается. В «Следующем шаге» остаётся краткий вариант сценария.
+- `clients.search`: поиск — подстрока (без учёта регистра, по сортировке БД) в ФИО, логине, телефоне или паспорте; `Status` фильтрует по статусу учётной записи; сортировка по ФИО, затем `Id`; `AccountsCount` — все счета клиента, `ServicesCount` — только подключения со статусом Active.
+- `clients.get`: нет клиента — NOT_FOUND «Клиент не найден»; счета по `OpenedAt`, затем `Id`, с `SpentToday`; сервисы — все подключения (и Active, и Disconnected), `ConnectedAt` и `Id` по убыванию.
+- `clients.setBlocked` (`Id` — ClientId): при блокировке обязательна причина ≥ 5 символов и не более 300 (VALIDATION «Укажите причину (не менее 5 символов)» / «Причина не длиннее 300 символов»); блокировка уже заблокированного — CONFLICT «Клиент уже заблокирован», разблокировка активного — CONFLICT «Клиент не заблокирован»; нет клиента — NOT_FOUND. Блокировка: статус Blocked сохраняется, затем сессия клиента завершается push `session.terminated` («Ваша учётная запись заблокирована», соединение не закрывается), аудит CLIENT_BLOCK (Entity «Client», Details «Клиент {ФИО} ({логин}): {причина}»). Разблокировка: статус Active, `FailedAttempts = 0`, `LockedUntil = null`, аудит CLIENT_UNBLOCK. Отдельная запись SESSION_* аудита при блокировке не пишется.
+- `operations.list`: все операции (в том числе отклонённые, в том числе отклонённые переводы, адресованные счёту); `AccountId` — операции, где счёт отправитель или получатель; `AccountNumber` — подстрока номера (верхний регистр) отправителя или получателя; `From`/`To`/`Type`/`Status` как в `accounts.transactions`; сортировка `CreatedAt`, `Id` по убыванию; имена и инициатор полностью; `Direction` и `BalanceAfter` только при заданном `AccountId` (Direction «Out», если счёт — отправитель, иначе «In»).
 
 ## Накопленный опыт
 
@@ -345,10 +356,14 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S5a: ТЗ не задаёт тексты ошибок для отсутствующего или неактивного сервиса, типа заявки, чужой заявки, и текст CONFLICT при повторной заявке на открытие счёта в той же валюте (принят общий «Заявка уже подана»); приняты тексты из «Принятых соглашений».
 - S5a: уникальность «одна заявка New/InReview на сервис или валюту» проверяется запросом, а не ограничением БД (в п. 5 такого индекса нет); при двух одновременных `applications.create` от одного клиента возможны две заявки. Для учебного проекта принято как допустимое.
 - S5a: ФИО оператора в заявке для клиента маскируется («Фамилия И.О.») — ТЗ это не оговаривает; обоснование — единая политика показа ФИО сотрудников клиенту (см. S4c). Чтобы показывать полностью, достаточно вызывать `ToDto` без `maskOperator` в `GetAsync` и `MyAsync`.
+- S5b: ТЗ не задаёт тексты ошибок и поведение при повторной блокировке/разблокировке; принято CONFLICT с текстами из «Принятых соглашений» (клиентская часть интерфейса просто обновит карточку).
+- S5b: `ServicesCount` в списке клиентов считает только активные подключения (ТЗ не уточняет).
+- S5b: `AccountNumber` в `operations.list` ищется как подстрока, а не точное совпадение (п. 7 ТЗ: «фильтр по AccountNumber (From или To)»), чтобы номер можно было вводить частично.
+- S5b: при блокировке не создаётся запись аудита SESSION_* от `TerminateUserAsync` (передан `auditAction = null`): п. 8.6 требует одну запись CLIENT_BLOCK с причиной в Details.
 
 ## Предложения (не реализованы)
 
-- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
+- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
 - Завершать остальные сессии пользователя после `auth.changePassword` (ТЗ этого не требует).
 
 ## Известные проблемы
@@ -357,18 +372,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S4b: сборка проверена заказчиком, замечаний нет.
 - S4c: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет. Аудит TRANSFER, DEPOSIT, LIMIT_CHANGE, ACCESS_DENIED проверить через `audit.list` после S6b.
 - S4d: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
-- Компиляция S5a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 8, действий: 27»; затем сценарии из «Следующего шага».
-- Зарегистрированы действия (27): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6). Остальные 13 пока возвращают BAD_REQUEST «Неизвестное действие».
+- S5a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
+- Компиляция S5b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 10, действий: 31»; затем сценарии из «Следующего шага».
+- Зарегистрированы действия (31): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`. Остальные 9 (`reports.*`, `users.*`, `audit.list`) пока возвращают BAD_REQUEST «Неизвестное действие».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S5b: `src/BankHub.Server/Handlers/ClientHandlers.cs` (`clients.search`, `clients.get`, `clients.setBlocked`; п. 8.6 для клиентов) и `src/BankHub.Server/Handlers/OperationHandlers.cs` (`operations.list`).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs` (завершение сессии при блокировке), `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Services/TransferService.cs`, `Services/TransferService.Helpers.cs` (`SpentTodayAsync`), `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Client`, `User`, `Account`, `ClientService`, `BankTransaction`), `Handlers/AccountHandlers.cs` (`ToAccountDto`), `Handlers/TransactionMapper.cs`, `Handlers/ServiceHandlers.cs` (`ToClientServiceDto`), `Handlers/ProfileHandlers.cs` (`ToClientDto`), `Handlers/ApplicationHandlers.cs` (стиль partial). Разделы ТЗ: 0, 11, 7 (clients.*, operations.list), 8.6, 9.1.
-Перед S5b человеку: собрать решение, запустить сервер с `-- --recreate-db` (демо-данные) и проверить в ProtocolTester (в окне A — клиент, в окне B — оператор; номер заявки `N` берётся из ответа `applications.create`):
-1. Окно B: `login operator Operator123!`, `push`. Окно A: `login ivanov Client123!`, `send applications.my {}` — одна одобренная заявка на «Интернет-банкинг», `operatorName` в виде «Петрова А.С.».
-2. Окно A: `send applications.create {"type":"ConnectService","serviceId":6,"comment":"Нужна карта"}` — заявка New, в окне B пришёл `[push] application.created`. Повтор той же команды — CONFLICT «Заявка уже подана»; `{"type":"ConnectService","serviceId":1}` — CONFLICT «Услуга уже подключена»; `{"type":"ConnectService","serviceId":8}` — CONFLICT «Сервис недоступен для подключения»; `{"type":"ConnectService"}` — VALIDATION «Выберите сервис»; `{"type":"OpenAccount","currency":"RUB"}` — VALIDATION «Недопустимая валюта».
-3. Окно B: `send applications.queue {"status":"New"}` (в списке заявки Сидоровой и Иванова); `send applications.get {"id":N}`; `send applications.takeInReview {"id":N}` — статус InReview, `operatorName` полностью; повтор — CONFLICT «Заявка уже взята в работу или обработана»; `send applications.decide {"id":N,"approve":false}` — VALIDATION «Укажите причину (не менее 5 символов)». В окне A при `push` пришёл `application.changed`.
-4. Окно C: `login operator2 Operator123!`, `send applications.decide {"id":N,"approve":true}` — CONFLICT «Заявка взята в работу оператором Петрова Анна Сергеевна» (TC17). Окно B: `send applications.decide {"id":N,"approve":true,"comment":"Одобрено"}` — Approved. Окно A: `send services.my {}` — «Виртуальная карта» со статусом Active; `send notifications.list {"onlyUnread":true}` — «Заявка одобрена»; в окне A с включённым `push` пришли `notification.new` и `application.changed`.
-5. Окно A: `send applications.create {"type":"OpenAccount","currency":"EUR"}` (номер M); повтор — CONFLICT «Заявка уже подана». Окно B: `send applications.decide {"id":M,"approve":true}` прямо из New — Approved; окно A: `send accounts.my {}` — третий счёт в EUR с `dailyLimit` 2000 и нулевым балансом. Окно A: `send applications.create {"type":"OpenAccount","currency":"USD"}` (номер K); окно B: `send applications.decide {"id":K,"approve":false,"comment":"Отказ по тесту"}` — Rejected; `send accounts.my {}` — новых счетов нет; уведомление «Заявка отклонена».
-6. Права: окно A: `send applications.queue {}` — FORBIDDEN; `login sidorova Client123!`, `send applications.get {"id":N}` — FORBIDDEN «Заявка вам не принадлежит»; `send applications.get {"id":99999}` — NOT_FOUND.
+Подэтап S6a: `src/BankHub.Server/Handlers/ReportHandlers.cs` (`reports.applications`, `reports.operations`, `reports.adminStats`; п. 6.3 «Отчёты», п. 7).
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs` (`Count` для `OnlineSessions`), `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Application`, `BankTransaction`, `User`, `Client`, `Service`), `Handlers/TransactionMapper.cs` (`DayStartUtc`), `Handlers/ClientHandlers.cs` (стиль). Разделы ТЗ: 0, 11, 6.3 (отчёты), 7 (reports.*), 9.1.
+Перед S6a человеку: собрать решение, запустить сервер с `-- --recreate-db` и проверить сценарии S5b (полный текст команд и ожидаемых результатов — в ответе исполнителя к S5b; кратко: `clients.search` с поиском по логину, паспорту, телефону и статусу; `clients.get` с двумя счетами и двумя сервисами; блокировка и разблокировка с push `session.terminated`, `ACCOUNT_BLOCKED` при входе и `CONFLICT` при повторе; `operations.list` с фильтрами по счёту, номеру, типу, статусу, периоду и страницам; `FORBIDDEN` для клиента).
