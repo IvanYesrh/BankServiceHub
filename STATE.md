@@ -21,8 +21,8 @@
 | S4d | готов | NotificationHandlers, ServiceHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
 | S5a | готов | ApplicationHandlers (sealed partial: ApplicationHandlers.cs, ApplicationHandlers.Decisions.cs); сборка и сценарии через ProtocolTester проверены заказчиком (создание, отказы, push, взятие в работу, TC17, одобрение подключения и счёта, отклонение, права, фильтры очереди) |
 | S5b | готов | ClientHandlers, OperationHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
-| S6a | выдан | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборку и проверку через ProtocolTester выполняет человек |
-| S6b | не начат | UserHandlers, AuditHandlers |
+| S6a | готов | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборка и сценарии через ProtocolTester проверены заказчиком |
+| S6b | выдан | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборку и проверку через ProtocolTester выполняет человек |
 | S6c | не начат | ProtocolTester: smoke |
 | S7a | не начат | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates |
 | S7b | не начат | Client: Buttons, Inputs, DataGrid, подключение в App.xaml |
@@ -135,6 +135,9 @@
 - src/BankHub.Server/Handlers/ClientHandlers.cs (S5b)
 - src/BankHub.Server/Handlers/OperationHandlers.cs (S5b)
 - src/BankHub.Server/Handlers/ReportHandlers.cs (S6a)
+- src/BankHub.Server/Handlers/UserHandlers.cs (S6b)
+- src/BankHub.Server/Handlers/UserHandlers.Access.cs (S6b; вторая часть partial)
+- src/BankHub.Server/Handlers/AuditHandlers.cs (S6b)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -225,6 +228,10 @@ Server (S5b; namespace BankHub.Server.Handlers):
 
 Server (S6a; namespace BankHub.Server.Handlers):
 - Handlers/ReportHandlers (sealed, IHandlerGroup): `ReportHandlers(ServerServices s)`; регистрирует `reports.applications` → `ApplicationsReportDto`, `reports.operations` → `OperationsReportDto` (Operator), `reports.adminStats` → `AdminStatsDto` (Administrator); публичных статических членов нет
+
+Server (S6b; namespace BankHub.Server.Handlers):
+- Handlers/UserHandlers (sealed partial, IHandlerGroup; файлы UserHandlers.cs и UserHandlers.Access.cs): `UserHandlers(ServerServices s)`; регистрирует `users.list` → `PagedResult<UserDto>`, `users.create` → `UserDto`, `users.update` → `UserDto`, `users.setBlocked`, `users.resetPassword` (все — Administrator); публичных статических членов нет
+- Handlers/AuditHandlers (sealed, IHandlerGroup): `AuditHandlers(ServerServices s)`; регистрирует `audit.list` (Administrator) → `PagedResult<AuditLogDto>`
 
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
@@ -331,6 +338,14 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `reports.adminStats`: `UsersByRole` — все 3 роли (Клиент, Оператор, Администратор), нули включительно; `BlockedUsers` — пользователи со статусом Blocked (все роли); `ClientsCount` — число профилей клиентов; `ServicesTotal`/`ServicesActive` — по каталогу; `ApplicationsByStatus` — за всё время, все 4 статуса; `OperationsLast7Days` — ровно 7 точек (с `сегодня − 6` по сегодня, сутки по локальному времени сервера), `Count` — все операции за день (как в `reports.operations`); `OnlineSessions` — `SessionManager.Count` (включая сессию самого администратора).
 - Отчёты не пишут аудит (в п. 8.7 нет такого действия) и не отправляют push. Все выборки — `AsNoTracking`; группировка по дням выполняется в памяти (даты читаются из БД, затем группируются по локальной дате), так как SQL-группировка по локальным суткам зависит от часового пояса сервера.
 
+- `users.list`: поиск — подстрока (по сортировке БД) в логине или ФИО; фильтры `Role`, `Status`; сортировка по `Login`, затем `Id`; в список входят и клиенты (с `ClientId`), и сотрудники; размер страницы по `Normalize()`.
+- `users.create`: порядок проверок — логин → пароль → ФИО → роль (только Operator или Administrator, иначе VALIDATION «Роль: Оператор или Администратор»); занятый логин — CONFLICT «Логин уже занят» (при параллельном создании — повторная проверка после `DbUpdateException`); ФИО сохраняется после `Trim`; статус Active. Аудит USER_CREATE (Entity «User», Details «Сотрудник {логин} ({ФИО}), роль {Роль}»). Ответ — `UserDto` с `ClientId = null`.
+- `users.update`: порядок — ФИО → роль → пользователь (NOT_FOUND «Пользователь не найден») → клиент (FORBIDDEN «Изменять можно только сотрудников») → своя роль (FORBIDDEN «Нельзя менять свою роль»; своё ФИО менять можно). Если ничего не изменилось, ответ возвращается без записи и без аудита. При смене роли активная сессия пользователя завершается push `session.terminated` («Ваша роль изменена. Войдите заново»), потому что роль в `Session` неизменяема; отдельной записи SESSION_* нет. Аудит USER_UPDATE (Details «{логин}: ФИО «…» → «…»; роль X → Y»).
+- `users.setBlocked` (`Id` — UserId): при блокировке причина ≥ 5 и ≤ 300 символов (как в `clients.setBlocked`); нет пользователя — NOT_FOUND; блокировка себя — FORBIDDEN «Нельзя заблокировать себя»; повторная блокировка — CONFLICT «Пользователь уже заблокирован», разблокировка активного — CONFLICT «Пользователь не заблокирован». Блокировка завершает сессию push `session.terminated` («Ваша учётная запись заблокирована»), без отдельной записи SESSION_*. Разблокировка сбрасывает `FailedAttempts` и `LockedUntil`. Администратор может блокировать любого пользователя, включая оператора и клиента.
+- Аудит `users.setBlocked`: для сотрудников USER_BLOCK / USER_UNBLOCK (Entity «User», EntityId — UserId, Details «Сотрудник {ФИО} ({логин}): {причина}»); если целевой пользователь — клиент, пишутся CLIENT_BLOCK / CLIENT_UNBLOCK (Entity «Client», EntityId — ClientId, Details «Клиент {ФИО} ({логин}): {причина}»), как при блокировке оператором через `clients.setBlocked`, чтобы журнал по CLIENT_* был полным.
+- `users.resetPassword`: новый пароль проверяется `Validators.Password`; можно сбросить пароль любому пользователю, кроме себя (FORBIDDEN «Свой пароль меняется в профиле»); сбрасываются `FailedAttempts` и `LockedUntil`, активная сессия пользователя завершается push («Пароль сброшен администратором. Войдите заново»), отдельной записи SESSION_* нет. Аудит PASSWORD_RESET (Entity «User», Details «Пароль пользователя {логин} сброшен», пароль в журнал не пишется).
+- `audit.list`: `From`/`To` — по календарной дате, включительно, границы суток по локальному времени сервера (`TransactionMapper.DayStartUtc`); годы 2000…2200 (VALIDATION «Некорректный период»), `To` не раньше `From` (VALIDATION «Дата окончания периода раньше даты начала»); `UserLogin` — подстрока по снимку логина в записи (`AuditLogs.Login`); `Action` — точное совпадение (по сортировке БД); сортировка `CreatedAt`, затем `Id` по убыванию; размер страницы по `Normalize()` (клиентский экран задаёт 50). Сам запрос `audit.list` аудит не пишет.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -372,9 +387,15 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S5b: `AccountNumber` в `operations.list` ищется как подстрока, а не точное совпадение (п. 7 ТЗ: «фильтр по AccountNumber (From или To)»), чтобы номер можно было вводить частично.
 - S5b: при блокировке не создаётся запись аудита SESSION_* от `TerminateUserAsync` (передан `auditAction = null`): п. 8.6 требует одну запись CLIENT_BLOCK с причиной в Details.
 
+- S6b: `UserHandlers` разделён на `partial` — `UserHandlers.cs` (список, создание, изменение, общие помощники) и `UserHandlers.Access.cs` (`setBlocked`, `resetPassword`): единый файл получался около 330 строк при пределе ~300 (п. 11); прецедент — `ApplicationHandlers`.
+- S6b: по решению заказчика общий вспомогательный класс (`HandlerGuards`) не вводился: приватный `ThrowFirst` продублирован в `UserHandlers` (вариант A из «Предложений»); `AuditHandlers` в нём не нуждается.
+- S6b: ТЗ не задаёт тексты ошибок для `users.*`, `audit.list` и порядок проверок; приняты тексты и порядок из «Принятых соглашений».
+- S6b: сверх ТЗ добавлены три ограничения/действия: (1) `users.resetPassword` запрещён для самого себя (FORBIDDEN); (2) при смене роли сотрудника его сессия завершается (иначе в сессии осталась бы прежняя роль); (3) для целевых клиентов `users.setBlocked` пишет CLIENT_*, а не USER_*. Если заказчик против — убрать соответствующие блоки в `UserHandlers.Access.cs` / `UserHandlers.cs`.
+- S6b: `AuditHandlers` использует `TransactionMapper.DayStartUtc(DateTime)` (internal static, S4c) — тот же расчёт границ суток, что в выписке и отчётах.
+
 ## Предложения (не реализованы)
 
-- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
+- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11). Решение заказчика на S6b: вариант A — не вводить, дублировать приватно; в старых группах ничего не меняется.
 - Завершать остальные сессии пользователя после `auth.changePassword` (ТЗ этого не требует).
 
 ## Известные проблемы
@@ -385,12 +406,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S4d: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S5a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
-- Компиляция S6a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 11, действий: 34»; затем сценарии из ответа исполнителя к S6a (кратко — в «Следующем шаге» S6b ниже).
-- Зарегистрированы действия (34): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3). Остальные 6 (`users.*`, `audit.list`) пока возвращают BAD_REQUEST «Неизвестное действие».
+- S6a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
+- Компиляция S6b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 13, действий: 40»; затем сценарии S6b (кратко — в «Следующем шаге» ниже; полные команды — в ответе исполнителя). Аудит TRANSFER, DEPOSIT, LIMIT_CHANGE, ACCESS_DENIED (см. S4c) проверяется теперь через `audit.list`.
+- Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S6b: `src/BankHub.Server/Handlers/UserHandlers.cs` (`users.list`, `users.create`, `users.update`, `users.setBlocked`, `users.resetPassword`) и `src/BankHub.Server/Handlers/AuditHandlers.cs` (`audit.list`); п. 5 (Users, AuditLogs), п. 7 (users.*, audit.*), п. 8.6, п. 8.7.
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs`, `Services/PasswordHasher.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Data/BankDbContext.cs`, `Data/Entities/User.cs`, `Data/Entities/AuditLog.cs`, `Handlers/AuthHandlers.cs` (`ToUserDto`), `Handlers/ClientHandlers.cs` (блокировка, `ThrowFirst`), `Handlers/AccountHandlers.cs` (эталон). Разделы ТЗ: 0, 11, 5, 7, 8.6, 8.7, 9.1.
-Перед S6b человеку: собрать решение, запустить сервер (при желании с `-- --recreate-db` для чистых чисел) и проверить сценарии S6a: сервер пишет «Групп обработчиков: 11, действий: 34»; `reports.applications` и `reports.operations` под `operator` (сумма `ByStatus`/`ByType`/`ByDay` равна `Total`; число элементов `ByDay` равно числу дней периода; рост `TransfersCount`/`TransfersSum` после перевода и `RejectedCount` после отклонённого); `reports.adminStats` под `admin` (7 точек `OperationsLast7Days`, `OnlineSessions` ≥ 1); `VALIDATION` для пустого периода, обратного периода и периода > 366 дней; `FORBIDDEN` для клиента и для оператора на `reports.adminStats`, для администратора на `reports.applications`.
+Подэтап S6c: `src/BankHub.ProtocolTester/Program.cs` — дополнение командой `smoke` (допускается переписать файл, раздел 16.1); при необходимости новые файлы ProtocolTester (по п. 11 файл не длиннее ~300 строк, например `SmokeTest.cs`); п. 9.3, п. 7 (все действия).
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `ProtocolTester/Program.cs`, `ProtocolTester/TesterConnection.cs`, `ProtocolTester/LoadTest.cs`. Разделы ТЗ: 0, 11, 7, 9.3.
+Критерий: `smoke` вызывает каждое из 40 действий хотя бы раз с корректными данными (три соединения: ivanov, operator, admin), печатает таблицу «действие — OK/FAIL» и проверяет FORBIDDEN при вызове чужих действий (TC25). Перед S6c человеку: собрать решение и проверить сценарии S6b: «Групп обработчиков: 13, действий: 40»; под `admin` — `users.list` (5 пользователей; фильтры), `users.create` (успех, дубль логина → CONFLICT, роль Customer → VALIDATION), `users.update` (роль, своя роль → FORBIDDEN, клиент → FORBIDDEN), `users.setBlocked` (причина, себя, повтор, push `session.terminated` у заблокированного, вход → ACCOUNT_BLOCKED, разблокировка), `users.resetPassword` (слабый пароль, себя, push и вход с новым паролем), `audit.list` (фильтры, ACCESS_DENIED после попытки клиента); `FORBIDDEN` для клиента и оператора на `users.*` и `audit.list`.
