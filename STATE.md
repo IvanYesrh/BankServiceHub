@@ -17,8 +17,8 @@
 | S3d | готов | ProtocolTester: Program.cs, TesterConnection.cs, LoadTest.cs; сборка и запуск проверены заказчиком (`ping`, `load 10 5`: 460 запросов, 0 ошибок; переподключение после остановки сервера) |
 | S4a | готов | AuthHandlers, ProfileHandlers (auth.login, auth.register, auth.logout, auth.changePassword, profile.get, profile.update); сборка проверена заказчиком, сервер пишет «Групп обработчиков: 3, действий: 7» |
 | S4b | готов | TransferService (sealed partial: TransferService.cs, TransferService.Helpers.cs); сборка проверена заказчиком |
-| S4c | выдан | AccountHandlers (эталон обработчика), TransactionMapper, TransferHandlers; сборку и проверку через ProtocolTester выполняет человек |
-| S4d | не начат | NotificationHandlers, ServiceHandlers |
+| S4c | готов | AccountHandlers (эталон обработчика), TransactionMapper, TransferHandlers; сборка и сценарии через ProtocolTester проверены заказчиком (перевод, отказы, лимит, пополнение, push получателю) |
+| S4d | выдан | NotificationHandlers, ServiceHandlers; сборку и проверку через ProtocolTester выполняет человек |
 | S5a | не начат | ApplicationHandlers |
 | S5b | не начат | ClientHandlers, OperationHandlers |
 | S6a | не начат | ReportHandlers |
@@ -128,6 +128,8 @@
 - src/BankHub.Server/Handlers/AccountHandlers.cs (S4c; эталон обработчика сервера)
 - src/BankHub.Server/Handlers/TransactionMapper.cs (S4c; internal static, общий для accounts.* и operations.list)
 - src/BankHub.Server/Handlers/TransferHandlers.cs (S4c)
+- src/BankHub.Server/Handlers/NotificationHandlers.cs (S4d)
+- src/BankHub.Server/Handlers/ServiceHandlers.cs (S4d)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -205,6 +207,10 @@ Server (S4c; namespace BankHub.Server.Handlers):
 - Handlers/TransferHandlers (sealed, IHandlerGroup): `TransferHandlers(ServerServices s)`; регистрирует `transfers.execute` (Customer) → `TransactionDto`
 - Handlers/TransactionMapper (internal static): `IQueryable<BankTransaction> WithDetails(BankDbContext db)` (AsNoTracking + счета, владельцы, инициатор); `IQueryable<BankTransaction> ApplyFilters(IQueryable<BankTransaction> query, DateTime? from, DateTime? to, TransactionType? type, TransactionStatus? status)`; `DateTime DayStartUtc(DateTime date)`; `TransactionDto ToDto(BankTransaction t, int? viewerClientId, int viewerUserId, int? accountId)` — `viewerClientId = null` означает полные имена (для `operations.list`, S5b); `accountId` заполняет Direction и BalanceAfter
 
+Server (S4d; namespace BankHub.Server.Handlers):
+- Handlers/NotificationHandlers (sealed, IHandlerGroup): `NotificationHandlers(ServerServices s)`; регистрирует `notifications.list` → `PagedResult<NotificationDto>`, `notifications.unreadCount` → `int`, `notifications.markRead`, `notifications.markAllRead` (все — Customer)
+- Handlers/ServiceHandlers (sealed, IHandlerGroup): `ServiceHandlers(ServerServices s)`; регистрирует `services.list` (все роли) → `List<ServiceDto>`, `services.my`, `services.disconnect` (Customer), `services.save` (Administrator) → `ServiceDto`; `internal static ServiceDto ToServiceDto(Service service, bool isConnected = false, bool hasPendingApplication = false)`; `internal static ClientServiceDto ToClientServiceDto(ClientService connection)` (подключение с загруженным `Service`; будет использоваться в `clients.get`, S5b)
+
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
 - TesterConnection.cs (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived`; `event Action<string>? Closed` (не вызывается при Dispose); `Task ConnectAsync(string host, int port)` (ApiException NETWORK_TIMEOUT/NETWORK_ERROR); `Task<Frame> SendAsync(string action, object? payload, string? token)` (ответ до RequestTimeoutSeconds, иначе ApiException NETWORK_TIMEOUT «Сервер не отвечает»); `void Dispose()`
@@ -212,7 +218,7 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 
 ## Эталоны
 
-- Обработчик сервера: Handlers/AccountHandlers.cs (выдан в S4c)
+- Обработчик сервера: Handlers/AccountHandlers.cs (S4c, проверен заказчиком)
 - Страница клиента: Views/Pages/ProfileView.xaml + ViewModels/Pages/ProfileViewModel.cs (после S9a)
 - Диалог клиента: Views/Dialogs/DepositDialogView.xaml + ViewModels/Dialogs/DepositDialogViewModel.cs (после S10a)
 
@@ -285,6 +291,11 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `accounts.setLimit`: лимит от 1 до `Constants.MaxDailyLimit`, не более двух знаков после запятой (VALIDATION «Суточный лимит: от 1 до 1 000 000»); до 3 попыток при `DbUpdateConcurrencyException`, затем CONFLICT; аудит LIMIT_CHANGE (Entity «Account», Details «Счёт {номер}: лимит {старый} → {новый} {валюта}»); клиенту уведомление и push не отправляются (ТЗ не требует). Лимит ниже уже потраченного за сутки допускается. Ответ — `AccountDto` с актуальным `SpentToday`.
 - `accounts.my`: счета по `OpenedAt`, затем `Id`; `SpentToday` — `TransferService.SpentTodayAsync` по каждому счёту.
 - `accounts.deposit` и `transfers.execute` целиком делегируют `TransferService` (создаётся в конструкторе группы: `new TransferService(s)`); валидация и бизнес-ошибки — в сервисе.
+- `notifications.*`: только роль Customer; выборка всегда по `UserId` из сессии. `notifications.list` — `CreatedAt` и `Id` по убыванию, размер страницы по `Normalize()`; `OnlyUnread` оставляет непрочитанные. `notifications.markRead`: нет такого уведомления — NOT_FOUND «Уведомление не найдено», чужое — FORBIDDEN «Уведомление вам не принадлежит», уже прочитанное — успех без изменений. `notifications.markAllRead` — один `ExecuteUpdateAsync`. Аудит не пишется (таких действий нет в п. 8.7). Другим сессиям пользователя push об изменении счётчика не отправляется.
+- `services.list`: поиск — подстрока в названии или описании; категория — точное совпадение; клиент всегда получает только активные сервисы с `IsConnected` (есть подключение Active) и `HasPendingApplication` (заявка ConnectService в статусе New или InReview); оператору и администратору оба признака false, `OnlyActive` для них работает; сортировка по `Category`, затем `Name`.
+- `services.my`: все подключения клиента (и Active, и Disconnected), `ConnectedAt` и `Id` по убыванию; `ClientServiceDto.Id` — идентификатор записи `ClientService` (его же принимает `services.disconnect`).
+- `services.disconnect`: нет записи — NOT_FOUND «Подключение не найдено», чужая — FORBIDDEN «Подключение вам не принадлежит», уже отключена — CONFLICT «Сервис уже отключён»; аудит SERVICE_DISCONNECT (Entity «ClientService», Details «Сервис «{название}»»).
+- `services.save`: поля обрезаются по краям, пустые «Требования» сохраняются как `null`; порядок проверок: название → описание → категория (должна входить в `Constants.ServiceCategories`, иначе «Недопустимая категория») → плата → требования (≤ 300, «Требования не длиннее 300 символов»); `Id = 0` — создание, несуществующий или отрицательный `Id` — NOT_FOUND «Сервис не найден»; название уникально без учёта регистра (по сортировке БД), иначе CONFLICT «Сервис с таким названием уже существует»; деактивация уже подключённым сервис не отключает; ответ — `ServiceDto` без признаков клиента; аудит SERVICE_CREATE / SERVICE_UPDATE (Entity «Service», Details ««{название}», {категория}, {плата} BYN/мес, активен|неактивен»).
 
 ## Накопленный опыт
 
@@ -316,27 +327,30 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S4c: добавлен файл `Handlers/TransactionMapper.cs` (в таблице 16.1 ТЗ его нет): общие запросы и преобразование операций в DTO для `accounts.transactions`, `accounts.statement` и будущего `operations.list` (S5b), чтобы не дублировать код. Тип `internal static`, публичный API не расширен. `AccountHandlers.cs` вместился в ~250 строк, разделение на `partial` не потребовалось.
 - S4c: п. 7 ТЗ для `accounts.transactions` без `AccountId` говорит об операциях «по всем своим счетам (From или To)»; принято уточнение: входящие операции показываются только успешные (отклонённый чужой перевод в адрес клиента ему не виден). Обоснование: конфиденциальность и отсутствие «чужих» отказов в истории получателя. Если заказчик против — убрать условие `Status == Success` в `AccountHandlers` (`TransactionsAsync`, `ForAccount`).
 - S4c: ТЗ не задаёт тексты ошибок валидации для `accounts.setLimit` и периода выписки; приняты тексты из «Принятых соглашений».
+- S4d: ТЗ не задаёт тексты ошибок для `notifications.markRead`, `services.disconnect` и `services.save` (категория, требования, дубль названия); приняты тексты из «Принятых соглашений».
+- S4d: `notifications.markRead` и `services.disconnect` для чужого объекта возвращают FORBIDDEN (как для чужого счёта в S4c), а не NOT_FOUND; для несуществующего — NOT_FOUND.
 
 ## Предложения (не реализованы)
 
-- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) в общий вспомогательный класс сервера, чтобы не дублировать его в каждой группе обработчиков (сейчас дубль в `AuthHandlers` и `ProfileHandlers`; к S6b групп станет больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
+- Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `RequireClientId` — в `AccountHandlers` и `ServiceHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11).
 - Завершать остальные сессии пользователя после `auth.changePassword` (ТЗ этого не требует).
 
 ## Известные проблемы
 
 - S4a: сборка и запуск проверены заказчиком (сервер пишет «Групп обработчиков: 3, действий: 7»), замечаний нет.
 - S4b: сборка проверена заказчиком, замечаний нет.
-- Компиляция S4c не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 5, действий: 13»; затем сценарии из «Следующего шага».
-- Зарегистрированы действия (13): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`. Остальные 27 пока возвращают BAD_REQUEST «Неизвестное действие».
+- S4c: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет. Аудит TRANSFER, DEPOSIT, LIMIT_CHANGE, ACCESS_DENIED проверить через `audit.list` после S6b.
+- Компиляция S4d не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 7, действий: 21»; затем сценарии из «Следующего шага».
+- Зарегистрированы действия (21): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4). Остальные 19 пока возвращают BAD_REQUEST «Неизвестное действие».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S4d: `src/BankHub.Server/Handlers/NotificationHandlers.cs` (`notifications.list`, `notifications.unreadCount`, `notifications.markRead`, `notifications.markAllRead`) и `src/BankHub.Server/Handlers/ServiceHandlers.cs` (`services.list`, `services.my`, `services.disconnect`, `services.save`).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Services/NotificationService.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Service`, `ClientService`, `Notification`, `Application`), `Handlers/AccountHandlers.cs` (эталон обработчика), `Handlers/AuthHandlers.cs` (стиль). Разделы ТЗ: 0, 11, 5 (Services, ClientServices, Notifications), 7 (notifications.*, services.*), 9.1.
-Перед S4d человеку: собрать решение и запустить сервер (при необходимости с `-- --recreate-db`); в ProtocolTester проверить (идентификаторы счетов из сида: Иванов BYN — 1, Иванов USD — 2, Сидорова BYN — 3; уточнить по ответу `accounts.my`):
-1. `login ivanov Client123!`, `send accounts.my {}` — два счёта, `spentToday` = 0; `send accounts.transactions {}` — две операции из сида без Direction; `send accounts.transactions {"accountId":1}` — с Direction и BalanceAfter.
-2. `send transfers.execute {"fromAccountId":1,"toAccountNumber":"BY13BSHB1000000000000003","amount":50,"purpose":"тест"}` — успех, Direction «Out»; повтор с суммой 99999 — INSUFFICIENT_FUNDS, в `accounts.transactions` видна запись «Rejected»; перевод на USD-счёт (`BY12BSHB1000000000000002`) — CURRENCY_MISMATCH.
-3. `send accounts.statement {"accountId":1,"from":"2026-11-01T00:00:00Z","to":"2026-12-01T00:00:00Z"}` — список по возрастанию даты; `send accounts.deposit {"accountId":1,"amount":10}` под ivanov — FORBIDDEN.
-4. `login operator Operator123!`, `send accounts.deposit {"accountId":1,"amount":100}` — успех; `send accounts.setLimit {"accountId":1,"dailyLimit":10}`, затем под ivanov перевод 50 — LIMIT_EXCEEDED с остатком лимита.
-5. В консоли сервера и в аудите (`send` под admin станет доступен после S6b) — записи TRANSFER, DEPOSIT, LIMIT_CHANGE.
+Подэтап S5a: `src/BankHub.Server/Handlers/ApplicationHandlers.cs` (`applications.create`, `applications.my`, `applications.queue`, `applications.get`, `applications.takeInReview`, `applications.decide`; п. 8.4). Если файл выходит за ~300 строк — делить на `partial` (как `TransferService`): например, создание и чтение отдельно от решения.
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs` (push `application.created` через `SendToRoleAsync`), `Services/NotificationService.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Services/AccountNumberGenerator.cs`, `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Application`, `Service`, `ClientService`, `Account`, `Client`, `User`), `Handlers/AccountHandlers.cs` (эталон), `Handlers/ServiceHandlers.cs`. Разделы ТЗ: 0, 11, 5 (Applications), 7 (applications.*), 8.4, 9.1.
+Перед S5a человеку: собрать решение, запустить сервер (при необходимости с `-- --recreate-db`, чтобы вернуть демо-данные) и проверить в ProtocolTester (`send` с токеном нужной роли; `clientService.id` берётся из ответа `services.my`):
+1. `login ivanov Client123!`: `send notifications.unreadCount`; `send notifications.list {}`; `send notifications.list {"onlyUnread":true,"pageSize":1}` (одна запись, `totalCount` равен числу непрочитанных); `send notifications.markRead {"id":<id из списка>}` — успех, повтор тоже успех; `send notifications.markAllRead`; `send notifications.unreadCount` — 0.
+2. Чужое уведомление: под `sidorova` взять `id` из `notifications.list`, затем под `ivanov` `send notifications.markRead {"id":<этот id>}` — FORBIDDEN; `{"id":99999}` — NOT_FOUND.
+3. `send services.list {}` под `ivanov`: 7 активных сервисов («Премиум-поддержка 24/7» не видна), у «Интернет-банкинг» и «Мобильный банкинг» `isConnected` = true; под `sidorova` у «SMS-информирование» `hasPendingApplication` = true; `send services.list {"search":"банкинг"}` и `{"category":"Карты"}` — фильтры работают.
+4. `send services.my {}` под `ivanov` — два подключения; `send services.disconnect {"id":<id>}` под `ivanov` — успех, повтор — CONFLICT «Сервис уже отключён»; чужой `id` (подключение `sidorova` или нового пользователя) — FORBIDDEN. После проверки демо-данные можно вернуть запуском сервера с `-- --recreate-db`.
+5. `login admin Admin123!`: `send services.save {"id":0,"name":"Тестовый сервис","description":"Описание тестового сервиса банка","category":"Карты","monthlyFee":1.5,"requirements":"Нет","isActive":true}` — создан; повтор — CONFLICT «Сервис с таким названием уже существует»; `send services.save {"id":<новый id>,"name":"Тестовый сервис","description":"Описание тестового сервиса банка","category":"Карты","monthlyFee":1.5,"isActive":false}` — обновлён; `send services.list {}` под администратором показывает 9 сервисов, под `ivanov` тестового нет; `"category":"Другое"` — VALIDATION «Недопустимая категория»; `services.save` под `ivanov` — FORBIDDEN.
