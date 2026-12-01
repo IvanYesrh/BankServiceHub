@@ -20,8 +20,8 @@
 | S4c | готов | AccountHandlers (эталон обработчика), TransactionMapper, TransferHandlers; сборка и сценарии через ProtocolTester проверены заказчиком (перевод, отказы, лимит, пополнение, push получателю) |
 | S4d | готов | NotificationHandlers, ServiceHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
 | S5a | готов | ApplicationHandlers (sealed partial: ApplicationHandlers.cs, ApplicationHandlers.Decisions.cs); сборка и сценарии через ProtocolTester проверены заказчиком (создание, отказы, push, взятие в работу, TC17, одобрение подключения и счёта, отклонение, права, фильтры очереди) |
-| S5b | выдан | ClientHandlers, OperationHandlers; сборку и проверку через ProtocolTester выполняет человек |
-| S6a | не начат | ReportHandlers |
+| S5b | готов | ClientHandlers, OperationHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
+| S6a | выдан | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборку и проверку через ProtocolTester выполняет человек |
 | S6b | не начат | UserHandlers, AuditHandlers |
 | S6c | не начат | ProtocolTester: smoke |
 | S7a | не начат | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates |
@@ -134,6 +134,7 @@
 - src/BankHub.Server/Handlers/ApplicationHandlers.Decisions.cs (S5a; вторая часть partial)
 - src/BankHub.Server/Handlers/ClientHandlers.cs (S5b)
 - src/BankHub.Server/Handlers/OperationHandlers.cs (S5b)
+- src/BankHub.Server/Handlers/ReportHandlers.cs (S6a)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -221,6 +222,9 @@ Server (S5a; namespace BankHub.Server.Handlers):
 Server (S5b; namespace BankHub.Server.Handlers):
 - Handlers/ClientHandlers (sealed, IHandlerGroup): `ClientHandlers(ServerServices s)`; регистрирует `clients.search` → `PagedResult<ClientListItemDto>`, `clients.get` → `ClientDetailDto`, `clients.setBlocked` (все — Operator)
 - Handlers/OperationHandlers (sealed, IHandlerGroup): `OperationHandlers(ServerServices s)`; регистрирует `operations.list` (Operator) → `PagedResult<TransactionDto>`
+
+Server (S6a; namespace BankHub.Server.Handlers):
+- Handlers/ReportHandlers (sealed, IHandlerGroup): `ReportHandlers(ServerServices s)`; регистрирует `reports.applications` → `ApplicationsReportDto`, `reports.operations` → `OperationsReportDto` (Operator), `reports.adminStats` → `AdminStatsDto` (Administrator); публичных статических членов нет
 
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
 - Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
@@ -320,6 +324,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `clients.setBlocked` (`Id` — ClientId): при блокировке обязательна причина ≥ 5 символов и не более 300 (VALIDATION «Укажите причину (не менее 5 символов)» / «Причина не длиннее 300 символов»); блокировка уже заблокированного — CONFLICT «Клиент уже заблокирован», разблокировка активного — CONFLICT «Клиент не заблокирован»; нет клиента — NOT_FOUND. Блокировка: статус Blocked сохраняется, затем сессия клиента завершается push `session.terminated` («Ваша учётная запись заблокирована», соединение не закрывается), аудит CLIENT_BLOCK (Entity «Client», Details «Клиент {ФИО} ({логин}): {причина}»). Разблокировка: статус Active, `FailedAttempts = 0`, `LockedUntil = null`, аудит CLIENT_UNBLOCK. Отдельная запись SESSION_* аудита при блокировке не пишется.
 - `operations.list`: все операции (в том числе отклонённые, в том числе отклонённые переводы, адресованные счёту); `AccountId` — операции, где счёт отправитель или получатель; `AccountNumber` — подстрока номера (верхний регистр) отправителя или получателя; `From`/`To`/`Type`/`Status` как в `accounts.transactions`; сортировка `CreatedAt`, `Id` по убыванию; имена и инициатор полностью; `Direction` и `BalanceAfter` только при заданном `AccountId` (Direction «Out», если счёт — отправитель, иначе «In»).
 
+- `reports.applications` / `reports.operations`: период по календарным датам (`From.Date`, `To.Date`, время игнорируется), включительно; границы суток — по локальному времени сервера (`TransactionMapper.DayStartUtc`), как в выписке и суточном лимите. Проверки: `From`/`To` не default (VALIDATION «Укажите период отчёта»), годы 2000…2200 («Некорректный период отчёта»), `To` не раньше `From` («Дата окончания периода раньше даты начала»), не более `ReportMaxDays` = 366 дней («Период отчёта не более 366 дней»). Клиент (S13) передаёт даты как `new DateTime(год, месяц, день)` без часового пояса (см. соглашение для выписки).
+- `reports.applications`: учитываются заявки, созданные в периоде (по `CreatedAt`); `Total` — их число; `ByStatus` — по текущему статусу, всегда все 4 статуса в порядке перечисления (Новая, На рассмотрении, Одобрена, Отклонена), нули включительно; `ByType` — оба типа (Подключение сервиса, Открытие счёта); `ByDay` — все дни периода по возрастанию, нули включительно, `Count` — заявок, созданных в этот день. Сумма `ByStatus`, `ByType` и `ByDay` равна `Total`.
+- `reports.operations`: учитываются операции, созданные в периоде. `ByCurrency` — всегда все валюты из `Constants.Currencies` (BYN, USD, EUR), нули включительно; суммы и количества только успешных операций (переводы и пополнения отдельно); `RejectedCount` — число отклонённых операций за период (по всем валютам); `ByDay` считает все операции периода (успешные и отклонённые), чтобы число совпадало с журналом операций (TC28).
+- В отчётах `From`, `To` и `DayValue.Date` — начало соответствующих локальных суток сервера в UTC (`Kind=Utc`): клиентский `LocalDateConverter` (UTC → локальное, параметр `d`) покажет правильную дату при том же часовом поясе, что и у сервера. `From` и `To` в ответе — нормализованные границы запрошенного периода (`To` — начало последних суток периода).
+- `reports.adminStats`: `UsersByRole` — все 3 роли (Клиент, Оператор, Администратор), нули включительно; `BlockedUsers` — пользователи со статусом Blocked (все роли); `ClientsCount` — число профилей клиентов; `ServicesTotal`/`ServicesActive` — по каталогу; `ApplicationsByStatus` — за всё время, все 4 статуса; `OperationsLast7Days` — ровно 7 точек (с `сегодня − 6` по сегодня, сутки по локальному времени сервера), `Count` — все операции за день (как в `reports.operations`); `OnlineSessions` — `SessionManager.Count` (включая сессию самого администратора).
+- Отчёты не пишут аудит (в п. 8.7 нет такого действия) и не отправляют push. Все выборки — `AsNoTracking`; группировка по дням выполняется в памяти (даты читаются из БД, затем группируются по локальной дате), так как SQL-группировка по локальным суткам зависит от часового пояса сервера.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -373,12 +384,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S4c: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет. Аудит TRANSFER, DEPOSIT, LIMIT_CHANGE, ACCESS_DENIED проверить через `audit.list` после S6b.
 - S4d: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S5a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
-- Компиляция S5b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 10, действий: 31»; затем сценарии из «Следующего шага».
-- Зарегистрированы действия (31): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`. Остальные 9 (`reports.*`, `users.*`, `audit.list`) пока возвращают BAD_REQUEST «Неизвестное действие».
+- S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
+- Компиляция S6a не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 11, действий: 34»; затем сценарии из ответа исполнителя к S6a (кратко — в «Следующем шаге» S6b ниже).
+- Зарегистрированы действия (34): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3). Остальные 6 (`users.*`, `audit.list`) пока возвращают BAD_REQUEST «Неизвестное действие».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S6a: `src/BankHub.Server/Handlers/ReportHandlers.cs` (`reports.applications`, `reports.operations`, `reports.adminStats`; п. 6.3 «Отчёты», п. 7).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs` (`Count` для `OnlineSessions`), `Data/BankDbContext.cs`, `Data/Entities/*` (особенно `Application`, `BankTransaction`, `User`, `Client`, `Service`), `Handlers/TransactionMapper.cs` (`DayStartUtc`), `Handlers/ClientHandlers.cs` (стиль). Разделы ТЗ: 0, 11, 6.3 (отчёты), 7 (reports.*), 9.1.
-Перед S6a человеку: собрать решение, запустить сервер с `-- --recreate-db` и проверить сценарии S5b (полный текст команд и ожидаемых результатов — в ответе исполнителя к S5b; кратко: `clients.search` с поиском по логину, паспорту, телефону и статусу; `clients.get` с двумя счетами и двумя сервисами; блокировка и разблокировка с push `session.terminated`, `ACCOUNT_BLOCKED` при входе и `CONFLICT` при повторе; `operations.list` с фильтрами по счёту, номеру, типу, статусу, периоду и страницам; `FORBIDDEN` для клиента).
+Подэтап S6b: `src/BankHub.Server/Handlers/UserHandlers.cs` (`users.list`, `users.create`, `users.update`, `users.setBlocked`, `users.resetPassword`) и `src/BankHub.Server/Handlers/AuditHandlers.cs` (`audit.list`); п. 5 (Users, AuditLogs), п. 7 (users.*, audit.*), п. 8.6, п. 8.7.
+Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `Net/ServerServices.cs`, `Net/Session.cs`, `Net/RequestContext.cs`, `Net/Dispatcher.cs`, `Net/IHandlerGroup.cs`, `Net/SessionManager.cs`, `Services/PasswordHasher.cs`, `Services/AuditService.cs`, `Services/AuditService.Context.cs`, `Data/BankDbContext.cs`, `Data/Entities/User.cs`, `Data/Entities/AuditLog.cs`, `Handlers/AuthHandlers.cs` (`ToUserDto`), `Handlers/ClientHandlers.cs` (блокировка, `ThrowFirst`), `Handlers/AccountHandlers.cs` (эталон). Разделы ТЗ: 0, 11, 5, 7, 8.6, 8.7, 9.1.
+Перед S6b человеку: собрать решение, запустить сервер (при желании с `-- --recreate-db` для чистых чисел) и проверить сценарии S6a: сервер пишет «Групп обработчиков: 11, действий: 34»; `reports.applications` и `reports.operations` под `operator` (сумма `ByStatus`/`ByType`/`ByDay` равна `Total`; число элементов `ByDay` равно числу дней периода; рост `TransfersCount`/`TransfersSum` после перевода и `RejectedCount` после отклонённого); `reports.adminStats` под `admin` (7 точек `OperationsLast7Days`, `OnlineSessions` ≥ 1); `VALIDATION` для пустого периода, обратного периода и периода > 366 дней; `FORBIDDEN` для клиента и для оператора на `reports.adminStats`, для администратора на `reports.applications`.
