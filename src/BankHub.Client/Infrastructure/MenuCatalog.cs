@@ -30,7 +30,7 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// поэтому сейчас у клиента семь пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
 /// «Мои заявки», «Уведомления» со счётчиком непрочитанных, «Профиль»),
 /// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции» и «Профиль»,
-/// у администратора — «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
+/// у администратора — «Обзор», «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
@@ -60,8 +60,10 @@ internal static class MenuCatalog
 
     // Администратор: Обзор (S12d), Пользователи (S11a), Каталог сервисов (S12c),
     // Журнал аудита (S11b), Профиль (S9a)
+    // Первый пункт открывается сразу после входа, поэтому у администратора это «Обзор»
     private static readonly IReadOnlyList<MenuItemDefinition> Administrator =
     [
+        new(AdminDashboardViewModel.MenuTitle, Icon("IconHome"), () => new AdminDashboardViewModel()),
         new(UsersViewModel.MenuTitle, Icon("IconUsers"), () => new UsersViewModel()),
         new(ServicesAdminViewModel.MenuTitle, Icon("IconServices"), () => new ServicesAdminViewModel()),
         new(AuditViewModel.MenuTitle, Icon("IconDocument"), () => new AuditViewModel()),
