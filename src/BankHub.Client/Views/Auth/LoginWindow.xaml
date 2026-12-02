@@ -212,25 +212,6 @@
           <!-- Форма регистрации -->
           <ContentControl Content="{Binding Register}"
                           Visibility="{Binding IsRegistering, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
-
-          <!-- Успешный вход: главное окно появится на следующем подэтапе -->
-          <StackPanel Visibility="{Binding IsLoggedIn, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
-            <TextBlock Style="{StaticResource Title}" Text="Вход выполнен" Margin="0,0,0,24" />
-
-            <Border Background="{StaticResource SuccessBgBrush}" CornerRadius="8" Padding="16">
-              <StackPanel>
-                <TextBlock Style="{StaticResource Subtitle}"
-                           Foreground="{StaticResource SuccessBrush}"
-                           Text="{Binding LoggedInFullName}"
-                           TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-
-            <Button Style="{StaticResource SecondaryButton}"
-                    Content="Выйти"
-                    Margin="0,24,0,0"
-                    Command="{Binding LogoutCommand}" />
-          </StackPanel>
         </Grid>
       </ScrollViewer>
     </Grid>

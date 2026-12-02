@@ -1,0 +1,256 @@
+<Window x:Class="BankHub.Client.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"
+        Title="BankServiceHub"
+        Width="1200"
+        Height="760"
+        MinWidth="1000"
+        MinHeight="650"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}"
+        FontFamily="{StaticResource AppFontFamily}">
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="248" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Боковая панель -->
+    <Border Grid.Column="0" Background="{StaticResource NavyBrush}">
+      <Grid Margin="16,20,16,16">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Логотип -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal">
+          <Border Width="36"
+                  Height="36"
+                  CornerRadius="10"
+                  Background="{StaticResource PrimaryBrush}">
+            <TextBlock FontFamily="{StaticResource IconFontFamily}"
+                       FontSize="{StaticResource FontSizeSubtitle}"
+                       Foreground="{StaticResource SurfaceBrush}"
+                       Text="{StaticResource IconBank}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Text="BankServiceHub"
+                     Foreground="{StaticResource SurfaceBrush}"
+                     FontSize="{StaticResource FontSizeLogo}"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Margin="10,0,0,0" />
+        </StackPanel>
+
+        <!-- Карточка пользователя -->
+        <Grid Grid.Row="1" Margin="0,24,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Width="40"
+                  Height="40"
+                  CornerRadius="20"
+                  Background="{StaticResource PrimaryBrush}">
+            <TextBlock Text="{Binding UserInitials}"
+                       Foreground="{StaticResource SurfaceBrush}"
+                       FontSize="{StaticResource FontSizeBody}"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding UserFullName}"
+                       Foreground="{StaticResource SurfaceBrush}"
+                       FontSize="{StaticResource FontSizeBody}"
+                       FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding UserRoleText}"
+                       Foreground="{StaticResource SidebarTextBrush}"
+                       FontSize="{StaticResource FontSizeCaption}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Меню по роли -->
+        <ScrollViewer Grid.Row="2"
+                      Margin="0,8,0,8"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding MenuItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <RadioButton Style="{StaticResource NavButton}"
+                             GroupName="ShellMenu"
+                             IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                             Command="{Binding Command}">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="{StaticResource FontSizeNavIcon}"
+                               Text="{Binding Icon}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Title}"
+                               Margin="12,0,0,0"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <Border Grid.Column="2"
+                            Style="{StaticResource Badge}"
+                            Background="{StaticResource DangerBrush}"
+                            HorizontalAlignment="Center"
+                            Margin="8,0,0,0"
+                            Visibility="{Binding HasBadge, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+                      <TextBlock Text="{Binding Badge}"
+                                 Foreground="{StaticResource SurfaceBrush}"
+                                 VerticalAlignment="Center" />
+                    </Border>
+                  </Grid>
+                </RadioButton>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Индикатор подключения и выход -->
+        <StackPanel Grid.Row="3">
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+              <Ellipse.Style>
+                <Style TargetType="Ellipse">
+                  <Setter Property="Fill" Value="{StaticResource DangerBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                      <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Ellipse.Style>
+            </Ellipse>
+            <TextBlock Text="{Binding ConnectionText}"
+                       Foreground="{StaticResource SidebarTextBrush}"
+                       FontSize="{StaticResource FontSizeCaption}"
+                       Margin="8,0,0,0"
+                       TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+
+          <Button Style="{StaticResource GhostButton}"
+                  Foreground="{StaticResource SidebarTextBrush}"
+                  HorizontalContentAlignment="Left"
+                  Command="{Binding LogoutCommand}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock FontFamily="{StaticResource IconFontFamily}"
+                         FontSize="{StaticResource FontSizeBody}"
+                         Text="{StaticResource IconBack}"
+                         VerticalAlignment="Center" />
+              <TextBlock Text="Выйти" Margin="8,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Контент -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="72" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Шапка -->
+      <Grid Grid.Row="0" Margin="32,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Style="{StaticResource Title}"
+                   Text="{Binding CurrentPage.Title}"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <!-- Колокольчик клиента со счётчиком непрочитанных -->
+          <Button Style="{StaticResource IconButton}"
+                  ToolTip="Уведомления"
+                  Command="{Binding OpenNotificationsCommand}"
+                  Visibility="{Binding ShowNotifications, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+            <Grid>
+              <TextBlock FontFamily="{StaticResource IconFontFamily}"
+                         Text="{StaticResource IconBell}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
+              <Border Style="{StaticResource Badge}"
+                      Background="{StaticResource DangerBrush}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Padding="6,0"
+                      Margin="8,-8,0,0"
+                      Visibility="{Binding HasUnread, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+                <TextBlock Text="{Binding UnreadCount}"
+                           Foreground="{StaticResource SurfaceBrush}"
+                           VerticalAlignment="Center" />
+              </Border>
+            </Grid>
+          </Button>
+
+          <TextBlock Style="{StaticResource Body}"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="{Binding TodayText}"
+                     Margin="16,0,0,0"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Индикатор занятости текущей страницы -->
+      <ProgressBar Grid.Row="1"
+                   Style="{StaticResource BusyProgressBar}"
+                   Visibility="{Binding CurrentPage.IsBusy, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, FallbackValue=Collapsed}" />
+
+      <!-- Страница -->
+      <ScrollViewer Grid.Row="2"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <ContentControl Content="{Binding CurrentPage}" Margin="32,0,32,32" />
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Панель потери соединения поверх окна -->
+    <Grid Grid.Column="0"
+          Grid.ColumnSpan="2"
+          Background="{StaticResource OverlayBrush}"
+          Visibility="{Binding IsConnectionLost, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+      <Border Style="{StaticResource Card}"
+              Width="420"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <StackPanel>
+          <TextBlock FontFamily="{StaticResource IconFontFamily}"
+                     FontSize="{StaticResource FontSizeDisplay}"
+                     Foreground="{StaticResource DangerBrush}"
+                     Text="{StaticResource IconLock}"
+                     HorizontalAlignment="Center" />
+          <TextBlock Style="{StaticResource Title}"
+                     Text="Соединение с сервером потеряно"
+                     TextWrapping="Wrap"
+                     TextAlignment="Center"
+                     HorizontalAlignment="Center"
+                     Margin="0,16,0,20" />
+          <Button Style="{StaticResource PrimaryButton}"
+                  Content="Вернуться ко входу"
+                  Command="{Binding ReturnToLoginCommand}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

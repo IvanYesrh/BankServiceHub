@@ -10,6 +10,10 @@
   <sys:Double x:Key="FontSizeTitle">22</sys:Double>
   <sys:Double x:Key="FontSizeDisplay">28</sys:Double>
 
+  <!-- Размеры вне шкалы п. 10.2, которые заданы в п. 10.3 для оболочки -->
+  <sys:Double x:Key="FontSizeLogo">18</sys:Double>
+  <sys:Double x:Key="FontSizeNavIcon">18</sys:Double>
+
   <!-- Текстовые стили -->
   <Style x:Key="Caption" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
