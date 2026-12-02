@@ -2,7 +2,9 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"
                     xmlns:authvm="clr-namespace:BankHub.Client.ViewModels.Auth"
-                    xmlns:authviews="clr-namespace:BankHub.Client.Views.Auth">
+                    xmlns:authviews="clr-namespace:BankHub.Client.Views.Auth"
+                    xmlns:pagevm="clr-namespace:BankHub.Client.ViewModels.Pages"
+                    xmlns:pageviews="clr-namespace:BankHub.Client.Views.Pages">
   <!-- Сопоставления «ViewModel → View» добавляются по мере появления страниц и диалогов -->
 
   <!-- Диалог подтверждения (DialogService.ConfirmAsync): только текст вопроса, кнопки рисует DialogWindow -->
@@ -16,5 +18,10 @@
   <!-- Форма регистрации (S8c): показывается в правой колонке окна входа -->
   <DataTemplate DataType="{x:Type authvm:RegisterViewModel}">
     <authviews:RegisterView />
+  </DataTemplate>
+
+  <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
+  <DataTemplate DataType="{x:Type pagevm:ProfileViewModel}">
+    <pageviews:ProfileView />
   </DataTemplate>
 </ResourceDictionary>
