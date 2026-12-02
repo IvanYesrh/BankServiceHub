@@ -1,0 +1,182 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.ProfileView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <StackPanel>
+
+    <!-- Личные данные -->
+    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Личные данные" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="ФИО" Margin="0,0,0,8" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding FullName}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Логин" Margin="0,0,0,8" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding Login}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+          <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Text="Роль" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding RoleText}" TextWrapping="Wrap" />
+        </Grid>
+
+        <!-- Контакты: только у клиента -->
+        <StackPanel Visibility="{Binding IsCustomer, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,16" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="180" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="Паспорт" Margin="0,0,0,8" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding Passport}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Дата рождения" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding BirthDateText}" TextWrapping="Wrap" />
+          </Grid>
+
+          <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,16" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+              <TextBlock Style="{StaticResource FieldLabel}" Text="Телефон" />
+              <TextBox Style="{StaticResource AppTextBox}"
+                       Text="{Binding Phone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       infra:Hint.Text="+375XXXXXXXXX"
+                       infra:Hint.HasError="{Binding HasPhoneError}" />
+              <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PhoneError}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+              <TextBlock Style="{StaticResource FieldLabel}" Text="Email" />
+              <TextBox Style="{StaticResource AppTextBox}"
+                       Text="{Binding Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       infra:Hint.Text="name@example.by"
+                       infra:Hint.HasError="{Binding HasEmailError}" />
+              <TextBlock Style="{StaticResource ErrorText}" Text="{Binding EmailError}" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Margin="0,12,0,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Адрес (необязательно)" />
+            <TextBox Style="{StaticResource AppTextBox}"
+                     Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     infra:Hint.Text="Город, улица, дом"
+                     infra:Hint.HasError="{Binding HasAddressError}" />
+            <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AddressError}" />
+          </StackPanel>
+
+          <TextBlock Style="{StaticResource ErrorText}"
+                     Margin="0,8,0,0"
+                     Text="{Binding ProfileError}" />
+
+          <Button Style="{StaticResource PrimaryButton}"
+                  Content="Сохранить"
+                  HorizontalAlignment="Left"
+                  Margin="0,16,0,0"
+                  Command="{Binding SaveCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Смена пароля -->
+    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Смена пароля" />
+
+        <StackPanel>
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Текущий пароль" />
+          <PasswordBox x:Name="OldPasswordInput"
+                       Style="{StaticResource AppPasswordBox}"
+                       infra:Hint.Text="Текущий пароль"
+                       infra:Hint.HasError="{Binding HasOldPasswordError}"
+                       PasswordChanged="OnPasswordChanged" />
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding OldPasswordError}" />
+        </StackPanel>
+
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Новый пароль" />
+            <PasswordBox x:Name="NewPasswordInput"
+                         Style="{StaticResource AppPasswordBox}"
+                         infra:Hint.Text="Минимум 8 символов, буква и цифра"
+                         infra:Hint.HasError="{Binding HasNewPasswordError}"
+                         PasswordChanged="OnPasswordChanged" />
+            <TextBlock Style="{StaticResource ErrorText}" Text="{Binding NewPasswordError}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="8,0,0,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Повторите новый пароль" />
+            <PasswordBox x:Name="ConfirmPasswordInput"
+                         Style="{StaticResource AppPasswordBox}"
+                         infra:Hint.Text="Ещё раз"
+                         infra:Hint.HasError="{Binding HasConfirmPasswordError}"
+                         PasswordChanged="OnPasswordChanged" />
+            <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ConfirmPasswordError}" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Style="{StaticResource ErrorText}"
+                   Margin="0,8,0,0"
+                   Text="{Binding PasswordError}" />
+
+        <Button Style="{StaticResource PrimaryButton}"
+                Content="Сменить пароль"
+                HorizontalAlignment="Left"
+                Margin="0,16,0,0"
+                Command="{Binding ChangePasswordCommand}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Сеанс -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Сеанс" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="Последний вход" Margin="0,0,0,8" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding LastLoginText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Сервер" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding ServerText}" TextWrapping="Wrap" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
