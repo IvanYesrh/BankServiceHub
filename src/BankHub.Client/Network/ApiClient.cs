@@ -1,0 +1,249 @@
+using System.Diagnostics;
+using System.Text.Json;
+using BankHub.Client.Infrastructure;
+using BankHub.Shared.Dto;
+using BankHub.Shared.Protocol;
+
+namespace BankHub.Client.Network;
+
+/// <summary>
+/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 40 действий протокола.
+/// Токен берётся из AppState.Token (кроме анонимных действий), при ok=false бросается ApiException.
+/// Push-кадры превращаются в типизированные события (в UI-потоке).
+/// </summary>
+public sealed class ApiClient
+{
+    private readonly NetworkClient _network;
+
+    /// <summary>Создаёт обёртку и подписывается на push-кадры указанного сетевого клиента.</summary>
+    public ApiClient(NetworkClient network)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        _network = network;
+        _network.PushReceived += OnPush;
+    }
+
+    /// <summary>Push session.terminated: сервер завершил сессию.</summary>
+    public event Action<SessionTerminatedEvent>? SessionTerminated;
+
+    /// <summary>Push notification.new: новое уведомление.</summary>
+    public event Action<NotificationDto>? NotificationReceived;
+
+    /// <summary>Push balance.changed: изменился остаток счёта.</summary>
+    public event Action<BalanceChangedEvent>? BalanceChanged;
+
+    /// <summary>Push application.changed: изменился статус заявки клиента.</summary>
+    public event Action<ApplicationChangedEvent>? ApplicationChanged;
+
+    /// <summary>Push application.created: новая заявка (для оператора).</summary>
+    public event Action<ApplicationDto>? ApplicationCreated;
+
+    /// <summary>sys.ping: время сервера (без токена).</summary>
+    public Task<PingResult> SysPingAsync() => CallAsync<PingResult>(ActionNames.SysPing, null, anonymous: true);
+
+    /// <summary>auth.login: вход; токен в AppState не сохраняется, это делает вызывающий код.</summary>
+    public Task<LoginResult> AuthLoginAsync(LoginRequest request) => CallAsync<LoginResult>(ActionNames.AuthLogin, request, anonymous: true);
+
+    /// <summary>auth.register: регистрация клиента (сессию не создаёт).</summary>
+    public Task<UserDto> AuthRegisterAsync(RegisterRequest request) => CallAsync<UserDto>(ActionNames.AuthRegister, request, anonymous: true);
+
+    /// <summary>auth.logout: выход.</summary>
+    public Task AuthLogoutAsync() => ExecuteAsync(ActionNames.AuthLogout, null);
+
+    /// <summary>auth.changePassword: смена пароля.</summary>
+    public Task AuthChangePasswordAsync(ChangePasswordRequest request) => ExecuteAsync(ActionNames.AuthChangePassword, request);
+
+    /// <summary>profile.get: профиль клиента.</summary>
+    public Task<ClientDto> ProfileGetAsync() => CallAsync<ClientDto>(ActionNames.ProfileGet, null);
+
+    /// <summary>profile.update: изменение контактов клиента.</summary>
+    public Task<ClientDto> ProfileUpdateAsync(UpdateProfileRequest request) => CallAsync<ClientDto>(ActionNames.ProfileUpdate, request);
+
+    /// <summary>accounts.my: счета клиента.</summary>
+    public Task<List<AccountDto>> AccountsMyAsync() => CallAsync<List<AccountDto>>(ActionNames.AccountsMy, null);
+
+    /// <summary>accounts.transactions: операции клиента с фильтрами.</summary>
+    public Task<PagedResult<TransactionDto>> AccountsTransactionsAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.AccountsTransactions, query);
+
+    /// <summary>accounts.statement: выписка по счёту за период.</summary>
+    public Task<List<TransactionDto>> AccountsStatementAsync(StatementQuery query) => CallAsync<List<TransactionDto>>(ActionNames.AccountsStatement, query);
+
+    /// <summary>transfers.execute: перевод.</summary>
+    public Task<TransactionDto> TransfersExecuteAsync(TransferRequest request) => CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);
+
+    /// <summary>accounts.deposit: пополнение счёта (оператор).</summary>
+    public Task<TransactionDto> AccountsDepositAsync(DepositRequest request) => CallAsync<TransactionDto>(ActionNames.AccountsDeposit, request);
+
+    /// <summary>accounts.setLimit: суточный лимит счёта (оператор).</summary>
+    public Task<AccountDto> AccountsSetLimitAsync(SetLimitRequest request) => CallAsync<AccountDto>(ActionNames.AccountsSetLimit, request);
+
+    /// <summary>services.list: каталог сервисов.</summary>
+    public Task<List<ServiceDto>> ServicesListAsync(ServicesQuery query) => CallAsync<List<ServiceDto>>(ActionNames.ServicesList, query);
+
+    /// <summary>services.my: подключения сервисов клиента.</summary>
+    public Task<List<ClientServiceDto>> ServicesMyAsync() => CallAsync<List<ClientServiceDto>>(ActionNames.ServicesMy, null);
+
+    /// <summary>services.disconnect: отключение сервиса (Id — идентификатор подключения).</summary>
+    public Task ServicesDisconnectAsync(IdRequest request) => ExecuteAsync(ActionNames.ServicesDisconnect, request);
+
+    /// <summary>services.save: создание или изменение сервиса (администратор).</summary>
+    public Task<ServiceDto> ServicesSaveAsync(ServiceEditRequest request) => CallAsync<ServiceDto>(ActionNames.ServicesSave, request);
+
+    /// <summary>applications.create: заявка клиента.</summary>
+    public Task<ApplicationDto> ApplicationsCreateAsync(CreateApplicationRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsCreate, request);
+
+    /// <summary>applications.my: заявки клиента.</summary>
+    public Task<PagedResult<ApplicationDto>> ApplicationsMyAsync(ApplicationsQuery query) => CallAsync<PagedResult<ApplicationDto>>(ActionNames.ApplicationsMy, query);
+
+    /// <summary>applications.queue: очередь заявок (оператор).</summary>
+    public Task<PagedResult<ApplicationDto>> ApplicationsQueueAsync(ApplicationsQuery query) => CallAsync<PagedResult<ApplicationDto>>(ActionNames.ApplicationsQueue, query);
+
+    /// <summary>applications.get: одна заявка.</summary>
+    public Task<ApplicationDto> ApplicationsGetAsync(IdRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsGet, request);
+
+    /// <summary>applications.takeInReview: взять заявку в работу (оператор).</summary>
+    public Task<ApplicationDto> ApplicationsTakeInReviewAsync(IdRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsTakeInReview, request);
+
+    /// <summary>applications.decide: одобрить или отклонить заявку (оператор).</summary>
+    public Task<ApplicationDto> ApplicationsDecideAsync(DecideApplicationRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsDecide, request);
+
+    /// <summary>clients.search: поиск клиентов (оператор).</summary>
+    public Task<PagedResult<ClientListItemDto>> ClientsSearchAsync(ClientsQuery query) => CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch, query);
+
+    /// <summary>clients.get: карточка клиента (Id — ClientId).</summary>
+    public Task<ClientDetailDto> ClientsGetAsync(IdRequest request) => CallAsync<ClientDetailDto>(ActionNames.ClientsGet, request);
+
+    /// <summary>clients.setBlocked: блокировка или разблокировка клиента (Id — ClientId).</summary>
+    public Task ClientsSetBlockedAsync(SetBlockedRequest request) => ExecuteAsync(ActionNames.ClientsSetBlocked, request);
+
+    /// <summary>operations.list: журнал операций (оператор).</summary>
+    public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);
+
+    /// <summary>notifications.list: уведомления клиента.</summary>
+    public Task<PagedResult<NotificationDto>> NotificationsListAsync(NotificationsQuery query) => CallAsync<PagedResult<NotificationDto>>(ActionNames.NotificationsList, query);
+
+    /// <summary>notifications.unreadCount: число непрочитанных уведомлений.</summary>
+    public Task<int> NotificationsUnreadCountAsync() => CallAsync<int>(ActionNames.NotificationsUnreadCount, null);
+
+    /// <summary>notifications.markRead: отметить уведомление прочитанным.</summary>
+    public Task NotificationsMarkReadAsync(IdRequest request) => ExecuteAsync(ActionNames.NotificationsMarkRead, request);
+
+    /// <summary>notifications.markAllRead: отметить все уведомления прочитанными.</summary>
+    public Task NotificationsMarkAllReadAsync() => ExecuteAsync(ActionNames.NotificationsMarkAllRead, null);
+
+    /// <summary>reports.applications: отчёт по заявкам (оператор).</summary>
+    public Task<ApplicationsReportDto> ReportsApplicationsAsync(PeriodRequest request) => CallAsync<ApplicationsReportDto>(ActionNames.ReportsApplications, request);
+
+    /// <summary>reports.operations: отчёт по операциям (оператор).</summary>
+    public Task<OperationsReportDto> ReportsOperationsAsync(PeriodRequest request) => CallAsync<OperationsReportDto>(ActionNames.ReportsOperations, request);
+
+    /// <summary>reports.adminStats: сводная статистика (администратор).</summary>
+    public Task<AdminStatsDto> ReportsAdminStatsAsync() => CallAsync<AdminStatsDto>(ActionNames.ReportsAdminStats, null);
+
+    /// <summary>users.list: список пользователей (администратор).</summary>
+    public Task<PagedResult<UserDto>> UsersListAsync(UsersQuery query) => CallAsync<PagedResult<UserDto>>(ActionNames.UsersList, query);
+
+    /// <summary>users.create: создание сотрудника (администратор).</summary>
+    public Task<UserDto> UsersCreateAsync(CreateUserRequest request) => CallAsync<UserDto>(ActionNames.UsersCreate, request);
+
+    /// <summary>users.update: изменение сотрудника (администратор).</summary>
+    public Task<UserDto> UsersUpdateAsync(UpdateUserRequest request) => CallAsync<UserDto>(ActionNames.UsersUpdate, request);
+
+    /// <summary>users.setBlocked: блокировка или разблокировка пользователя (Id — UserId).</summary>
+    public Task UsersSetBlockedAsync(SetBlockedRequest request) => ExecuteAsync(ActionNames.UsersSetBlocked, request);
+
+    /// <summary>users.resetPassword: сброс пароля (администратор).</summary>
+    public Task UsersResetPasswordAsync(ResetPasswordRequest request) => ExecuteAsync(ActionNames.UsersResetPassword, request);
+
+    /// <summary>audit.list: журнал аудита (администратор).</summary>
+    public Task<PagedResult<AuditLogDto>> AuditListAsync(AuditQuery query) => CallAsync<PagedResult<AuditLogDto>>(ActionNames.AuditList, query);
+
+    private async Task<T> CallAsync<T>(string action, object? payload, bool anonymous = false)
+    {
+        var frame = await RequestAsync(action, payload, anonymous);
+        if (frame.Payload is not { } element || element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            throw new ApiException(ErrorCodes.BadRequest, "Ответ сервера не содержит данных");
+        }
+
+        try
+        {
+            var result = Serializer.FromElement<T>(element);
+            if (result is null)
+            {
+                throw new ApiException(ErrorCodes.BadRequest, "Ответ сервера не содержит данных");
+            }
+
+            return result;
+        }
+        catch (JsonException ex)
+        {
+            Debug.WriteLine($"{action}: некорректный ответ: {ex.Message}");
+            throw new ApiException(ErrorCodes.BadRequest, "Некорректный ответ сервера");
+        }
+    }
+
+    private async Task ExecuteAsync(string action, object? payload)
+    {
+        await RequestAsync(action, payload, anonymous: false);
+    }
+
+    private async Task<Frame> RequestAsync(string action, object? payload, bool anonymous)
+    {
+        var token = anonymous ? null : AppState.Token;
+        var frame = await _network.SendAsync(action, payload, token);
+        if (frame.Ok != true)
+        {
+            throw new ApiException(frame.ErrorCode ?? ErrorCodes.InternalError, frame.Message ?? "Ошибка сервера");
+        }
+
+        return frame;
+    }
+
+    private void OnPush(Frame frame)
+    {
+        switch (frame.Event)
+        {
+            case EventNames.SessionTerminated:
+                Raise(frame, SessionTerminated);
+                break;
+            case EventNames.NotificationNew:
+                Raise(frame, NotificationReceived);
+                break;
+            case EventNames.BalanceChanged:
+                Raise(frame, BalanceChanged);
+                break;
+            case EventNames.ApplicationChanged:
+                Raise(frame, ApplicationChanged);
+                break;
+            case EventNames.ApplicationCreated:
+                Raise(frame, ApplicationCreated);
+                break;
+            default:
+                Debug.WriteLine($"Неизвестное push-событие: {frame.Event}");
+                break;
+        }
+    }
+
+    // Ошибка одного подписчика не мешает остальным событиям и не роняет UI-поток
+    private static void Raise<T>(Frame frame, Action<T>? handler) where T : class
+    {
+        if (handler is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var data = Serializer.FromElement<T>(frame.Payload);
+            if (data is not null)
+            {
+                handler(data);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Ошибка обработки push {frame.Event}: {ex}");
+        }
+    }
+}

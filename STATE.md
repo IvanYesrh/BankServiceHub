@@ -27,8 +27,8 @@
 | S7a | готов | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; сборка проверена заказчиком |
 | S7b | готов | Client: Buttons, Inputs, DataGrid, Infrastructure/Hint.cs (перенесён из S7c по решению заказчика), App.xaml (подключение словарей); сборка проверена заказчиком |
 | S7c | готов | Client Infrastructure: ViewModelBase, RelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters (по решению заказчика, вариант B: AsyncRelayCommand перенесён в S7d, AppState — в S8a); сборка проверена заказчиком |
-| S7d | выдан | Client: AsyncRelayCommand (перенесён из S7c), ToastService (+ToastWindow, ToastItem), WindowHelper, DialogHostViewModel, DialogWindow, DialogService, ConfirmDialogViewModel, FileDialogService, PagerControl, EmptyStateControl, Templates.xaml (шаблон подтверждения); сборку выполняет человек |
-| S8a | не начат | AppState (перенесён из S7c), NetworkClient, ApiClient |
+| S7d | готов | Client: AsyncRelayCommand (перенесён из S7c), ToastService (+ToastWindow, ToastItem), WindowHelper, DialogHostViewModel, DialogWindow, DialogService, ConfirmDialogViewModel, FileDialogService, PagerControl, EmptyStateControl, Templates.xaml (шаблон подтверждения); сборка проверена заказчиком (0 ошибок) |
+| S8a | выдан (исправлен) | AppState (перенесён из S7c), NetworkClient, ApiClient; первая сборка дала CS0103 `IOException` в NetworkClient.cs — файл выдан повторно с `using System.IO;` (Накопленный опыт № 4); повторную сборку выполняет человек |
 | S8b | не начат | RegisterView + RegisterViewModel |
 | S8c | не начат | LoginWindow + LoginViewModel, App (запуск LoginWindow) |
 | S8d | не начат | MainWindow, ShellViewModel, MenuItemViewModel, MenuCatalog, App (окончательный) |
@@ -178,6 +178,9 @@
 - src/BankHub.Client/Views/Controls/PagerControl.xaml.cs (S7d)
 - src/BankHub.Client/Views/Controls/EmptyStateControl.xaml (S7d)
 - src/BankHub.Client/Views/Controls/EmptyStateControl.xaml.cs (S7d)
+- src/BankHub.Client/Infrastructure/AppState.cs (S8a; перенесён из S7c)
+- src/BankHub.Client/Network/NetworkClient.cs (S8a)
+- src/BankHub.Client/Network/ApiClient.cs (S8a)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -314,6 +317,11 @@ Client (S7d; namespace BankHub.Client.Infrastructure, если не указан
 Client (S7d; namespace BankHub.Client.Views.Controls):
 - PagerControl (public partial : UserControl): DataContext — `PagerViewModel`; «‹ Назад», «Стр. X из Y», «Вперёд ›», справа «Всего: N»; верхний отступ 16 включён в контрол. Подключение: `xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"`, `<controls:PagerControl DataContext="{Binding Pager}" />`
 - EmptyStateControl (public partial : UserControl): свойства зависимости `string Icon` (по умолчанию глиф «документ» E8A5), `string Text` (по умолчанию «Нет данных»); внутри использует `RelativeSource`, DataContext контрола не требуется. Пример: `<controls:EmptyStateControl Icon="{StaticResource IconBank}" Text="Нет счетов" />`; видимость переключает страница
+
+Client (S8a; namespace BankHub.Client.Network, AppState — BankHub.Client.Infrastructure):
+- NetworkClient (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived` и `event Action? Disconnected` (оба в UI-потоке; `Disconnected` не возникает после `Close()`); `Task ConnectAsync(string host, int port)` (таймаут `ConnectTimeoutSeconds`; ошибки — `ApiException` NETWORK_TIMEOUT / NETWORK_ERROR с текстом «Не удалось подключиться к серверу {host}:{port}»; прежнее соединение закрывается молча); `Task<Frame> SendAsync(string action, object? payload, string? token)` (возвращает кадр-ответ как есть, не разбирая `ok`; ошибки сети — `ApiException` NETWORK_TIMEOUT «Сервер не отвечает» / NETWORK_ERROR «Соединение с сервером потеряно» / VALIDATION «Размер запроса превышает допустимый»); `void Close()`; `void Dispose()` (= Close). После `Close()` объект подключается заново.
+- ApiClient (sealed): `ApiClient(NetworkClient network)` (подписывается на `PushReceived`); события (в UI-потоке) `SessionTerminated` (`SessionTerminatedEvent`), `NotificationReceived` (`NotificationDto`), `BalanceChanged` (`BalanceChangedEvent`), `ApplicationChanged` (`ApplicationChangedEvent`), `ApplicationCreated` (`ApplicationDto`); 40 методов `{ИмяКонстантыActionNames}Async` по п. 9.2 (имена, параметры и результаты — ровно из списка контракта; `AuthLogoutAsync`, `AuthChangePasswordAsync`, `ServicesDisconnectAsync`, `ClientsSetBlockedAsync`, `NotificationsMarkReadAsync`, `NotificationsMarkAllReadAsync`, `UsersSetBlockedAsync`, `UsersResetPasswordAsync` возвращают `Task`, остальные — `Task<T>`; `NotificationsUnreadCountAsync` → `Task<int>`). Без токена (поле `token` = null) отправляются только `SysPingAsync`, `AuthLoginAsync`, `AuthRegisterAsync`; остальные берут `AppState.Token`. Ошибка сервера (`ok=false`) → `ApiException(errorCode, message)`.
+- AppState (static): `NetworkClient Network { get; set; }`, `ApiClient Api { get; set; }` (создаются один раз при инициализации и переиспользуются), `UserDto? CurrentUser`, `string? Token`, `string Host` («127.0.0.1»), `int Port` (`Constants.DefaultPort`), `DateTime? PreviousLoginAt`; `void Reset()` — `Network.Close()`, затем `CurrentUser`, `Token`, `PreviousLoginAt` = null; `Host` и `Port` сохраняются.
 
 ## Эталоны
 
@@ -453,6 +461,14 @@ Client (S7d; namespace BankHub.Client.Views.Controls):
 - Client (S7d): `AsyncRelayCommand` показывает ошибки тостом «Ошибка» + текст сервера; внутри диалога ошибки `ApiException` перехватывает `DialogHostViewModel` (красная плашка), тост там не показывается.
 - Client (S7d): `PagerControl` и `EmptyStateControl` — в `Views/Controls` (namespace `BankHub.Client.Views.Controls`); `PagerControl` всегда показывает «Стр. 1 из 1» и «Всего: 0» при пустом списке, скрывать его при необходимости должна страница.
 
+- Client (S8a): `NetworkClient` хранит состояние каждого соединения в отдельном приватном объекте (TcpClient, поток, токен отмены, блокировка записи, словарь ожидающих запросов), поэтому после `Close()` или обрыва «хвосты» старого соединения (его цикл чтения, ping) не влияют на новое. Один `NetworkClient` — одно соединение; `ConnectAsync` при живом соединении закрывает его без события `Disconnected`.
+- Client (S8a): `Disconnected` поднимается ровно один раз при обрыве, не вызванном `Close()` (сервер закрыл соединение, обрыв сети, битый кадр, ошибка записи). Порядок событий в UI-потоке сохраняется (`Dispatcher.BeginInvoke`, один приоритет): при остановке сервера сначала `PushReceived` с `session.terminated`, затем `Disconnected`. Исключения подписчиков событий перехватываются и пишутся в `Debug`, UI-поток они не роняют.
+- Client (S8a): таймаут запроса `RequestTimeoutSeconds` (10 с) покрывает запись и ожидание ответа. Таймаут ожидания ответа соединение не закрывает (поздний ответ отбрасывается). Отмена или ошибка посреди записи закрывает соединение (в потоке мог остаться неполный кадр) и приводит к `Disconnected`. Запрос на уже закрытом соединении сразу получает NETWORK_ERROR «Соединение с сервером потеряно», а не ждёт таймаут.
+- Client (S8a): `sys.ping` каждые `PingIntervalSeconds` (30 с) шлёт цикл `NetworkClient`; ошибки ping только пишутся в `Debug` (обрыв обнаруживает цикл чтения). Ping работает и на экране входа (до `auth.login`), токен в нём не передаётся.
+- Client (S8a): `ApiClient` не сохраняет токен и пользователя: после `AuthLoginAsync` вызывающий код (`LoginViewModel`, S8c) сам записывает `AppState.Token`, `CurrentUser`, `PreviousLoginAt`. Пока `AppState.Token` пуст, защищённые методы отправляют `token = null` и получают UNAUTHORIZED от сервера.
+- Client (S8a): ответ без `payload` или с `null` там, где метод возвращает данные, считается ошибкой протокола (`ApiException` BAD_REQUEST «Ответ сервера не содержит данных»); битый JSON ответа — BAD_REQUEST «Некорректный ответ сервера». Пустой список приходит как `[]`, поэтому проблем не создаёт.
+- Client (S8a): для страниц и окон следующих подэтапов: события `AppState.Api` подписывать в `LoadAsync` (или при создании окна/оболочки) и отписывать в `OnLeave` (или при выходе); `AppState.Reset()` экземпляры `Api`/`Network` не пересоздаёт, поэтому подписки, оставшиеся от прежнего сеанса, продолжат получать push. `App` подписывается на `AppState.Api.SessionTerminated` один раз в `OnStartup`.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -460,6 +476,7 @@ Client (S7d; namespace BankHub.Client.Views.Controls):
 | 1 | S0 | CS1056 (недопустимый символ) в начале файла | При выдаче файла в начало попал текст «\xef\xbb\xbf» вместо BOM | Не вставлять BOM в текст ответа литералом; файлы `.cs` выдавать без видимых символов в начале (Visual Studio сохранит кодировку по .editorconfig) | src/BankHub.Server/Program.cs, src/BankHub.ProtocolTester/Program.cs |
 | 2 | S0 | NU1301 при `dotnet restore` для BankHub.Server (нет связи с api.nuget.org, «response ended prematurely») | Проблема сети заказчика, не кода | Устранена: восстановление и сборка всего решения проходят. Если повторится — повторить `dotnet restore`, при необходимости проверить источник пакетов (`dotnet nuget list source`), прокси/VPN | src/BankHub.Server/BankHub.Server.csproj |
 | 3 | S7a | MC6002: нераспознанный тег "x:Double" в пространстве имен http://schemas.microsoft.com/winfx/2006/xaml | В WPF нет `x:Double` (он есть только в Silverlight/UWP) | В XAML-словарях числа объявлять как `sys:Double` с `xmlns:sys="clr-namespace:System;assembly=System.Runtime"` | src/BankHub.Client/Resources/Typography.xaml |
+| 4 | S8a | CS0103: Имя "IOException" не существует в текущем контексте (NetworkClient.cs, строки 68 и 146) | В проектах WPF (`net10.0-windows`, `UseWPF=true`) `System.IO` не входит в неявные `using` (конфликт имён с типами WPF), хотя в консольных проектах Server и ProtocolTester он подключается через ImplicitUsings | В каждом клиентском файле, где используются типы `System.IO` (`IOException`, `File`, `Path`, `Stream`, `Directory` и т. п.), добавлять явный `using System.IO;`. Касается, в частности, FileDialogService, чтения и записи client.settings.json, экспорта CSV (S12e) | src/BankHub.Client/Network/NetworkClient.cs |
 
 ## Решения и отклонения от ТЗ
 
@@ -525,6 +542,12 @@ Client (S7d; namespace BankHub.Client.Views.Controls):
 - S7d: `PagerViewModel` на `AsyncRelayCommand` не переведён (правка файла не потребовалась: ошибки перезагрузки обрабатывает `reloadAsync` страницы).
 - S7d: компиляция не проверялась в среде генерации (нет .NET SDK); XAML проверен только на well-formedness. Файлы `.cs` выданы без BOM, с переводами строк CRLF.
 
+- S8a: по решению заказчика («как считаешь нужным») вариант `AppState`: `Network` и `Api` инициализируются сразу и переиспользуются, `Reset()` закрывает соединение и очищает пользователя и токен, но экземпляры не пересоздаёт (альтернатива — пересоздавать — отвергнута: подписки `App`/`ShellViewModel` на старый `ApiClient` пришлось бы переоформлять после каждого выхода, а это типичный источник ошибок при передаче работы другой нейросети). Публичный API `AppState` совпадает с контрактом 9.2, члены не добавлены.
+- S8a: `NetworkClient.cs` получился около 340 строк при пределе ~300 (п. 11.1): весь код — один класс (соединение, цикл чтения, ping, события), дальнейшее разделение ухудшило бы читаемость; `ApiClient.cs` — около 250 строк (40 однострочных методов-обёрток с XML-doc). Публичный API `NetworkClient` и `ApiClient` совпадает с контрактом 9.2, члены не добавлены; сообщения ошибок сети — по п. 9.2 и 10.1.
+- S8a: в `NetworkClient.ConnectAsync` проверяются пустой адрес и порт вне 1…65535 (NETWORK_ERROR «Не указан адрес сервера» / «Некорректный порт сервера»); иначе пустое поле на экране входа дошло бы до `TcpClient` и дало неочевидную ошибку. Сообщение при ошибке подключения не содержит технических деталей сокета (они пишутся в `Debug`), чтобы `LoginViewModel` мог показывать `ex.Message` как есть.
+- S8a: `NetworkClient.cs` выдан повторно целиком по ошибке сборки CS0103 (правка по сообщению заказчика, допустимая по правилу 7); единственное изменение — строка `using System.IO;`, логика и публичный API не менялись (Накопленный опыт № 4). Остальные файлы S8a не менялись.
+- S8a: компиляция не проверялась в среде генерации (нет .NET SDK); проверено скриптом: 40 методов `ApiClient` один в один соответствуют 40 константам `ActionNames`, скобки сбалансированы. Файлы `.cs` выданы без BOM, с переводами строк CRLF.
+
 ## Предложения (не реализованы)
 
 - Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11). Решение заказчика на S6b: вариант A — не вводить, дублировать приватно; в старых группах ничего не меняется.
@@ -543,14 +566,15 @@ Client (S7d; namespace BankHub.Client.Views.Controls):
 - S7a: сборка проверена заказчиком, замечаний нет.
 - S7b: сборка проверена заказчиком, замечаний нет. Вид ComboBox/DatePicker проверяется визуально на S8b/S8c.
 - S7c: сборка проверена заказчиком, замечаний нет. Привязка статуса через `{x:Static …Instance}` проверяется визуально на S9f/S10c.
-- S7d: сборка ещё не проверена заказчиком. Риски: (1) `{ CompositionTarget: { } target }` в `DialogService.AreaOf` и `window.ShowDialog()` как оператор-выражение; (2) `StringFormat='Всего: {0:N0}'` и `MultiBinding` в `PagerControl.xaml`; (3) совместная работа кнопки `IsCancel` (в WPF она может закрывать окно сама) и отложенного закрытия — проверяется на S10a (Esc и «Отмена»). Визуально диалог, тосты и пустое состояние проверяются на S8c/S9a.
+- S7d: сборка проверена заказчиком (0 ошибок). Остаются визуальные риски, проверяются на S8c/S9a/S10a: (1) `{ CompositionTarget: { } target }` в `DialogService.AreaOf` и `window.ShowDialog()` как оператор-выражение; (2) `StringFormat='Всего: {0:N0}'` и `MultiBinding` в `PagerControl.xaml`; (3) совместная работа кнопки `IsCancel` (в WPF она может закрывать окно сама) и отложенного закрытия — проверяется на S10a (Esc и «Отмена»). Визуально диалог, тосты и пустое состояние проверяются на S8c/S9a.
+- S8a: первая сборка дала 2 ошибки CS0103 (`IOException`), исправлено (Накопленный опыт № 4); повторная сборка ещё не проверена. Риски: (1) `dispatcher.BeginInvoke(action)` с `Action` (должна выбраться перегрузка `Delegate, params object[]`); (2) шаблон `frame.Payload is not { } element || element.ValueKind is …` и `T?` в обобщённом `CallAsync<T>` (если компилятор потребует `where T : notnull` — добавить ограничение и записать в «Накопленный опыт»); (3) поведение на живом сервере проверяется только с S8c (экран входа).
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S8a (P0): Client — `Infrastructure/AppState.cs` (перенесён из S7c), `Network/NetworkClient.cs`, `Network/ApiClient.cs`.
-Зависит от: STATE.md, файлы Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validators.cs`), `Infrastructure/ToastService.cs`, `AsyncRelayCommand.cs`, `Infrastructure/ViewModelBase.cs`. Разделы ТЗ: 0, 11, 3.3, 7 (введение), 9.0, 9.2 (NetworkClient, ApiClient, AppState), 10.1 (Сеть).
-Критерий: решение собирается.
-Перед S8a человеку: добавить файлы S7d (в т. ч. `Templates.xaml` — заменить) в `src/BankHub.Client/`, `dotnet build BankServiceHub.slnx` (0 ошибок), `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7d переводится в «готов».
+Подэтап S8b (P0): Client — `Views/Auth/RegisterView.xaml(.cs)` + `ViewModels/Auth/RegisterViewModel.cs`.
+Зависит от: STATE.md, файлы Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validators.cs`), `Infrastructure/ViewModelBase.cs`, `AsyncRelayCommand.cs`, `ToastService.cs`, `Hint.cs`, `AppState.cs`, `Network/ApiClient.cs`, `Resources/Inputs.xaml`, `Typography.xaml`, `Buttons.xaml`, `Colors.xaml`. Разделы ТЗ: 0, 11, 6.4, 9.2, 10.2, 10.3 (регистрация).
+Критерий: решение собирается (сам экран открывается с S8c).
+Перед S8b человеку: заменить `src/BankHub.Client/Network/NetworkClient.cs` исправленной версией (добавлен `using System.IO;`), `dotnet build BankServiceHub.slnx` (0 ошибок); при успехе S8a переводится в «готов». Файлы `Infrastructure/AppState.cs` и `Network/ApiClient.cs` уже в проекте и не менялись.
