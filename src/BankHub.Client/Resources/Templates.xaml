@@ -21,6 +21,10 @@
   </DataTemplate>
 
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
+  <DataTemplate DataType="{x:Type pagevm:DashboardViewModel}">
+    <pageviews:DashboardView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ProfileViewModel}">
     <pageviews:ProfileView />
   </DataTemplate>
