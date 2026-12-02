@@ -106,12 +106,12 @@
                             Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                             CommandParameter="{Binding}"
                             Visibility="{Binding CanEdit, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
-                    <Button Style="{StaticResource IconButton}"
-                            Margin="4,0,0,0"
+                    <Button Margin="4,0,0,0"
                             ToolTip="{Binding BlockText}"
                             Command="{Binding DataContext.BlockCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                             CommandParameter="{Binding}">
                       <Button.Style>
+                        <!-- Иконка зависит от статуса: замок — заблокировать, галочка — разблокировать -->
                         <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
                           <Setter Property="Content" Value="{StaticResource IconLock}" />
                           <Style.Triggers>
