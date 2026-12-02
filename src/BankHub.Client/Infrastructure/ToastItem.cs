@@ -1,4 +1,4 @@
-namespace BankHub.Client.Infrastructure;
+﻿namespace BankHub.Client.Infrastructure;
 
 /// <summary>Вид тоста: определяет цвет левой полосы.</summary>
 internal enum ToastKind

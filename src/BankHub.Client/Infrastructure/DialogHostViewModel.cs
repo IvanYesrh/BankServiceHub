@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 using BankHub.Shared.Protocol;
 
 namespace BankHub.Client.Infrastructure;

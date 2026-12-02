@@ -22,3 +22,6 @@ logs/
 # ОС
 Thumbs.db
 .DS_Store
+
+# Случайные загрузки pip
+*.whl

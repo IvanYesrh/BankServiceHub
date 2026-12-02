@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using BankHub.Client.ViewModels.Pages;
 using BankHub.Shared;
 

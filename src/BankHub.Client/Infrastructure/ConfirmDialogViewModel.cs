@@ -1,4 +1,4 @@
-namespace BankHub.Client.Infrastructure;
+﻿namespace BankHub.Client.Infrastructure;
 
 /// <summary>Диалог подтверждения для DialogService.ConfirmAsync: заголовок, текст вопроса и основная кнопка.</summary>
 internal sealed class ConfirmDialogViewModel : DialogViewModel
