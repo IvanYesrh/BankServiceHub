@@ -1,0 +1,224 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.ClientDetailDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <Grid Width="712">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <ProgressBar Grid.Row="0"
+                 Style="{StaticResource BusyProgressBar}"
+                 Margin="0,0,0,8"
+                 Visibility="{Binding IsBusy, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
+    <ScrollViewer Grid.Row="1"
+                  MaxHeight="520"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Width="688" Margin="0,0,24,0">
+
+        <!-- Шапка: ФИО, логин, бейдж статуса и блокировка (п. 10.5 ТЗ) -->
+        <Border Background="{StaticResource SurfaceAltBrush}"
+                CornerRadius="8"
+                Padding="16">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+              <TextBlock Style="{StaticResource Subtitle}"
+                         FontWeight="SemiBold"
+                         Text="{Binding FullNameText}" />
+              <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <TextBlock Style="{StaticResource Caption}"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="{Binding LoginText}" />
+                <Border Style="{StaticResource Badge}"
+                        Margin="12,0,0,0"
+                        Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+                  <TextBlock VerticalAlignment="Center"
+                             Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                             Text="{Binding StatusText}" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <Button Style="{StaticResource DangerButton}"
+                      Height="36"
+                      MinWidth="150"
+                      Content="Заблокировать"
+                      Command="{Binding BlockCommand}"
+                      Visibility="{Binding IsBlocked, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+              <Button Style="{StaticResource SecondaryButton}"
+                      Height="36"
+                      MinWidth="150"
+                      Content="Разблокировать"
+                      Command="{Binding BlockCommand}"
+                      Visibility="{Binding IsBlocked, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Контакты клиента -->
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Контакты" />
+        <Border Style="{StaticResource Card}" Padding="16">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,16,12">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Телефон" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding PhoneText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,12">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Электронная почта" />
+              <TextBlock Style="{StaticResource Body}"
+                         TextTrimming="CharacterEllipsis"
+                         Text="{Binding EmailText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,16,12">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Паспорт" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding PassportText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,12">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Дата рождения" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding BirthDateText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,16,0">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Адрес" />
+              <TextBlock Style="{StaticResource Body}"
+                         TextWrapping="Wrap"
+                         Text="{Binding AddressText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Grid.Column="1">
+              <TextBlock Style="{StaticResource Caption}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         Text="Дата регистрации" />
+              <TextBlock Style="{StaticResource Body}" Text="{Binding RegisteredText}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Счета клиента: пополнение и смена суточного лимита -->
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Счета" />
+        <Border Style="{StaticResource Card}" Padding="0">
+          <StackPanel>
+            <DataGrid Style="{StaticResource AppDataGrid}"
+                      ItemsSource="{Binding Accounts}"
+                      MaxHeight="180">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Номер" Width="200" Binding="{Binding NumberText}" />
+                <DataGridTextColumn Header="Валюта" Width="80" Binding="{Binding CurrencyText}" />
+                <DataGridTextColumn Header="Баланс" Width="140" Binding="{Binding BalanceText}" />
+
+                <DataGridTemplateColumn Header="Лимит / сутки" Width="*" MinWidth="160">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding LimitText}" />
+                        <TextBlock Style="{StaticResource Caption}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="{Binding SpentText}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Действия" Width="200">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource GhostButton}"
+                                Height="32"
+                                Padding="12,0"
+                                Content="Пополнить"
+                                Command="{Binding DataContext.DepositCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource GhostButton}"
+                                Height="32"
+                                Padding="12,0"
+                                Margin="8,0,0,0"
+                                Content="Лимит"
+                                Command="{Binding DataContext.LimitCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <controls:EmptyStateControl Icon="{StaticResource IconBank}"
+                                        Text="У клиента нет счетов"
+                                        Visibility="{Binding HasAccounts, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Подключённые сервисы клиента -->
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Сервисы" />
+        <Border Style="{StaticResource Card}" Padding="0">
+          <StackPanel>
+            <DataGrid Style="{StaticResource AppDataGrid}"
+                      ItemsSource="{Binding Services}"
+                      MaxHeight="160">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Сервис" Width="*" MinWidth="180" Binding="{Binding NameText}" />
+                <DataGridTextColumn Header="Категория" Width="140" Binding="{Binding CategoryText}" />
+                <DataGridTextColumn Header="Плата" Width="140" Binding="{Binding FeeText}" />
+                <DataGridTextColumn Header="Подключён" Width="110" Binding="{Binding ConnectedText}" />
+
+                <DataGridTemplateColumn Header="Статус" Width="130">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Border Style="{StaticResource Badge}"
+                              Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+                        <TextBlock VerticalAlignment="Center"
+                                   Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                                   Text="{Binding StatusText}" />
+                      </Border>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <controls:EmptyStateControl Icon="{StaticResource IconServices}"
+                                        Text="Сервисы не подключены"
+                                        Visibility="{Binding HasServices, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

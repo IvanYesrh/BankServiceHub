@@ -35,6 +35,11 @@
     <dlgviews:BlockReasonDialogView />
   </DataTemplate>
 
+  <!-- Карточка клиента оператора (S10b) -->
+  <DataTemplate DataType="{x:Type dlgvm:ClientDetailDialogViewModel}">
+    <dlgviews:ClientDetailDialogView />
+  </DataTemplate>
+
   <!-- Диалог открытия счёта (S9f) -->
   <DataTemplate DataType="{x:Type dlgvm:OpenAccountDialogViewModel}">
     <dlgviews:OpenAccountDialogView />
@@ -56,6 +61,10 @@
 
   <DataTemplate DataType="{x:Type pagevm:MyApplicationsViewModel}">
     <pageviews:MyApplicationsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:ClientsViewModel}">
+    <pageviews:ClientsView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
