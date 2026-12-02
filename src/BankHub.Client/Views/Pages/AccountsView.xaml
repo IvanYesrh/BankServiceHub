@@ -197,6 +197,12 @@
                     Margin="8,0,0,0"
                     Content="Сбросить"
                     Command="{Binding ResetFiltersCommand}" />
+            <Button Style="{StaticResource SecondaryButton}"
+                    Height="40"
+                    MinWidth="140"
+                    Margin="8,0,0,0"
+                    Content="Экспорт CSV"
+                    Command="{Binding ExportCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>
