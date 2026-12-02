@@ -24,11 +24,11 @@
 | S6a | готов | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборка и сценарии через ProtocolTester проверены заказчиком |
 | S6b | готов | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборка и сценарии users.* / audit.list проверены заказчиком (сервер пишет «Групп обработчиков: 13, действий: 40») |
 | S6c | готов | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборка и запуск проверены заказчиком: два прогона подряд — действий OK 40 из 40, проверок доступа 8 из 8, код выхода 0; при остановленном сервере — одна строка «Не удалось подключиться» |
-| S7a | выдан (исправлен); результат сборки заказчиком отдельно не сообщался | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; клиент добавляется в `.slnx` командой `dotnet sln`; сборку и запуск выполняет человек |
-| S7b | выдан | Client: Buttons, Inputs, DataGrid, Infrastructure/Hint.cs (перенесён из S7c по решению заказчика), App.xaml (подключение словарей); сборку и запуск выполняет человек |
-| S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, AppState (Hint уже выдан в S7b) |
-| S7d | не начат | Client: DialogService, DialogWindow, ToastService, FileDialogService, PagerControl, EmptyStateControl |
-| S8a | не начат | NetworkClient, ApiClient |
+| S7a | готов | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; сборка проверена заказчиком |
+| S7b | готов | Client: Buttons, Inputs, DataGrid, Infrastructure/Hint.cs (перенесён из S7c по решению заказчика), App.xaml (подключение словарей); сборка проверена заказчиком |
+| S7c | выдан | Client Infrastructure: ViewModelBase, RelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters (по решению заказчика, вариант B: AsyncRelayCommand перенесён в S7d, AppState — в S8a); сборку выполняет человек |
+| S7d | не начат | Client: AsyncRelayCommand (перенесён из S7c), ToastService, DialogService, DialogWindow, FileDialogService, PagerControl, EmptyStateControl |
+| S8a | не начат | AppState (перенесён из S7c), NetworkClient, ApiClient |
 | S8b | не начат | RegisterView + RegisterViewModel |
 | S8c | не начат | LoginWindow + LoginViewModel, App (запуск LoginWindow) |
 | S8d | не начат | MainWindow, ShellViewModel, MenuItemViewModel, MenuCatalog, App (окончательный) |
@@ -156,6 +156,12 @@
 - src/BankHub.Client/Resources/Inputs.xaml (S7b)
 - src/BankHub.Client/Resources/DataGrid.xaml (S7b)
 - src/BankHub.Client/Infrastructure/Hint.cs (S7b; по таблице 16.1 ТЗ был в S7c)
+- src/BankHub.Client/Infrastructure/ViewModelBase.cs (S7c)
+- src/BankHub.Client/Infrastructure/RelayCommand.cs (S7c)
+- src/BankHub.Client/Infrastructure/PageViewModel.cs (S7c)
+- src/BankHub.Client/Infrastructure/DialogViewModel.cs (S7c)
+- src/BankHub.Client/Infrastructure/PagerViewModel.cs (S7c)
+- src/BankHub.Client/Infrastructure/Converters.cs (S7c; 11 конвертеров в одном файле по п. 11.1 ТЗ)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -270,6 +276,14 @@ Client (S7a; namespace BankHub.Client):
 - Resources/Buttons.xaml (S7b): стили Button `PrimaryButton`, `SecondaryButton`, `DangerButton`, `SuccessButton`, `GhostButton`, `IconButton` (36×36, содержимое — глиф `Icon*`), стиль RadioButton `NavButton`; служебные ресурсы `AppButton` (основа), `AppButtonTemplate`, `IconButtonTemplate`
 - Resources/Inputs.xaml (S7b): стили `AppTextBox`, `AppPasswordBox`, `AppComboBox`, `AppDatePicker`, `AppCheckBox`; служебные `AppTextBoxTemplate`, `AppPasswordBoxTemplate`
 - Resources/DataGrid.xaml (S7b): стиль `AppDataGrid`; служебные `AppDataGridRowStyle`, `AppDataGridCellStyle`, `AppDataGridColumnHeaderStyle`
+
+Client (S7c; namespace BankHub.Client.Infrastructure):
+- ViewModelBase (abstract, INotifyPropertyChanged): `event PropertyChangedEventHandler? PropertyChanged`; `bool IsBusy { get; protected set; }`; `protected void OnPropertyChanged([CallerMemberName] string? name = null)`; `protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)` (false, если значение не изменилось)
+- RelayCommand (class, ICommand): `RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)`; `event EventHandler? CanExecuteChanged`; `bool CanExecute(object?)`; `void Execute(object?)`; `void RaiseCanExecuteChanged()`
+- PageViewModel (abstract : ViewModelBase): `abstract string Title { get; }`; `virtual Task LoadAsync()` (по умолчанию завершённая задача); `virtual void OnLeave()`
+- DialogViewModel (abstract : ViewModelBase): `abstract string Title { get; }`; `virtual string ConfirmText` («Сохранить»); `virtual string CancelText` («Отмена»); `virtual bool IsDanger` (false); `string? ServerError { get; set; }` (с уведомлением); `abstract Task<bool> ConfirmAsync()`
+- PagerViewModel (sealed : ViewModelBase): `PagerViewModel(Func<Task> reloadAsync, int pageSize = 20)`; `int Page { get; set; }`; `int PageSize { get; }`; `int TotalCount { get; set; }`; `int TotalPages { get; }` (не менее 1); `ICommand NextCommand`, `PrevCommand`; `void Reset()` (Page = 1 без перезагрузки)
+- Converters.cs: все конвертеры — `public sealed class … : IValueConverter` со статическим полем `Instance` (подключение: `{x:Static infra:XxxConverter.Instance}`, ресурсы не нужны): `BoolToVisibilityConverter` (параметр "invert"), `InverseBoolConverter`, `NullToVisibilityConverter` (параметр "invert"), `StringEmptyToVisibilityConverter` (параметр "invert"), `MoneyConverter` (+ `static string Format(decimal amount, string? currency = null)`; параметр — валюта), `LocalDateConverter` (+ `static string Format(DateTime value, bool dateOnly = false)`; параметр "d"), `EnumRuConverter` (+ `static string Translate(object? value)`), `StatusBackgroundConverter`, `StatusForegroundConverter`, `AccountNumberFormatter` (+ `static string Format(string? number)`), `InitialsConverter` (+ `static string Initials(string? fullName)`); `internal`: `ConverterHelper`, `StatusPalette`
 
 ## Эталоны
 
@@ -392,6 +406,13 @@ Client (S7a; namespace BankHub.Client):
 - `smoke`: проверки доступа (TC25) — ivanov → users.list, audit.list, accounts.deposit; operator → services.save, users.list; admin → transfers.execute; все ожидают FORBIDDEN. Запись ACCESS_DENIED в аудите проверяется по приросту `TotalCount` (`audit.list` с `Action = ACCESS_DENIED`) на 6 записей, без сравнения часов клиента и сервера; перед повторным чтением пауза 300 мс.
 - `smoke`: push не проверяется (ручные сценарии TC); сам `smoke` не использует соединение и токен интерактивного `login`.
 - `smoke`: служебные даты (выписка, отчёты) передаются как `new DateTime(год, месяц, день)` без часового пояса — по соглашению для фильтров по дням.
+- Требование заказчика (решение по S7c, вариант B): контракт 9.2 ссылается на `ToastService` (S7d) из `AsyncRelayCommand` и на `NetworkClient`/`ApiClient` (S8a) из `AppState`, поэтому `AsyncRelayCommand` выдаётся в S7d (вместе с `ToastService`), а `AppState` — в S8a. Заглушки запрещены правилом 3.
+- Client (S7c): конвертеры подключаются через `{x:Static infra:XxxConverter.Instance}` (`xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"`), отдельные ресурсы-экземпляры не нужны. Параметр `"invert"` переворачивает результат конвертеров видимости.
+- Client (S7c): `MoneyConverter` всегда использует культуру ru-RU независимо от культуры привязки; групповой разделитель — неразрывный пробел (как в .NET для ru-RU). Строковый параметр добавляется как валюта: `ConverterParameter=BYN` → «1 234,50 BYN». `ConvertBack` убирает любые пробельные символы и принимает «.» как запятую.
+- Client (S7c): `LocalDateConverter` считает `DateTime` с Kind=Unspecified временем UTC (как сериализатор), Local не пересчитывает; формат `dd.MM.yyyy HH:mm`, параметр `d` — `dd.MM.yyyy`.
+- Client (S7c): `StatusBackgroundConverter` / `StatusForegroundConverter` принимают значение любого из перечислений: ApplicationStatus (New — синий, InReview — жёлтый, Approved — зелёный, Rejected — красный), TransactionStatus (Success — зелёный, Rejected — красный), UserStatus (Active — зелёный, Blocked — красный), ClientServiceStatus (Active — зелёный, Disconnected — серый), AuditResult (Success — зелёный, Failure — красный); всё остальное (в том числе Role) — серый. Кисти берутся из ресурсов приложения: фон — PrimaryLightBrush / WarningBgBrush / SuccessBgBrush / DangerBgBrush / MutedBgBrush, текст — PrimaryDarkBrush / WarningBrush / SuccessBrush / DangerBrush / MutedBrush; если ресурс не найден (режим конструктора) — прозрачная кисть.
+- Client (S7c): `PagerViewModel` — команды `NextCommand`/`PrevCommand` меняют `Page`, вызывают `reloadAsync` и блокируются на время загрузки. Ошибки запроса должен обрабатывать сам `reloadAsync` (показать тост); если исключение всё же вышло, пагинатор возвращает прежний номер страницы и пишет строку в `Debug`. Страница после ответа сервера сама задаёт `TotalCount`; при смене фильтров вызывает `Reset()`, затем перезагружает данные. Размер страницы приводится к диапазону 1…`MaxPageSize`.
+- Client (S7c): `ViewModelBase.IsBusy` — `protected set`; страницы меняют его в `LoadAsync` (`try … finally`). `DialogViewModel.ServerError` публичный (`set`), `DialogWindow` (S7d) показывает плашку, когда строка не пуста (`StringEmptyToVisibilityConverter`).
 
 ## Накопленный опыт
 
@@ -453,6 +474,12 @@ Client (S7a; namespace BankHub.Client):
 - S7b: `App.xaml` переписан целиком (допустимое переписывание S7a → S7b → S8c → S8d); `App.xaml.cs` не менялся.
 - S7b: компиляция не проверялась в среде генерации (нет .NET SDK); XAML проверен только на well-formedness.
 
+- S7c: по решению заказчика (вариант B) состав подэтапа изменён относительно таблицы 16.1 ТЗ: `AsyncRelayCommand` перенесён в S7d, `AppState` — в S8a (иначе S7c не собрался бы без заглушек, а заглушки запрещены правилом 3). Таблицы подэтапов и «Следующий шаг» обновлены.
+- S7c: сверх контракта 9.2 в конвертерах добавлены публичные статические помощники (`MoneyConverter.Format`, `LocalDateConverter.Format`, `EnumRuConverter.Translate`, `AccountNumberFormatter.Format`, `InitialsConverter.Initials`) — они нужны ViewModel для текстов (например, подписи в ComboBox, сводка подтверждения перевода) без дублирования логики; публичные поля `Instance` у конвертеров нужны для подключения без ресурсов. Типы конвертеров не входят в раздел 9 (публичный API определяет исполнитель).
+- S7c: `PagerViewModel` использует `RelayCommand`, а не `AsyncRelayCommand` (его в S7c ещё нет); поэтому ошибки перезагрузки перехватываются внутри пагинатора (см. «Принятые соглашения»). В S7d возможен переход на `AsyncRelayCommand` как правка файла с записью причины (правило 7); решение — по необходимости при реализации страниц.
+- S7c: `Converters.cs` — один файл с 11 конвертерами и двумя внутренними помощниками (исключение п. 11.1 ТЗ), 364 строки (превышение «~300» принято: дальнейшее разделение противоречит структуре решения).
+- S7c: компиляция не проверялась в среде генерации (нет .NET SDK); файлы `.cs` выданы без BOM (см. «Накопленный опыт», № 1), Visual Studio сохранит кодировку по .editorconfig.
+
 ## Предложения (не реализованы)
 
 - Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11). Решение заказчика на S6b: вариант A — не вводить, дублировать приватно; в старых группах ничего не меняется.
@@ -468,15 +495,16 @@ Client (S7a; namespace BankHub.Client):
 - S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6b: сборка и сценарии проверены заказчиком, замечаний нет.
-- S7a: сборка и запуск клиента ещё не проверены заказчиком (результат отдельно не сообщался).
-- S7b: сборка и запуск клиента ещё не проверены заказчиком. Риски: ошибки разбора XAML (MC/XDG) в Buttons/Inputs/DataGrid; вид ComboBox/DatePicker проверяется визуально на S8b/S8c.
+- S7a: сборка проверена заказчиком, замечаний нет.
+- S7b: сборка проверена заказчиком, замечаний нет. Вид ComboBox/DatePicker проверяется визуально на S8b/S8c.
+- S7c: сборка ещё не проверена заказчиком. Риски: `or`-шаблоны с константами разных перечислений в `StatusPalette.ToneOf` (C# 14 это допускает); привязка статуса через `{x:Static …Instance}` проверяется визуально на S9f/S10c.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S7c (P0): Client Infrastructure — `ViewModelBase`, `RelayCommand`, `AsyncRelayCommand`, `PageViewModel`, `DialogViewModel`, `PagerViewModel`, `Converters`, `AppState` (`Hint` уже выдан в S7b).
-Зависит от: STATE.md, файлы Shared (Enums, DTO), `Resources/Colors.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.1. Контракт 9.2 ссылается на `NetworkClient`/`ApiClient` (S8a) и `ToastService` (S7d), которых ещё нет: уточнить решение по порядку выдачи перед S7c (см. ответ).
+Подэтап S7d (P0): Client — `Infrastructure/AsyncRelayCommand.cs` (перенесён из S7c), `ToastService`, `DialogService`, `DialogWindow.xaml(.cs)`, `FileDialogService`, `Views/Controls/PagerControl`, `Views/Controls/EmptyStateControl`.
+Зависит от: STATE.md, файлы Shared, `Resources/*.xaml` (Colors, Icons, Typography, Buttons, Inputs, DataGrid), `Infrastructure/ViewModelBase.cs`, `RelayCommand.cs`, `DialogViewModel.cs`, `PagerViewModel.cs`, `Converters.cs`, `Hint.cs`, `App.xaml`, `Templates.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.1, 10.2, 10.7.
 Критерий: решение собирается.
-Перед S7c человеку: добавить файлы S7b, `dotnet build BankServiceHub.slnx`, `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7a и S7b переводятся в «готов».
+Перед S7d человеку: добавить файлы S7c в `src/BankHub.Client/Infrastructure/`, `dotnet build BankServiceHub.slnx` (0 ошибок), `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7c переводится в «готов».
