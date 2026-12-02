@@ -26,8 +26,8 @@
 | S6c | готов | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборка и запуск проверены заказчиком: два прогона подряд — действий OK 40 из 40, проверок доступа 8 из 8, код выхода 0; при остановленном сервере — одна строка «Не удалось подключиться» |
 | S7a | готов | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; сборка проверена заказчиком |
 | S7b | готов | Client: Buttons, Inputs, DataGrid, Infrastructure/Hint.cs (перенесён из S7c по решению заказчика), App.xaml (подключение словарей); сборка проверена заказчиком |
-| S7c | выдан | Client Infrastructure: ViewModelBase, RelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters (по решению заказчика, вариант B: AsyncRelayCommand перенесён в S7d, AppState — в S8a); сборку выполняет человек |
-| S7d | не начат | Client: AsyncRelayCommand (перенесён из S7c), ToastService, DialogService, DialogWindow, FileDialogService, PagerControl, EmptyStateControl |
+| S7c | готов | Client Infrastructure: ViewModelBase, RelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters (по решению заказчика, вариант B: AsyncRelayCommand перенесён в S7d, AppState — в S8a); сборка проверена заказчиком |
+| S7d | выдан | Client: AsyncRelayCommand (перенесён из S7c), ToastService (+ToastWindow, ToastItem), WindowHelper, DialogHostViewModel, DialogWindow, DialogService, ConfirmDialogViewModel, FileDialogService, PagerControl, EmptyStateControl, Templates.xaml (шаблон подтверждения); сборку выполняет человек |
 | S8a | не начат | AppState (перенесён из S7c), NetworkClient, ApiClient |
 | S8b | не начат | RegisterView + RegisterViewModel |
 | S8c | не начат | LoginWindow + LoginViewModel, App (запуск LoginWindow) |
@@ -151,7 +151,7 @@
 - src/BankHub.Client/Resources/Colors.xaml (S7a)
 - src/BankHub.Client/Resources/Icons.xaml (S7a)
 - src/BankHub.Client/Resources/Typography.xaml (S7a)
-- src/BankHub.Client/Resources/Templates.xaml (S7a; пустой словарь, дополняется на каждом подэтапе страницы или диалога)
+- src/BankHub.Client/Resources/Templates.xaml (S7a; в S7d переписан: добавлен DataTemplate для ConfirmDialogViewModel — допустимое переписывание, раздел 16.1; дополняется на каждом подэтапе страницы или диалога)
 - src/BankHub.Client/Resources/Buttons.xaml (S7b)
 - src/BankHub.Client/Resources/Inputs.xaml (S7b)
 - src/BankHub.Client/Resources/DataGrid.xaml (S7b)
@@ -162,6 +162,22 @@
 - src/BankHub.Client/Infrastructure/DialogViewModel.cs (S7c)
 - src/BankHub.Client/Infrastructure/PagerViewModel.cs (S7c)
 - src/BankHub.Client/Infrastructure/Converters.cs (S7c; 11 конвертеров в одном файле по п. 11.1 ТЗ)
+- src/BankHub.Client/Infrastructure/AsyncRelayCommand.cs (S7d; перенесён из S7c)
+- src/BankHub.Client/Infrastructure/WindowHelper.cs (S7d; internal static)
+- src/BankHub.Client/Infrastructure/ToastItem.cs (S7d; internal: ToastKind и ToastItem)
+- src/BankHub.Client/Infrastructure/ToastWindow.xaml (S7d)
+- src/BankHub.Client/Infrastructure/ToastWindow.xaml.cs (S7d)
+- src/BankHub.Client/Infrastructure/ToastService.cs (S7d)
+- src/BankHub.Client/Infrastructure/DialogHostViewModel.cs (S7d; internal)
+- src/BankHub.Client/Infrastructure/DialogWindow.xaml (S7d)
+- src/BankHub.Client/Infrastructure/DialogWindow.xaml.cs (S7d)
+- src/BankHub.Client/Infrastructure/ConfirmDialogViewModel.cs (S7d; internal)
+- src/BankHub.Client/Infrastructure/DialogService.cs (S7d)
+- src/BankHub.Client/Infrastructure/FileDialogService.cs (S7d)
+- src/BankHub.Client/Views/Controls/PagerControl.xaml (S7d)
+- src/BankHub.Client/Views/Controls/PagerControl.xaml.cs (S7d)
+- src/BankHub.Client/Views/Controls/EmptyStateControl.xaml (S7d)
+- src/BankHub.Client/Views/Controls/EmptyStateControl.xaml.cs (S7d)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -271,7 +287,7 @@ Client (S7a; namespace BankHub.Client):
 - Resources/Colors.xaml: для каждого цвета таблицы 10.2 пара `{Имя}Color` и `{Имя}Brush` (Primary, PrimaryDark, PrimaryLight, Accent, Navy, NavyHover, SidebarText, Background, Surface, SurfaceAlt, Border, BorderStrong, TextPrimary, TextSecondary, Success, SuccessBg, Warning, WarningBg, Danger, DangerBg, Muted, MutedBg, Overlay); градиенты `LoginGradientBrush`, `CardBynBrush`, `CardUsdBrush`, `CardEurBrush`
 - Resources/Icons.xaml: `IconFontFamily` (Segoe MDL2 Assets) и 24 строки `Icon{Имя}` (IconHome, IconBank, IconSend, IconClock, IconServices, IconDocument, IconBell, IconUser, IconUsers, IconChart, IconSearch, IconAdd, IconEdit, IconDelete, IconRefresh, IconLock, IconBack, IconAccept, IconCancel, IconDownload, IconCalendar, IconSettings, IconCopy, IconMail)
 - Resources/Typography.xaml: `AppFontFamily`; размеры `FontSizeCaption` (12), `FontSizeBody` (14), `FontSizeSubtitle` (16), `FontSizeTitle` (22), `FontSizeDisplay` (28); стили TextBlock `Caption`, `Body`, `Subtitle`, `Title`, `Display`, `PageTitle`, `SectionTitle`, `FieldLabel`, `ErrorText` (скрыт при пустом Text); стили Border `Card`, `Badge`; стиль ProgressBar `BusyProgressBar`
-- Resources/Templates.xaml: пустой словарь
+- Resources/Templates.xaml: словарь «ViewModel → View»; с S7d содержит `DataTemplate` для `ConfirmDialogViewModel` (только текст вопроса)
 - Infrastructure/Hint.cs (S7b; static, namespace BankHub.Client.Infrastructure): присоединённые свойства `string Text` (подсказка, по умолчанию пусто), `bool HasError` (красная граница), `bool IsPasswordEmpty` (служебное, для PasswordBox ведётся автоматически через `PasswordChanged`, когда задан `Hint.Text`); `GetText/SetText`, `GetHasError/SetHasError`, `GetIsPasswordEmpty/SetIsPasswordEmpty`; поля `TextProperty`, `HasErrorProperty`, `IsPasswordEmptyProperty`
 - Resources/Buttons.xaml (S7b): стили Button `PrimaryButton`, `SecondaryButton`, `DangerButton`, `SuccessButton`, `GhostButton`, `IconButton` (36×36, содержимое — глиф `Icon*`), стиль RadioButton `NavButton`; служебные ресурсы `AppButton` (основа), `AppButtonTemplate`, `IconButtonTemplate`
 - Resources/Inputs.xaml (S7b): стили `AppTextBox`, `AppPasswordBox`, `AppComboBox`, `AppDatePicker`, `AppCheckBox`; служебные `AppTextBoxTemplate`, `AppPasswordBoxTemplate`
@@ -284,6 +300,20 @@ Client (S7c; namespace BankHub.Client.Infrastructure):
 - DialogViewModel (abstract : ViewModelBase): `abstract string Title { get; }`; `virtual string ConfirmText` («Сохранить»); `virtual string CancelText` («Отмена»); `virtual bool IsDanger` (false); `string? ServerError { get; set; }` (с уведомлением); `abstract Task<bool> ConfirmAsync()`
 - PagerViewModel (sealed : ViewModelBase): `PagerViewModel(Func<Task> reloadAsync, int pageSize = 20)`; `int Page { get; set; }`; `int PageSize { get; }`; `int TotalCount { get; set; }`; `int TotalPages { get; }` (не менее 1); `ICommand NextCommand`, `PrevCommand`; `void Reset()` (Page = 1 без перезагрузки)
 - Converters.cs: все конвертеры — `public sealed class … : IValueConverter` со статическим полем `Instance` (подключение: `{x:Static infra:XxxConverter.Instance}`, ресурсы не нужны): `BoolToVisibilityConverter` (параметр "invert"), `InverseBoolConverter`, `NullToVisibilityConverter` (параметр "invert"), `StringEmptyToVisibilityConverter` (параметр "invert"), `MoneyConverter` (+ `static string Format(decimal amount, string? currency = null)`; параметр — валюта), `LocalDateConverter` (+ `static string Format(DateTime value, bool dateOnly = false)`; параметр "d"), `EnumRuConverter` (+ `static string Translate(object? value)`), `StatusBackgroundConverter`, `StatusForegroundConverter`, `AccountNumberFormatter` (+ `static string Format(string? number)`), `InitialsConverter` (+ `static string Initials(string? fullName)`); `internal`: `ConverterHelper`, `StatusPalette`
+
+Client (S7d; namespace BankHub.Client.Infrastructure, если не указано иное):
+- AsyncRelayCommand (class, ICommand; перенесён из S7c): `AsyncRelayCommand(Func<object?, Task> execute, Func<object?, bool>? canExecute = null)`; `event EventHandler? CanExecuteChanged`; `bool IsRunning`; `bool CanExecute(object?)` (false, пока выполняется); `async void Execute(object?)` — `ApiException` → `ToastService.Error("Ошибка", ex.Message)`, прочие исключения → `Error("Непредвиденная ошибка")` и строка в `Debug`; `void RaiseCanExecuteChanged()`
+- ToastService (sealed, singleton): `static ToastService Instance`; `void Success(string title, string? message = null)`, `Info`, `Warning`, `Error` (вызов из любого потока; не более 3 тостов; 4 с, ошибки 6 с; закрытие кликом). Тост — отдельное прозрачное окно `ToastWindow` без активации; владелец — активное окно приложения (`WindowHelper.FindOwner`), нет окон — тост пропускается
+- ToastWindow (public partial : Window), ToastItem и ToastKind (internal), WindowHelper (internal static: `Window? FindOwner()` — активное видимое окно, кроме тостов; `Rect BoundsOf(Window? window)` — границы Normal-окна, иначе рабочая область экрана)
+- DialogHostViewModel (internal sealed : ViewModelBase): `DialogHostViewModel(DialogViewModel dialog, Action<bool> close)`; `DialogViewModel Dialog`; `ICommand ConfirmCommand` (AsyncRelayCommand; `ApiException` из `ConfirmAsync` → `Dialog.ServerError`, диалог не закрывается), `ICommand CancelCommand` (недоступна, пока выполняется подтверждение)
+- DialogWindow (public partial : Window): DataContext — `DialogHostViewModel`; карточка по центру на затемнении; Enter — основная кнопка (PrimaryButton или DangerButton при `IsDanger`), Esc — «Отмена»; красная плашка `ServerError`
+- DialogService (sealed, singleton): `static DialogService Instance`; `Task<bool> ShowAsync(DialogViewModel viewModel)` — модально (`ShowDialog` внутри; возвращаемая задача уже завершена); true — подтверждён, false — отменён или закрыт; `Task<bool> ConfirmAsync(string title, string message, string confirmText = "Подтвердить", bool isDanger = false)`
+- ConfirmDialogViewModel (internal sealed : DialogViewModel): `ConfirmDialogViewModel(string title, string message, string confirmText, bool isDanger)`; `string Message`; `ConfirmAsync()` всегда true
+- FileDialogService (sealed, singleton): `static FileDialogService Instance`; `string? PickSavePath(string defaultFileName, string filter)` — окно «Сохранить как» (filter вида `CSV (*.csv)|*.csv`); null — отказ
+
+Client (S7d; namespace BankHub.Client.Views.Controls):
+- PagerControl (public partial : UserControl): DataContext — `PagerViewModel`; «‹ Назад», «Стр. X из Y», «Вперёд ›», справа «Всего: N»; верхний отступ 16 включён в контрол. Подключение: `xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"`, `<controls:PagerControl DataContext="{Binding Pager}" />`
+- EmptyStateControl (public partial : UserControl): свойства зависимости `string Icon` (по умолчанию глиф «документ» E8A5), `string Text` (по умолчанию «Нет данных»); внутри использует `RelativeSource`, DataContext контрола не требуется. Пример: `<controls:EmptyStateControl Icon="{StaticResource IconBank}" Text="Нет счетов" />`; видимость переключает страница
 
 ## Эталоны
 
@@ -414,6 +444,15 @@ Client (S7c; namespace BankHub.Client.Infrastructure):
 - Client (S7c): `PagerViewModel` — команды `NextCommand`/`PrevCommand` меняют `Page`, вызывают `reloadAsync` и блокируются на время загрузки. Ошибки запроса должен обрабатывать сам `reloadAsync` (показать тост); если исключение всё же вышло, пагинатор возвращает прежний номер страницы и пишет строку в `Debug`. Страница после ответа сервера сама задаёт `TotalCount`; при смене фильтров вызывает `Reset()`, затем перезагружает данные. Размер страницы приводится к диапазону 1…`MaxPageSize`.
 - Client (S7c): `ViewModelBase.IsBusy` — `protected set`; страницы меняют его в `LoadAsync` (`try … finally`). `DialogViewModel.ServerError` публичный (`set`), `DialogWindow` (S7d) показывает плашку, когда строка не пуста (`StringEmptyToVisibilityConverter`).
 
+- Client (S7d): тосты (`ToastService`) — отдельные прозрачные окна без активации, владелец — активное окно приложения. Пока открыт диалог, владельцем становится `DialogWindow`, поэтому тост всегда виден поверх затемнения (ошибки и push не прячутся за диалогом); тост, созданный до открытия диалога, закрывается сам за 4–6 с, а созданный во время диалога закрывается вместе с ним. Для «успеха» страница показывает тост после закрытия диалога — он принадлежит основному окну. Решение заказчика: «как уместно» (вариант A).
+- Client (S7d): `DialogService.ShowAsync` показывает окно через `ShowDialog` (цикл сообщений внутри), возвращаемая задача уже завершена; поэтому вызывать его можно и из `AsyncRelayCommand`, и из обычных обработчиков. Из не-UI потока вызов маршалируется в UI-поток.
+- Client (S7d): `DialogWindow` занимает область окна-владельца (Normal — его границы; развёрнутое — экранные координаты содержимого, чтобы окно не «прыгало» на другой монитор) и рисует затемнение; позицию задаёт `DialogService`, размеры и позицию в разметке не задавать. Вложенные диалоги (диалог из диалога) допустимы: владельцем становится верхний `DialogWindow`.
+- Client (S7d): закрытие диалога откладывается (`Dispatcher.BeginInvoke`), чтобы не пересекаться с закрытием по Esc (кнопка `IsCancel`) и с завершением команды; пока `DialogHostViewModel.IsBusy` (идёт `ConfirmAsync`), окно закрыть нельзя (включая Alt+F4). После открытия фокус ставится на первое поле; если полей нет (диалог подтверждения), фокус остаётся на окне, чтобы Enter срабатывал на основной кнопке, а не на «Отмена».
+- Client (S7d): `ConfirmAsync` — это `ConfirmDialogViewModel` + `DataTemplate` в `Templates.xaml` (текст вопроса, максимальная ширина 420); отдельного `ConfirmDialogView` в `Views/Dialogs` нет (ТЗ: «внутри DialogService.ConfirmAsync»).
+- Client (S7d): для содержимого диалогов (Views/Dialogs/*) действует правило: ширину задаёт содержимое (карточка 420–760); если высота может превысить ~500, содержимое диалога оборачивается в `ScrollViewer` с `MaxHeight` само (карточка `DialogWindow` не прокручивается). Касается `ClientDetailDialog` (S10b).
+- Client (S7d): `AsyncRelayCommand` показывает ошибки тостом «Ошибка» + текст сервера; внутри диалога ошибки `ApiException` перехватывает `DialogHostViewModel` (красная плашка), тост там не показывается.
+- Client (S7d): `PagerControl` и `EmptyStateControl` — в `Views/Controls` (namespace `BankHub.Client.Views.Controls`); `PagerControl` всегда показывает «Стр. 1 из 1» и «Всего: 0» при пустом списке, скрывать его при необходимости должна страница.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -480,6 +519,12 @@ Client (S7c; namespace BankHub.Client.Infrastructure):
 - S7c: `Converters.cs` — один файл с 11 конвертерами и двумя внутренними помощниками (исключение п. 11.1 ТЗ), 364 строки (превышение «~300» принято: дальнейшее разделение противоречит структуре решения).
 - S7c: компиляция не проверялась в среде генерации (нет .NET SDK); файлы `.cs` выданы без BOM (см. «Накопленный опыт», № 1), Visual Studio сохранит кодировку по .editorconfig.
 
+- S7d: предыдущий исполнитель не успел обновить STATE.md (лимит). Файлы `AsyncRelayCommand`, `WindowHelper`, `ToastItem`, `ToastWindow.xaml(.cs)`, `ToastService`, `DialogHostViewModel`, `DialogWindow.xaml` просмотрены при продолжении подэтапа и приняты без изменений; этим ответом выданы недостающие файлы и обновлён STATE.md.
+- S7d: сверх таблицы 16.1 ТЗ выданы служебные файлы: `WindowHelper.cs`, `ToastItem.cs`, `ToastWindow.xaml(.cs)`, `DialogHostViewModel.cs`, `ConfirmDialogViewModel.cs` (все internal, кроме `ToastWindow`/`DialogWindow` — они public, так как являются `x:Class` XAML; публичный API раздела 9 не расширен).
+- S7d: `Templates.xaml` переписан целиком (допустимое переписывание, раздел 16.1: добавлена строка шаблона `ConfirmDialogViewModel`).
+- S7d: `PagerViewModel` на `AsyncRelayCommand` не переведён (правка файла не потребовалась: ошибки перезагрузки обрабатывает `reloadAsync` страницы).
+- S7d: компиляция не проверялась в среде генерации (нет .NET SDK); XAML проверен только на well-formedness. Файлы `.cs` выданы без BOM, с переводами строк CRLF.
+
 ## Предложения (не реализованы)
 
 - Вынести `ThrowFirst` (первая ошибка валидации → VALIDATION) и `RequireClientId` (клиентский `ClientId` из сессии, иначе FORBIDDEN) в общий вспомогательный класс сервера, чтобы не дублировать их в каждой группе обработчиков (сейчас `ThrowFirst` продублирован в `AuthHandlers`, `ProfileHandlers`, `ServiceHandlers`, `ApplicationHandlers`, `ClientHandlers`, `RequireClientId` — в `AccountHandlers`, `ServiceHandlers`, `ApplicationHandlers`; к S6b групп станет ещё больше). Новый тип потребует решения заказчика (раздел 0, правило 11). Решение заказчика на S6b: вариант A — не вводить, дублировать приватно; в старых группах ничего не меняется.
@@ -497,14 +542,15 @@ Client (S7c; namespace BankHub.Client.Infrastructure):
 - S6b: сборка и сценарии проверены заказчиком, замечаний нет.
 - S7a: сборка проверена заказчиком, замечаний нет.
 - S7b: сборка проверена заказчиком, замечаний нет. Вид ComboBox/DatePicker проверяется визуально на S8b/S8c.
-- S7c: сборка ещё не проверена заказчиком. Риски: `or`-шаблоны с константами разных перечислений в `StatusPalette.ToneOf` (C# 14 это допускает); привязка статуса через `{x:Static …Instance}` проверяется визуально на S9f/S10c.
+- S7c: сборка проверена заказчиком, замечаний нет. Привязка статуса через `{x:Static …Instance}` проверяется визуально на S9f/S10c.
+- S7d: сборка ещё не проверена заказчиком. Риски: (1) `{ CompositionTarget: { } target }` в `DialogService.AreaOf` и `window.ShowDialog()` как оператор-выражение; (2) `StringFormat='Всего: {0:N0}'` и `MultiBinding` в `PagerControl.xaml`; (3) совместная работа кнопки `IsCancel` (в WPF она может закрывать окно сама) и отложенного закрытия — проверяется на S10a (Esc и «Отмена»). Визуально диалог, тосты и пустое состояние проверяются на S8c/S9a.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S7d (P0): Client — `Infrastructure/AsyncRelayCommand.cs` (перенесён из S7c), `ToastService`, `DialogService`, `DialogWindow.xaml(.cs)`, `FileDialogService`, `Views/Controls/PagerControl`, `Views/Controls/EmptyStateControl`.
-Зависит от: STATE.md, файлы Shared, `Resources/*.xaml` (Colors, Icons, Typography, Buttons, Inputs, DataGrid), `Infrastructure/ViewModelBase.cs`, `RelayCommand.cs`, `DialogViewModel.cs`, `PagerViewModel.cs`, `Converters.cs`, `Hint.cs`, `App.xaml`, `Templates.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.1, 10.2, 10.7.
+Подэтап S8a (P0): Client — `Infrastructure/AppState.cs` (перенесён из S7c), `Network/NetworkClient.cs`, `Network/ApiClient.cs`.
+Зависит от: STATE.md, файлы Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validators.cs`), `Infrastructure/ToastService.cs`, `AsyncRelayCommand.cs`, `Infrastructure/ViewModelBase.cs`. Разделы ТЗ: 0, 11, 3.3, 7 (введение), 9.0, 9.2 (NetworkClient, ApiClient, AppState), 10.1 (Сеть).
 Критерий: решение собирается.
-Перед S7d человеку: добавить файлы S7c в `src/BankHub.Client/Infrastructure/`, `dotnet build BankServiceHub.slnx` (0 ошибок), `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7c переводится в «готов».
+Перед S8a человеку: добавить файлы S7d (в т. ч. `Templates.xaml` — заменить) в `src/BankHub.Client/`, `dotnet build BankServiceHub.slnx` (0 ошибок), `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7d переводится в «готов».
