@@ -1,0 +1,66 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.ServiceEditDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <StackPanel Width="420">
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Название" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="80"
+             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Например, Интернет-банкинг"
+             infra:Hint.HasError="{Binding HasNameError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding NameError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Категория" />
+    <ComboBox Style="{StaticResource AppComboBox}"
+              ItemsSource="{Binding Categories}"
+              SelectedIndex="{Binding CategoryIndex, Mode=TwoWay}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Плата" />
+    <Grid>
+      <TextBox Style="{StaticResource AppTextBox}"
+               Padding="12,0,90,0"
+               Text="{Binding FeeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               infra:Hint.Text="0 — бесплатно"
+               infra:Hint.HasError="{Binding HasFeeError}" />
+      <TextBlock Style="{StaticResource Caption}"
+                 Margin="0,0,12,0"
+                 HorizontalAlignment="Right"
+                 VerticalAlignment="Center"
+                 Foreground="{StaticResource TextSecondaryBrush}"
+                 IsHitTestVisible="False"
+                 Text="BYN / мес" />
+    </Grid>
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding FeeError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Описание" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             Height="100"
+             Padding="12,8"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             VerticalContentAlignment="Top"
+             VerticalScrollBarVisibility="Auto"
+             MaxLength="500"
+             Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Что получает клиент (10–500 символов)"
+             infra:Hint.HasError="{Binding HasDescriptionError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding DescriptionError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Требования" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="300"
+             Text="{Binding Requirements, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Необязательно, до 300 символов"
+             infra:Hint.HasError="{Binding HasRequirementsError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding RequirementsError}" />
+
+    <CheckBox Style="{StaticResource AppCheckBox}"
+              Margin="0,16,0,0"
+              Content="Активен (показывать в каталоге клиента)"
+              IsChecked="{Binding IsActive, Mode=TwoWay}" />
+  </StackPanel>
+</UserControl>
