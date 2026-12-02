@@ -29,7 +29,7 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
 /// поэтому сейчас у клиента семь пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
 /// «Мои заявки», «Уведомления» со счётчиком непрочитанных, «Профиль»),
-/// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции» и «Профиль»,
+/// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции», «Отчёты» и «Профиль»,
 /// у администратора — «Обзор», «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
@@ -55,6 +55,7 @@ internal static class MenuCatalog
         new(QueueViewModel.MenuTitle, Icon("IconDocument"), () => new QueueViewModel(), MenuBadge.NewApplications),
         new(ClientsViewModel.MenuTitle, Icon("IconUsers"), () => new ClientsViewModel()),
         new(OperationsViewModel.MenuTitle, Icon("IconClock"), () => new OperationsViewModel()),
+        new(ReportsViewModel.MenuTitle, Icon("IconChart"), () => new ReportsViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 
