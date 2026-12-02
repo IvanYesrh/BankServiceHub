@@ -1,0 +1,88 @@
+@startuml flow-application
+title Блок-схема работы с заявкой
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #3F5D7D
+
+start
+
+:Выбрано действие с заявкой;
+
+if (действие — создание заявки?) then (да)
+  if (тип — подключение сервиса?) then (да)
+    if (сервис активен?) then (нет)
+      :CONFLICT «Сервис недоступен для подключения»;
+      stop
+    endif
+    if (услуга уже подключена?) then (да)
+      :CONFLICT «Услуга уже подключена»;
+      stop
+    endif
+    if (есть заявка New или InReview\nна эту услугу?) then (да)
+      :CONFLICT «Заявка уже подана»;
+      stop
+    endif
+  else (нет)
+    if (счетов не меньше 5?) then (да)
+      :CONFLICT «Достигнут лимит счетов»;
+      stop
+    endif
+    if (есть заявка на счёт в этой валюте?) then (да)
+      :CONFLICT «Заявка уже подана»;
+      stop
+    endif
+  endif
+  :Создать заявку (Status = New);
+  :Аудит APPLICATION_CREATE;
+  :Push application.created операторам;
+  :Тост клиенту «Заявка отправлена»;
+  stop
+endif
+
+if (действие — взять в работу?) then (да)
+  if (заявка в статусе New?) then (нет)
+    :CONFLICT «Заявка уже взята\nв работу или обработана»;
+    stop
+  endif
+  :Status = InReview,\nOperatorId = текущий оператор;
+  :Аудит APPLICATION_REVIEW;
+  :Push application.changed клиенту;
+  stop
+endif
+
+:Действие — решение по заявке;
+
+if (заявка уже обработана?) then (да)
+  :CONFLICT «Заявка уже обработана»;
+  stop
+endif
+
+if (заявка в работе у другого оператора?) then (да)
+  :CONFLICT «Заявка взята в работу\nоператором Фамилия И. О.»;
+  stop
+endif
+
+if (решение — отклонить?) then (да)
+  if (комментарий короче 5 символов?) then (да)
+    :VALIDATION «Укажите причину\n(не менее 5 символов)»;
+    stop
+  endif
+  :Status = Rejected,\nOperatorComment, DecidedAt;
+else (нет)
+  if (тип — подключение сервиса?) then (да)
+    :Создать подключение сервиса (Active);
+  else (нет)
+    :Проверить лимит счетов;
+    :Создать счёт (баланс 0,\nлимит по валюте);
+  endif
+  :Status = Approved,\nOperatorId, OperatorComment, DecidedAt;
+endif
+
+:Сохранить изменения в транзакции;
+:Уведомление клиенту\n«Заявка одобрена» / «Заявка отклонена»;
+:Push notification.new и application.changed;
+:Аудит APPLICATION_APPROVE /\nAPPLICATION_REJECT;
+stop
+
+@enduml
