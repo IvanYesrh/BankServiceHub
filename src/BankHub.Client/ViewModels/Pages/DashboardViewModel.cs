@@ -26,6 +26,7 @@ public sealed class DashboardViewModel : PageViewModel
         RecentOperations = [];
         RecentNotifications = [];
         OpenAccountsCommand = new RelayCommand(OpenAccounts);
+        OpenNotificationsCommand = new RelayCommand(OpenNotifications);
     }
 
     /// <summary>Заголовок страницы в шапке окна.</summary>
@@ -42,6 +43,9 @@ public sealed class DashboardViewModel : PageViewModel
 
     /// <summary>Клик по карточке счёта: переход на «Счета и операции» с выбранным счётом (п. 10.4 ТЗ).</summary>
     public ICommand OpenAccountsCommand { get; }
+
+    /// <summary>Ссылка «Все» в карточке уведомлений: переход на страницу «Уведомления» (п. 10.4 ТЗ).</summary>
+    public ICommand OpenNotificationsCommand { get; }
 
     /// <summary>Приветствие: «Доброе утро, Иван Иванович» и т. п.</summary>
     public string Greeting
@@ -150,6 +154,18 @@ public sealed class DashboardViewModel : PageViewModel
         foreach (var item in ShellViewModel.Current.MenuItems)
         {
             if (item.Title == AccountsViewModel.MenuTitle)
+            {
+                item.Command.Execute(null);
+                return;
+            }
+        }
+    }
+
+    private static void OpenNotifications(object? parameter)
+    {
+        foreach (var item in ShellViewModel.Current.MenuItems)
+        {
+            if (item.Title == NotificationsViewModel.MenuTitle)
             {
                 item.Command.Execute(null);
                 return;

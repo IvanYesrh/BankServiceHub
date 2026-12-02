@@ -158,15 +158,24 @@
           <Grid Margin="0,0,0,12">
             <TextBlock Style="{StaticResource SectionTitle}" Text="Уведомления" />
 
-            <Border Style="{StaticResource Badge}"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Background="{StaticResource PrimaryBrush}"
-                    Visibility="{Binding HasUnread, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
-              <TextBlock VerticalAlignment="Center"
-                         Foreground="{StaticResource SurfaceBrush}"
-                         Text="{Binding UnreadCount}" />
-            </Border>
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+              <Border Style="{StaticResource Badge}"
+                      Margin="0,0,8,0"
+                      Background="{StaticResource PrimaryBrush}"
+                      Visibility="{Binding HasUnread, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+                <TextBlock VerticalAlignment="Center"
+                           Foreground="{StaticResource SurfaceBrush}"
+                           Text="{Binding UnreadCount}" />
+              </Border>
+
+              <Button Style="{StaticResource GhostButton}"
+                      Height="28"
+                      Padding="8,0"
+                      Content="Все"
+                      Command="{Binding OpenNotificationsCommand}" />
+            </StackPanel>
           </Grid>
 
           <ItemsControl ItemsSource="{Binding RecentNotifications}">
