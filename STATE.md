@@ -50,7 +50,7 @@
 | S12e | готов | AccountsViewModel.Export.cs (третья часть страницы «Счета и операции») + кнопка «Экспорт CSV» в AccountsView.xaml — выписка accounts.statement в CSV (UTF-8 с BOM, «;», ru-RU); сборка проверена заказчиком (0 ошибок). P1 закрыт |
 | S13 | готов | ReportsView.xaml(.cs) + ReportsViewModel + CurrencySumRowViewModel, пункт меню «Отчёты» (`IconChart`) четвёртым у Operator, DataTemplate — конец экранов; сборка проверена заказчиком (0 ошибок) |
 | S14a | готов | README.md (развёртывание, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации), docs/test-cases.md (TC1–TC28 с шагами и статусом «Не выполнен»), docs/db-description.md (9 таблиц, связи, ключи, денормализация, соответствие п. 5.1); проверяет человек |
-| S14b | выдан | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов, 9 диалогов, тексты сообщений); проверяет человек |
+| S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов, 9 диалогов, тексты сообщений); проверяет человек |
 | S14c | готов | 17 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login/transfer/application, er-conceptual, logical-db, physical-db, classes-server, classes-client, deployment, sequence-request-response, flow-login/transfer/application; структурная проверка 0 замечаний, рендер проверяет человек |
 | S15 | выдан | docs/review.md: методика, объём, соответствие п. 16.4, полнота по ТЗ, автопроверки, расхождения (устранены .whl, BOM, пометка README), отклонения, ограничения, чек-лист приёмки из 8 пунктов; ожидает прогона человеком |
 
