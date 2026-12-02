@@ -4,7 +4,9 @@
                     xmlns:authvm="clr-namespace:BankHub.Client.ViewModels.Auth"
                     xmlns:authviews="clr-namespace:BankHub.Client.Views.Auth"
                     xmlns:pagevm="clr-namespace:BankHub.Client.ViewModels.Pages"
-                    xmlns:pageviews="clr-namespace:BankHub.Client.Views.Pages">
+                    xmlns:pageviews="clr-namespace:BankHub.Client.Views.Pages"
+                    xmlns:dlgvm="clr-namespace:BankHub.Client.ViewModels.Dialogs"
+                    xmlns:dlgviews="clr-namespace:BankHub.Client.Views.Dialogs">
   <!-- Сопоставления «ViewModel → View» добавляются по мере появления страниц и диалогов -->
 
   <!-- Диалог подтверждения (DialogService.ConfirmAsync): только текст вопроса, кнопки рисует DialogWindow -->
@@ -20,6 +22,11 @@
     <authviews:RegisterView />
   </DataTemplate>
 
+  <!-- Диалог подключения сервиса (S9e): содержимое карточки DialogWindow -->
+  <DataTemplate DataType="{x:Type dlgvm:ConnectServiceDialogViewModel}">
+    <dlgviews:ConnectServiceDialogView />
+  </DataTemplate>
+
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
   <DataTemplate DataType="{x:Type pagevm:DashboardViewModel}">
     <pageviews:DashboardView />
@@ -27,6 +34,10 @@
 
   <DataTemplate DataType="{x:Type pagevm:AccountsViewModel}">
     <pageviews:AccountsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
+    <pageviews:ServicesView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:TransferViewModel}">
