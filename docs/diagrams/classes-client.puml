@@ -1,0 +1,280 @@
+@startuml classes-client
+title Классы клиента BankHub.Client
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultTextAlignment left
+skinparam linetype ortho
+
+package "BankHub.Client (приложение)" {
+  class App {
+    - _loginWindow : LoginWindow
+    - _mainWindow : MainWindow
+    + OnStartup()
+    - ShowLogin(notice)
+    - ShowShell()
+    - OnSessionTerminated(e)
+  }
+
+  class AppState <<static>> {
+    + {static} Network : NetworkClient
+    + {static} Api : ApiClient
+    + {static} Token : string?
+    + {static} CurrentUser : UserDto?
+    + {static} PreviousLoginAt : DateTime?
+    + {static} Reset()
+  }
+}
+
+package "BankHub.Client.Network" {
+  class NetworkClient {
+    + IsConnected : bool
+    + PushReceived : event Action<Frame>
+    + Disconnected : event Action
+    + ConnectAsync(host, port) : Task
+    + SendAsync(action, payload, token) : Task<Frame>
+    + Close()
+    + Dispose()
+  }
+
+  class ApiClient {
+    + SessionTerminated : event Action<SessionTerminatedEvent>
+    + NotificationReceived : event Action<NotificationDto>
+    + BalanceChanged : event Action<BalanceChangedEvent>
+    + ApplicationChanged : event Action<ApplicationChangedEvent>
+    + ApplicationCreated : event Action<ApplicationDto>
+    + AuthLoginAsync(request) : Task<LoginResult>
+    + AccountsMyAsync() : Task<List<AccountDto>>
+    + TransfersExecuteAsync(request) : Task<TransactionDto>
+    + ApplicationsQueueAsync(query) : Task<PagedResult<ApplicationDto>>
+    + ReportsApplicationsAsync(request) : Task<ApplicationsReportDto>
+    + AuditListAsync(query) : Task<PagedResult<AuditLogDto>>
+  }
+}
+
+package "BankHub.Client.Infrastructure" {
+  abstract class ViewModelBase {
+    + PropertyChanged : event
+    # SetProperty<T>(ref field, value, name) : bool
+    # OnPropertyChanged(name)
+  }
+
+  abstract class PageViewModel {
+    + Title : string
+    + LoadAsync() : Task
+    + OnLeave()
+  }
+
+  abstract class DialogViewModel {
+    + Title : string
+    + ConfirmText : string
+    + IsBusy : bool
+    + Result : object?
+    + ConfirmAsync() : Task
+    + Cancel()
+  }
+
+  class PagerViewModel {
+    + Page : int
+    + PageCount : int
+    + PageText : string
+    + NextCommand : RelayCommand
+    + PreviousCommand : RelayCommand
+  }
+
+  class RelayCommand {
+    + CanExecute(object) : bool
+    + Execute(object)
+  }
+
+  class AsyncRelayCommand {
+    + IsRunning : bool
+    + ExecuteAsync(object) : Task
+  }
+
+  class DialogService {
+    + ShowAsync(viewModel) : Task<bool>
+  }
+
+  class ToastService <<singleton>> {
+    + {static} Instance : ToastService
+    + Success(title, message)
+    + Info(title, message)
+    + Warning(title, message)
+    + Error(title, message)
+  }
+
+  class MenuCatalog <<static>> {
+    + {static} For(role) : IReadOnlyList<MenuItemDefinition>
+  }
+}
+
+package "BankHub.Client.ViewModels" {
+  class ShellViewModel {
+    + CurrentPage : PageViewModel
+    + MenuItems : ObservableCollection<MenuItemViewModel>
+    + UserFullName : string
+    + UserRoleText : string
+    + UnreadCount : int
+    + NewApplicationsCount : int
+    + IsConnectionLost : bool
+    + InitializeAsync() : Task
+    + LogoutCommand : AsyncRelayCommand
+    + ReturnToLoginCommand : RelayCommand
+  }
+
+  class MenuItemViewModel {
+    + Title : string
+    + Icon : string
+    + Badge : int
+    + IsSelected : bool
+    + OpenCommand : RelayCommand
+  }
+}
+
+package "Страницы клиента" {
+  class DashboardViewModel
+  class AccountsViewModel
+  class TransferViewModel
+  class ServicesViewModel
+  class MyApplicationsViewModel
+  class NotificationsViewModel
+  class ProfileViewModel
+}
+
+package "Страницы оператора" {
+  class QueueViewModel
+  class ClientsViewModel
+  class OperationsViewModel
+  class ReportsViewModel
+}
+
+package "Страницы администратора" {
+  class AdminDashboardViewModel
+  class UsersViewModel
+  class ServicesAdminViewModel
+  class AuditViewModel
+}
+
+package "Строки таблиц и диалоги" {
+  class ApplicationRowViewModel
+  class TransactionRowViewModel
+  class ClientRowViewModel
+  class UserRowViewModel
+  class ServiceRowViewModel
+  class OperationJournalRowViewModel
+  class CountRowViewModel
+  class CurrencySumRowViewModel
+  class ConnectServiceDialogViewModel
+  class OpenAccountDialogViewModel
+  class DepositDialogViewModel
+  class LimitDialogViewModel
+  class BlockReasonDialogViewModel
+  class ClientDetailDialogViewModel
+  class UserEditDialogViewModel
+  class ResetPasswordDialogViewModel
+  class ServiceEditDialogViewModel
+}
+
+App --> AppState
+App --> ShellViewModel
+AppState --> NetworkClient
+AppState --> ApiClient
+ApiClient --> NetworkClient : "кадры"
+ShellViewModel --> MenuCatalog
+ShellViewModel --> MenuItemViewModel
+ShellViewModel --> PageViewModel : "CurrentPage"
+ShellViewModel --> ApiClient
+ShellViewModel --> ToastService
+ViewModelBase <|-- PageViewModel
+ViewModelBase <|-- ShellViewModel
+ViewModelBase <|-- MenuItemViewModel
+PageViewModel <|-- DashboardViewModel
+PageViewModel <|-- AccountsViewModel
+PageViewModel <|-- TransferViewModel
+PageViewModel <|-- ServicesViewModel
+PageViewModel <|-- MyApplicationsViewModel
+PageViewModel <|-- NotificationsViewModel
+PageViewModel <|-- ProfileViewModel
+PageViewModel <|-- QueueViewModel
+PageViewModel <|-- ClientsViewModel
+PageViewModel <|-- OperationsViewModel
+PageViewModel <|-- ReportsViewModel
+PageViewModel <|-- AdminDashboardViewModel
+PageViewModel <|-- UsersViewModel
+PageViewModel <|-- ServicesAdminViewModel
+PageViewModel <|-- AuditViewModel
+DashboardViewModel --> ApiClient
+AccountsViewModel --> ApiClient
+TransferViewModel --> ApiClient
+ServicesViewModel --> ApiClient
+MyApplicationsViewModel --> ApiClient
+NotificationsViewModel --> ApiClient
+ProfileViewModel --> ApiClient
+QueueViewModel --> ApiClient
+ClientsViewModel --> ApiClient
+OperationsViewModel --> ApiClient
+ReportsViewModel --> ApiClient
+AdminDashboardViewModel --> ApiClient
+UsersViewModel --> ApiClient
+ServicesAdminViewModel --> ApiClient
+AuditViewModel --> ApiClient
+AccountsViewModel --> PagerViewModel
+MyApplicationsViewModel --> PagerViewModel
+NotificationsViewModel --> PagerViewModel
+OperationsViewModel --> PagerViewModel
+UsersViewModel --> PagerViewModel
+AuditViewModel --> PagerViewModel
+AccountsViewModel --> TransactionRowViewModel
+MyApplicationsViewModel --> ApplicationRowViewModel
+ClientsViewModel --> ClientRowViewModel
+UsersViewModel --> UserRowViewModel
+ServicesAdminViewModel --> ServiceRowViewModel
+OperationsViewModel --> OperationJournalRowViewModel
+AdminDashboardViewModel --> CountRowViewModel
+ReportsViewModel --> CurrencySumRowViewModel
+ServicesViewModel ..> ConnectServiceDialogViewModel
+MyApplicationsViewModel ..> OpenAccountDialogViewModel
+ClientsViewModel ..> DepositDialogViewModel
+ClientsViewModel ..> LimitDialogViewModel
+ClientsViewModel ..> BlockReasonDialogViewModel
+ClientsViewModel ..> ClientDetailDialogViewModel
+UsersViewModel ..> UserEditDialogViewModel
+UsersViewModel ..> ResetPasswordDialogViewModel
+ServicesAdminViewModel ..> ServiceEditDialogViewModel
+DialogViewModel <|-- ConnectServiceDialogViewModel
+DialogViewModel <|-- OpenAccountDialogViewModel
+DialogViewModel <|-- DepositDialogViewModel
+DialogViewModel <|-- LimitDialogViewModel
+DialogViewModel <|-- BlockReasonDialogViewModel
+DialogViewModel <|-- ClientDetailDialogViewModel
+DialogViewModel <|-- UserEditDialogViewModel
+DialogViewModel <|-- ResetPasswordDialogViewModel
+DialogViewModel <|-- ServiceEditDialogViewModel
+ConnectServiceDialogViewModel --> ApiClient
+OpenAccountDialogViewModel --> ApiClient
+DepositDialogViewModel --> ApiClient
+LimitDialogViewModel --> ApiClient
+ClientDetailDialogViewModel --> ApiClient
+
+note right of NetworkClient
+  Ответы сопоставляются по Frame.Id,
+  запрос ждёт не дольше
+  RequestTimeoutSeconds.
+  Раз в PingIntervalSeconds
+  уходит sys.ping.
+end note
+
+note bottom of AppState
+  Один NetworkClient и один ApiClient
+  на процесс; после выхода Reset()
+  очищает токен и пользователя.
+end note
+
+note bottom of PageViewModel
+  Views/*.xaml привязываются к этим
+  ViewModel через DataTemplate
+  в Resources/Templates.xaml.
+end note
+
+@enduml

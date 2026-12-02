@@ -1,0 +1,58 @@
+@startuml deployment
+title Развёртывание BankServiceHub
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+
+node "Компьютер клиента\nWindows 10/11" as ClientNode {
+  component "BankHub.Client.exe\nWPF, .NET 10\nnet10.0-windows" as Client
+  artifact "client.settings.json\nHost, Port" as ClientCfg
+  database "Локальные настройки\n%AppData%\\BankServiceHub" as ClientLocal
+}
+
+node "Компьютер сервера\nWindows 10/11" as ServerNode {
+  component "BankHub.Server.exe\nконсольное приложение\n.NET 10, порт 5050" as Server
+  artifact "appsettings.json\nServer, Security, Limits,\nConnectionStrings" as ServerCfg
+  folder "logs\\server-yyyyMMdd.log" as Logs
+  component "BankHub.ProtocolTester.exe\nконсольная утилита" as Tester
+}
+
+node "SQL Server\nLocalDB или Express" as DbNode {
+  database "БД BankServiceHub\n9 таблиц" as Db
+}
+
+Client --> ClientCfg : "читает"
+Client --> ClientLocal : "сохраняет адрес"
+Server --> ServerCfg : "читает"
+Server --> Logs : "пишет"
+Tester --> ServerCfg : "не использует"
+
+Client --> Server : "TCP 5050\n4 байта длины + JSON"
+Tester --> Server : "TCP 5050"
+Server --> Db : "TCP/локальный канал\nEF Core, строка подключения"
+
+note right of Client
+  Несколько экземпляров клиента
+  запускаются для демонстрации
+  (ivanov, sidorova, operator).
+  Адрес сервера задаётся
+  на экране входа.
+end note
+
+note right of Server
+  Слушает Host:Port из настроек
+  (0.0.0.0:5050).
+  Брандмауэр:
+  netsh advfirewall firewall add rule
+  name="BankServiceHub" dir=in action=allow
+  protocol=TCP localport=5050
+end note
+
+note bottom of DbNode
+  Первый запуск: EnsureCreated + DbSeeder.
+  Ключ --recreate-db удаляет и создаёт БД заново.
+  Миграции EF не используются.
+end note
+
+@enduml

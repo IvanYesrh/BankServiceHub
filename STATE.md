@@ -51,7 +51,7 @@
 | S13 | готов | ReportsView.xaml(.cs) + ReportsViewModel + CurrencySumRowViewModel, пункт меню «Отчёты» (`IconChart`) четвёртым у Operator, DataTemplate — конец экранов; сборка проверена заказчиком (0 ошибок) |
 | S14a | готов | README.md (развёртывание, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации), docs/test-cases.md (TC1–TC28 с шагами и статусом «Не выполнен»), docs/db-description.md (9 таблиц, связи, ключи, денормализация, соответствие п. 5.1); проверяет человек |
 | S14b | выдан | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов, 9 диалогов, тексты сообщений); проверяет человек |
-| S14c | в работе | выдано 10 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login, activity-transfer, activity-application, er-conceptual, logical-db, physical-db; осталось 7 — порциями 3 и 4 (п. 16.1) |
+| S14c | в работе | выдано 15 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login/transfer/application, er-conceptual, logical-db, physical-db, classes-server, classes-client, deployment, sequence-request-response, flow-login; осталось 2 — порция 4 (п. 16.1) |
 | S15 | не начат (P2) | Итоговое ревью |
 
 ## Выданные файлы
@@ -301,6 +301,11 @@
 - docs/diagrams/er-conceptual.puml (S14c; концептуальная ER в нотации «вороньи лапки», 9 сущностей)
 - docs/diagrams/logical-db.puml (S14c; логическая модель: атрибуты, типы, PK/FK/UNIQUE, M:N через ClientServices)
 - docs/diagrams/physical-db.puml (S14c; физическая модель: типы SQL Server, CHECK, индексы, правила удаления)
+- docs/diagrams/classes-server.puml (S14c; 45 объявлений: сеть, обработчики, сервисы, данные, конфигурация)
+- docs/diagrams/classes-client.puml (S14c; 47 объявлений: App/AppState, сеть, инфраструктура MVVM, страницы, строки и диалоги)
+- docs/diagrams/deployment.puml (S14c; узлы клиента, сервера и СУБД, TCP 5050, брандмауэр)
+- docs/diagrams/sequence-request-response.puml (S14c; вход, запрос с токеном, push вне запроса, завершение сессии)
+- docs/diagrams/flow-login.puml (S14c; блок-схема входа с циклом повтора)
 
 ## Индекс публичного API
 
@@ -571,6 +576,11 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - `er-conceptual.puml` — концептуальная ER (9 сущностей, кардинальности, денормализация в примечаниях)
 - `logical-db.puml` — логическая модель (атрибуты с логическими типами, PK/FK/UNIQUE, отфильтрованный ключ ClientServices)
 - `physical-db.puml` — физическая модель (nvarchar/decimal/datetime2/bit/rowversion, CHECK, IX/UX, Restrict/SetNull)
+- `classes-server.puml` — классы сервера по пакетам: Config, Net, Handlers (13 групп + `IHandlerGroup`), Services, Data, Logging
+- `classes-client.puml` — классы клиента: App/AppState, NetworkClient/ApiClient, инфраструктура MVVM, 15 страниц, 8 строк таблиц, 9 диалогов
+- `deployment.puml` — узлы развёртывания (клиент, сервер, SQL Server), артефакты настроек и логов, брандмауэр
+- `sequence-request-response.puml` — четыре сценария: `auth.login`, `transfers.execute` с токеном, push `notification.new`, push `session.terminated`
+- `flow-login.puml` — блок-схема входа: цикл `while`, ветки ошибок, переход к работе в оболочке
 
 ## Эталоны
 
@@ -1052,13 +1062,14 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S14b: сборка не проверена — кода нет, проверяются только тексты. Проверить человеку: (1) `dotnet build BankServiceHub.slnx` — 0 ошибок (регресс); (2) `docs/traceability-matrix.md`: 29 пожеланий, у каждого в матрице есть функция, требование, ВИ и действие; обратная таблица содержит все 39 ВИ; таблица действий — все 40 из п. 7; (3) сверить 5–6 строк матрицы с поведением системы (например, Ж-13/TC15–TC17: конфликт чужой заявки); (4) `docs/class-descriptions.md`: девять классов на месте, таблицы членов совпадают с исходниками (`FrameCodec`, `Dispatcher`, `NetworkClient`); (5) `docs/screens.md`: перечислены все 14 страниц, 9 диалогов, окна входа и регистрации, оболочка; тексты ошибок совпадают с приложением (проверить 5–6 на экране); (6) снять 3 кадра по разделу 12, чтобы убедиться в пригодности описаний. Риски: тексты сообщений дублируют код и могут разойтись при будущих правках; в разделе «Пробелы покрытия» перечислены случаи без тест-кейсов (смена пароля, открытие счёта, управление пользователями, статистика, отключение сервиса).
 - S14c (порция 1): кода нет, сборка не затрагивается. Проверить человеку: (1) `dotnet build BankServiceHub.slnx` — 0 ошибок (регресс); (2) открыть пять файлов в PlantUML (онлайн-сервер, расширение VS Code или `java -jar plantuml.jar docs/diagrams/*.puml`) — все должны отрендериться без ошибок; (3) в `context.puml` проверить, что актёры, компоненты и БД читаемы, примечания не перекрывают стрелки; (4) в `usecase-*.puml` — что все эллипсы подписаны номерами ВИ и связи `<<include>>` не образуют петель; (5) в `activity-login.puml` — что ветки отказа заканчиваются `stop`, а успешный путь доходит до открытия оболочки. Риски: без рендера нельзя гарантировать расположение элементов; при переносах длинных подписей (`\n`) текст может выходить за рамку — уменьшить длину строки или добавить `skinparam wrapWidth 200`.
 - S14c (порция 2): пять файлов проверены структурно (0 замечаний: `@startuml`/`@enduml`, баланс `if`/`endif` и `repeat`/`repeat while`, парность кавычек, все связи ER ссылаются на объявленные сущности). Проверить человеку при рендере: (1) `activity-transfer.puml` — что цикл `repeat … repeat while` читается и ветки отказа заканчиваются `stop`; (2) `activity-application.puml` — что вложенные `if` в разделе «Решение» не сливаются; (3) `physical-db.puml` — что длинные строки `nvarchar(500) NOT NULL` не обрезаны и примечания с индексами не перекрывают таблицы; (4) `logical-db.puml` — что две связи Accounts → Transactions (From/To) видны раздельно; (5) `er-conceptual.puml` — что кардинальности 1:1 и 1:N читаются. Для ER в нотации Чена используйте `db-description.md` (в `er-conceptual.puml` — вспомогательная нотация «вороньи лапки»).
+- S14c (порция 3): пять файлов проверены структурно (0 замечаний: баланс `if`/`endif` и `while`/`endwhile`, парность кавычек, все связи классов ссылаются на объявленные классы). Проверить человеку при рендере: (1) `classes-server.puml` — читаемость пакетов, что 13 групп обработчиков не сливаются в «кашу», при необходимости свернуть `Handlers` в одну строку; (2) `classes-client.puml` — что 15 страниц и 9 диалогов помещаются, связи `PageViewModel <|--` не пересекаются; (3) `deployment.puml` — что узлы не перекрывают примечания; (4) `sequence-request-response.puml` — что `autonumber` и `note over` не ломают порядок сообщений, push-часть визуально отделена; (5) `flow-login.puml` — что цикл `while` и ветки ошибок читаются как блок-схема. Риски: диаграммы классов объёмные — для пояснительной записки допустимо уменьшить `skinparam` шрифт или разбить вывод на два изображения.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Порция 3 подэтапа S14c (5 файлов): `classes-server.puml` (TcpServer, ClientConnection, Dispatcher, SessionManager, Session, обработчики, сервисы, `BankDbContext`), `classes-client.puml` (AppState, NetworkClient, ApiClient, ShellViewModel, страницы, диалоги, инфраструктура MVVM), `deployment.puml` (узлы: компьютер клиента, сервер, СУБД; протокол TCP 5050), `sequence-request-response.puml` (последовательность «запрос → проверка → обработчик → ответ», push вне запроса), `flow-login.puml` (блок-схема входа — та же логика, что `activity-login`, но в виде блок-схемы с решением и линиями потока).
-Зависит от: ТЗ п. 3, 7, 9.1, 9.2, 15.1; `docs/class-descriptions.md` (члены классов), `docs/traceability-matrix.md` (действия протокола), готовые `context.puml` и `activity-*.puml` как образец оформления.
-Критерий: после рендера имена классов и членов совпадают с `class-descriptions.md`, последовательность показывает `auth.login` и push.
-Отложено: порция 4 (`flow-transfer.puml`, `flow-application.puml`), затем S15 — итоговое ревью.
+Порция 4 подэтапа S14c (2 файла, завершает подэтап): `flow-transfer.puml` (блок-схема перевода: валидация, проверки, транзакция, цикл повтора при `RowVersion`, отклонённые операции), `flow-application.puml` (блок-схема заявки: создание, взятие в работу, решение с ветками конфликтов). После них S14c переводится в «выдан»: 17 файлов из п. 14 ТЗ на месте.
+Зависит от: ТЗ п. 8.3, 8.4; `activity-transfer.puml`, `activity-application.puml` (та же логика в виде блок-схем), `docs/traceability-matrix.md`.
+Критерий: файлы рендерятся, блок-схемы отличаются от activity-диаграмм оформлением (циклы `while`, без `partition`), логика и тексты ошибок совпадают с activity-версиями.
+Отложено: S15 — итоговое ревью (сверка с ТЗ, список расхождений), после него README и STATE.md получают финальные пометки.
