@@ -1,0 +1,117 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.AdminDashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <!-- Автообновления по таймеру нет: только кнопка «Обновить» (п. 10.6 ТЗ) -->
+    <Button Style="{StaticResource SecondaryButton}"
+            HorizontalAlignment="Right"
+            Height="36"
+            MinWidth="130"
+            Margin="0,0,0,16"
+            Content="Обновить"
+            Command="{Binding RefreshCommand}" />
+
+    <!-- Плитки сводки -->
+    <WrapPanel>
+      <Border Style="{StaticResource Card}" Width="210" Height="110" Padding="16" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Пользователей" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding UsersText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Width="210" Height="110" Padding="16" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Клиентов" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding ClientsText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Width="210" Height="110" Padding="16" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Заблокировано" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource DangerBrush}"
+                     Text="{Binding BlockedText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Width="210" Height="110" Padding="16" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Сервисов (активных из всех)" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding ServicesText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Width="210" Height="110" Padding="16" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Онлайн-сессий" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding SessionsText}" />
+        </StackPanel>
+      </Border>
+    </WrapPanel>
+
+    <!-- Операции за 7 дней и две небольшие таблицы -->
+    <Grid Margin="0,8,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="360" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,0" VerticalAlignment="Top">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Операции за 7 дней" />
+
+          <DataGrid Style="{StaticResource AppDataGrid}"
+                    Margin="0,12,0,0"
+                    ItemsSource="{Binding OperationsByDay}"
+                    MaxHeight="320">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Дата" Width="*" Binding="{Binding Name}" />
+              <DataGridTextColumn Header="Количество" Width="140" Binding="{Binding Count}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Grid.Column="1" Margin="8,0,0,0">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="Заявки по статусам" />
+
+            <DataGrid Style="{StaticResource AppDataGrid}"
+                      Margin="0,12,0,0"
+                      ItemsSource="{Binding ApplicationsByStatus}"
+                      MaxHeight="220">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Название" Width="*" Binding="{Binding Name}" />
+                <DataGridTextColumn Header="Количество" Width="120" Binding="{Binding Count}" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+          <StackPanel>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="Пользователи по ролям" />
+
+            <DataGrid Style="{StaticResource AppDataGrid}"
+                      Margin="0,12,0,0"
+                      ItemsSource="{Binding UsersByRole}"
+                      MaxHeight="180">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Название" Width="*" Binding="{Binding Name}" />
+                <DataGridTextColumn Header="Количество" Width="120" Binding="{Binding Count}" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

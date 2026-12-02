@@ -104,6 +104,10 @@
     <pageviews:AuditView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:AdminDashboardViewModel}">
+    <pageviews:AdminDashboardView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
     <pageviews:ServicesView />
   </DataTemplate>
