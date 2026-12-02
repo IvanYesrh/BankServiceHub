@@ -1,0 +1,258 @@
+@startuml classes-server
+title Классы сервера BankHub.Server
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultTextAlignment left
+skinparam linetype ortho
+
+package "BankHub.Shared (общая библиотека)" {
+  class Frame {
+    + Type : string
+    + Id : string?
+    + Action : string?
+    + Event : string?
+    + Token : string?
+    + Ok : bool?
+    + ErrorCode : string?
+    + Message : string?
+    + Payload : JsonElement?
+    + {static} CreateRequest(action, payload, token)
+    + {static} CreateOk(id, payload)
+    + {static} CreateError(id, code, message)
+    + {static} CreatePush(event, payload)
+  }
+
+  class FrameCodec <<static>> {
+    + {static} WriteFrameAsync(stream, frame, ct) : Task<int>
+    + {static} ReadFrameAsync(stream, onBytesRead, ct) : Task<Frame?>
+  }
+}
+
+package "BankHub.Server.Config" {
+  class ServerSettings {
+    + Server : ServerSection
+    + Security : SecuritySection
+    + Limits : LimitsSection
+    + ConnectionStrings : ConnectionStringsSection
+  }
+  class ServerSection {
+    + Host : string
+    + Port : int
+    + MaxConnections : int
+    + IdleSessionMinutes : int
+    + ReadTimeoutSeconds : int
+  }
+}
+
+package "BankHub.Server.Net" {
+  class TcpServer {
+    - _settings : ServerSettings
+    - _services : ServerServices
+    + StartAsync() : Task
+    + StopAsync(reason) : Task
+    - AcceptLoopAsync(ct)
+    - IdleSessionsLoopAsync(ct)
+  }
+
+  class ClientConnection {
+    + Id : string
+    + RemoteAddress : string
+    + Session : Session?
+    + OnClosed : Func<ClientConnection, Task>?
+    + SendAsync(frame, ct) : Task
+    + RunAsync(ct) : Task
+    + Close()
+  }
+
+  class Dispatcher {
+    - _routes : Dictionary<string, Route>
+    + Register(action, roles, handler)
+    + RegisterAll(assembly)
+    + HandleAsync(request, connection) : Task<Frame>
+  }
+
+  class RequestContext {
+    + Request : Frame
+    + Connection : ClientConnection
+    + Services : ServerServices
+    + Session : Session?
+    + RequireSession() : Session
+    + Payload<T>() : T
+    + Ip : string
+  }
+
+  class Session {
+    + Token : string
+    + UserId : int
+    + Login : string
+    + Role : Role
+    + FullName : string
+    + ClientId : int?
+    + CreatedAt : DateTime
+    + LastActivityAt : DateTime
+  }
+
+  class SessionManager {
+    + Count : int
+    + Create(userId, login, role, fullName, clientId, connection) : Session
+    + GetByToken(token) : Session?
+    + GetByUserId(userId) : Session?
+    + All() : IReadOnlyCollection<Session>
+    + Remove(session)
+    + TerminateAsync(session, reason, auditAction, closeConnection)
+    + TerminateUserAsync(userId, reason, auditAction)
+    + SendToUserAsync(userId, eventName, payload)
+    + SendToRoleAsync(role, eventName, payload)
+    + TerminateAllAsync(reason)
+  }
+
+  class ServerStats {
+    + ConnectionOpened()
+    + ConnectionClosed()
+    + RequestHandled(failed)
+    + AddBytesReceived(n)
+    + AddBytesSent(n)
+  }
+
+  class ServerServices {
+    + NewDb() : BankDbContext
+    + Audit : AuditService
+    + Notifications : NotificationService
+    + Sessions : SessionManager
+    + Transfers : TransferService
+    + Stats : ServerStats
+    + Settings : ServerSettings
+  }
+
+  interface IHandlerGroup {
+    + Register(dispatcher)
+  }
+}
+
+package "BankHub.Server.Handlers" {
+  class SystemHandlers
+  class AuthHandlers
+  class ProfileHandlers
+  class AccountHandlers
+  class TransferHandlers
+  class ServiceHandlers
+  class ApplicationHandlers
+  class ClientHandlers
+  class OperationHandlers
+  class NotificationHandlers
+  class ReportHandlers
+  class UserHandlers
+  class AuditHandlers
+  class TransactionMapper <<static>>
+}
+
+package "BankHub.Server.Services" {
+  class TransferService {
+    + TransferAsync(session, request, ip) : Task<TransactionDto>
+    + DepositAsync(session, request, ip) : Task<TransactionDto>
+  }
+  class AuditService {
+    + WriteAsync(userId, login, action, entity, entityId, details, result, ip)
+  }
+  class NotificationService {
+    + NotifyAsync(userId, type, title, message)
+  }
+  class PasswordHasher <<static>> {
+    + {static} Hash(password) : string
+    + {static} Verify(password, hash) : bool
+  }
+  class AccountNumberGenerator <<static>> {
+    + {static} Next(db) : string
+  }
+}
+
+package "BankHub.Server.Data" {
+  class BankDbContext {
+    + Users : DbSet<User>
+    + Clients : DbSet<Client>
+    + Accounts : DbSet<Account>
+    + Applications : DbSet<Application>
+    + Transactions : DbSet<BankTransaction>
+    + Notifications : DbSet<Notification>
+    + AuditLogs : DbSet<AuditLog>
+  }
+  class DbSeeder <<static>>
+  class User
+  class Client
+  class Account
+  class Application
+  class BankTransaction
+  class Notification
+  class AuditLog
+  class Service
+  class ClientService
+}
+
+package "BankHub.Server.Logging" {
+  class Log <<static>>
+  class ServerConsole
+}
+
+TcpServer --> ServerSettings
+TcpServer --> ServerServices
+TcpServer "1" *-- "0..*" ClientConnection : "принимает"
+ClientConnection --> Dispatcher : "handler"
+ClientConnection --> ServerStats
+ClientConnection --> FrameCodec
+ClientConnection --> Session
+Dispatcher --> ServerServices
+Dispatcher ..> IHandlerGroup : "RegisterAll(assembly)"
+Dispatcher --> RequestContext : "создаёт"
+RequestContext --> Session
+RequestContext --> ServerServices
+ServerServices --> SessionManager
+ServerServices --> TransferService
+ServerServices --> AuditService
+ServerServices --> NotificationService
+ServerServices --> BankDbContext : "NewDb()"
+SystemHandlers ..|> IHandlerGroup
+AuthHandlers ..|> IHandlerGroup
+ProfileHandlers ..|> IHandlerGroup
+AccountHandlers ..|> IHandlerGroup
+TransferHandlers ..|> IHandlerGroup
+ServiceHandlers ..|> IHandlerGroup
+ApplicationHandlers ..|> IHandlerGroup
+ClientHandlers ..|> IHandlerGroup
+OperationHandlers ..|> IHandlerGroup
+NotificationHandlers ..|> IHandlerGroup
+ReportHandlers ..|> IHandlerGroup
+UserHandlers ..|> IHandlerGroup
+AuditHandlers ..|> IHandlerGroup
+AccountHandlers --> TransferService
+TransferHandlers --> TransferService
+TransferService --> BankDbContext
+TransferService --> AuditService
+TransferService --> NotificationService
+TransferService --> SessionManager
+AuthHandlers --> PasswordHasher
+AuthHandlers --> SessionManager
+ApplicationHandlers --> NotificationService
+ApplicationHandlers --> SessionManager
+DbSeeder --> BankDbContext
+BankDbContext --> User
+BankDbContext --> Client
+BankDbContext --> Account
+BankDbContext --> Application
+BankDbContext --> BankTransaction
+ServerConsole --> SessionManager
+ServerConsole --> ServerStats
+
+note right of Dispatcher
+  Порядок проверок:
+  действие известно → токен
+  принадлежит соединению →
+  роль допустима.
+end note
+
+note bottom of PasswordHasher
+  PasswordHasher: PBKDF2-HMAC-SHA256,
+  100 000 итераций, соль 16 байт.
+end note
+
+@enduml

@@ -1,4 +1,4 @@
-namespace BankHub.Client.Infrastructure;
+﻿namespace BankHub.Client.Infrastructure;
 
 /// <summary>Базовый класс диалогов: тексты кнопок, серверная ошибка и подтверждение. Кнопки рисует DialogWindow.</summary>
 public abstract class DialogViewModel : ViewModelBase

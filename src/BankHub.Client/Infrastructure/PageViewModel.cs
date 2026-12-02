@@ -1,4 +1,4 @@
-namespace BankHub.Client.Infrastructure;
+﻿namespace BankHub.Client.Infrastructure;
 
 /// <summary>Базовый класс страниц: заголовок, загрузка данных при открытии и очистка при уходе.</summary>
 public abstract class PageViewModel : ViewModelBase

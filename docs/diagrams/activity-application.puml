@@ -1,0 +1,109 @@
+@startuml activity-application
+title Заявки: создание, взятие в работу и решение (п. 8.4 ТЗ)
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #3F5D7D
+
+start
+
+partition "Клиент: создание заявки" {
+  :Клиент выбирает действие\n«Подать заявку» или «Открыть счёт»;
+
+  if (тип заявки — подключение сервиса?) then (да)
+    :Проверить сервис: существует и активен;
+
+    if (сервис доступен?) then (нет)
+      :Ответ CONFLICT\n«Сервис недоступен для подключения»;
+      stop
+    endif
+
+    if (услуга уже подключена?) then (да)
+      :Ответ CONFLICT «Услуга уже подключена»;
+      stop
+    endif
+
+    if (есть заявка New или InReview\nна этот сервис?) then (да)
+      :Ответ CONFLICT «Заявка уже подана»;
+      stop
+    endif
+  else (нет)
+    :Проверить валюту (BYN, USD, EUR)\nи число счетов клиента;
+
+    if (счетов уже MaxAccountsPerClient?) then (да)
+      :Ответ CONFLICT «Достигнут лимит счетов»;
+      stop
+    endif
+
+    if (есть заявка на открытие счёта\nв этой валюте?) then (да)
+      :Ответ CONFLICT «Заявка уже подана»;
+      stop
+    endif
+  endif
+
+  :Создать Application (Status = New,\nClientComment ≤ 300 символов);
+  :Аудит APPLICATION_CREATE;
+  :Push application.created\nвсем онлайн-операторам;
+  :Тост клиенту «Заявка отправлена»;
+}
+
+partition "Оператор: взять в работу" {
+  :Оператор нажимает «Взять в работу»;
+
+  if (заявка в статусе New?) then (нет)
+    :Ответ CONFLICT\n«Заявка уже взята в работу или обработана»;
+    stop
+  endif
+
+  :Status = InReview,\nOperatorId = текущий оператор;
+  :Аудит APPLICATION_REVIEW;
+  :Push application.changed клиенту;
+}
+
+partition "Оператор: решение" {
+  :Оператор нажимает «Одобрить» или «Отклонить»;
+
+  if (заявка обработана?) then (да)
+    :Ответ CONFLICT «Заявка уже обработана»;
+    stop
+  endif
+
+  if (заявка в работе у другого оператора?) then (да)
+    :Ответ CONFLICT\n«Заявка взята в работу\nоператором Фамилия И. О.»;
+    stop
+  endif
+
+  if (решение — отклонить?) then (да)
+    :Проверить комментарий (≥ 5 символов);
+
+    if (комментарий корректен?) then (нет)
+      :Ответ VALIDATION\n«Укажите причину\n(не менее 5 символов)»;
+      stop
+    endif
+
+    :Status = Rejected,\nOperatorComment, DecidedAt;
+  else (нет)
+    if (тип — подключение сервиса?) then (да)
+      :Создать ClientService (Active),\nповторно проверить уникальность;
+    else (нет)
+      :Повторно проверить лимит счетов;
+      :Создать Account (баланс 0,\nлимит по валюте, новый номер);
+    endif
+    :Status = Approved, OperatorId,\nOperatorComment, DecidedAt;
+  endif
+
+  :Сохранить изменения в одной транзакции;
+  :Уведомление клиенту\n(Type = ApplicationStatus,\n«Заявка одобрена» / «Заявка отклонена»);
+  :Push notification.new и application.changed;
+  :Аудит APPLICATION_APPROVE /\nAPPLICATION_REJECT;
+  stop
+}
+
+note right of start
+  Взять в работу можно только заявку
+  в статусе New; решение допускается
+  из New и InReview, но из InReview —
+  только оператором, взявшим заявку.
+end note
+
+@enduml

@@ -1,0 +1,155 @@
+@startuml er-conceptual
+title ER-диаграмма (концептуальная модель, нотация «вороньи лапки»)
+
+' Вспомогательный вариант: ER в нотации Чена человек рисует вручную
+' в draw.io по docs/db-description.md (п. 14 ТЗ), PlantUML её надёжно не поддерживает.
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultTextAlignment center
+
+entity "Пользователь\nUsers" as Users {
+  * Id : int <<PK>>
+  --
+  * Login : строка, уникальный
+  * PasswordHash : строка
+  * Role : перечисление
+  * Status : перечисление
+  * FullName : строка
+  * FailedAttempts : целое
+  LockedUntil : дата-время
+  * CreatedAt : дата-время
+  LastLoginAt : дата-время
+}
+
+entity "Клиент\nClients" as Clients {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>> UNIQUE
+  * Passport : строка, уникальный
+  * BirthDate : дата
+  * Phone : строка, уникальный
+  * Email : строка
+  Address : строка
+  * CreatedAt : дата-время
+}
+
+entity "Сервис\nServices" as Services {
+  * Id : int <<PK>>
+  --
+  * Name : строка, уникальный
+  * Description : строка
+  * Category : строка
+  * MonthlyFee : деньги
+  Requirements : строка
+  * IsActive : логический
+  * CreatedAt : дата-время
+  * UpdatedAt : дата-время
+}
+
+entity "Подключение сервиса\nClientServices" as ClientServices {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * ServiceId : int <<FK>>
+  * Status : перечисление
+  * ConnectedAt : дата-время
+  DisconnectedAt : дата-время
+}
+
+entity "Счёт\nAccounts" as Accounts {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * Number : строка, уникальный
+  * Currency : строка
+  * Balance : деньги
+  * DailyLimit : деньги
+  * OpenedAt : дата-время
+  * RowVersion : версия строки
+}
+
+entity "Заявка\nApplications" as Applications {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * Type : перечисление
+  ServiceId : int <<FK>>
+  Currency : строка
+  ClientComment : строка
+  * Status : перечисление
+  OperatorId : int <<FK>>
+  OperatorComment : строка
+  * CreatedAt : дата-время
+  * UpdatedAt : дата-время
+  DecidedAt : дата-время
+}
+
+entity "Операция\nTransactions" as Transactions {
+  * Id : int <<PK>>
+  --
+  * Type : перечисление
+  FromAccountId : int <<FK>>
+  ToAccountId : int <<FK>>
+  * Amount : деньги
+  * Currency : строка
+  Purpose : строка
+  * Status : перечисление
+  RejectReason : строка
+  FromBalanceAfter : деньги
+  ToBalanceAfter : деньги
+  * InitiatedByUserId : int <<FK>>
+  * CreatedAt : дата-время
+}
+
+entity "Уведомление\nNotifications" as Notifications {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>>
+  * Type : перечисление
+  * Title : строка
+  * Message : строка
+  * IsRead : логический
+  * CreatedAt : дата-время
+}
+
+entity "Запись аудита\nAuditLogs" as AuditLogs {
+  * Id : bigint <<PK>>
+  --
+  UserId : int <<FK>>
+  Login : строка
+  * Action : строка
+  Entity : строка
+  EntityId : строка
+  Details : строка
+  * Result : перечисление
+  * IpAddress : строка
+  * CreatedAt : дата-время
+}
+
+Users ||--|| Clients : "профиль 1:1"
+Clients ||--o{ Accounts : "владеет"
+Clients ||--o{ Applications : "подаёт"
+Clients ||--o{ ClientServices : "подключает"
+Services ||--o{ ClientServices : "подключается"
+Services ||--o{ Applications : "предмет заявки"
+Users ||--o{ Applications : "решает (оператор)"
+Accounts ||--o{ Transactions : "списание (From)"
+Accounts ||--o{ Transactions : "зачисление (To)"
+Users ||--o{ Transactions : "инициирует"
+Users ||--o{ Notifications : "получает"
+Users ||--o{ AuditLogs : "действует"
+
+note bottom of Transactions
+  Денормализация: Currency дублирует валюту счёта,
+  FromBalanceAfter и ToBalanceAfter — снимок остатка
+  на момент операции.
+end note
+
+note bottom of AuditLogs
+  Денормализация: Login — снимок логина на момент события.
+  Физическое удаление записей не используется.
+end note
+
+@enduml

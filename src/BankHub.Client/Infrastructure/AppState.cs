@@ -1,4 +1,4 @@
-using BankHub.Client.Network;
+﻿using BankHub.Client.Network;
 using BankHub.Shared;
 using BankHub.Shared.Dto;
 

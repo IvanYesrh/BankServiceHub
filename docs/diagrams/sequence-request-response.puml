@@ -1,0 +1,93 @@
+@startuml sequence-request-response
+title Последовательность обработки запроса и серверного push-события
+
+skinparam shadowing false
+skinparam maxMessageSize 160
+autonumber
+
+actor "Пользователь" as User
+participant "Экран\n(ViewModel)" as VM
+participant "ApiClient" as Api
+participant "NetworkClient" as Net
+participant "ClientConnection" as Conn
+participant "Dispatcher" as Disp
+participant "Обработчик\n(IHandlerGroup)" as Handler
+participant "Сервис\n(TransferService)" as Svc
+database "BankDbContext" as Db
+participant "SessionManager" as Sessions
+
+== Вход и запрос (auth.login) ==
+User -> VM : логин и пароль
+VM -> Api : AuthLoginAsync(LoginRequest)
+Api -> Net : SendAsync("auth.login", payload, token = null)
+Net -> Net : CreateRequest + WriteFrameAsync
+Net -> Conn : кадр type = "req"
+Conn -> Disp : HandleAsync(request, connection)
+Disp -> Disp : действие известно (иначе BAD_REQUEST)
+Disp -> Disp : route.Roles = null → без токена
+Disp -> Handler : handler(RequestContext)
+Handler -> Db : поиск пользователя, проверка пароля
+Handler -> Sessions : Create(userId, login, role, ...)
+Handler -> Db : FailedAttempts = 0, LastLoginAt
+Handler --> Disp : LoginResult
+Disp --> Conn : Frame.CreateOk(id, payload)
+Conn --> Net : кадр type = "res"
+Net -> Net : сопоставить по Frame.Id
+Net --> Api : TaskCompletionSource
+Api --> VM : LoginResult
+VM -> VM : AppState.Token, открыть оболочку
+
+== Запрос с токеном (transfers.execute) ==
+User -> VM : «Выполнить перевод»
+VM -> Api : TransfersExecuteAsync(TransferRequest)
+Api -> Net : SendAsync("transfers.execute", payload, token)
+Net -> Conn : кадр type = "req", token
+Conn -> Disp : HandleAsync
+Disp -> Sessions : GetByToken(token)
+Disp -> Disp : ReferenceEquals(session.Connection, connection)
+Disp -> Disp : Role.Customer в route.Roles (иначе FORBIDDEN + аудит)
+Disp -> Handler : handler(RequestContext)
+Handler -> Svc : TransferAsync(session, request, ip)
+Svc -> Db : транзакция: счета, остатки, лимит
+Svc -> Db : Transaction (Success) + Commit
+Svc -> Sessions : SendToUserAsync(balance.changed)
+Svc --> Handler : TransactionDto
+Handler --> Disp : TransactionDto
+Disp --> Conn : Frame.CreateOk(id, payload)
+Conn --> Net : кадр type = "res"
+Net --> Api : ответ
+Api --> VM : TransactionDto
+VM -> VM : панель «Перевод выполнен», обновление истории
+
+== Push-событие вне запроса ==
+Sessions -> Conn : SendAsync(CreatePush("notification.new", dto))
+Conn --> Net : кадр type = "push"
+Net -> Net : PushReceived (поднят в UI-поток)
+Net --> Api : OnPush(frame)
+Api --> VM : событие NotificationReceived
+VM -> VM : тост и счётчик непрочитанных
+VM -> Api : NotificationsUnreadCountAsync()
+Api -> Net : SendAsync("notifications.unreadCount", null, token)
+Net --> Api : int
+Api --> VM : число непрочитанных
+
+== Завершение сессии ==
+Sessions -> Conn : SendAsync(CreatePush("session.terminated", reason))
+Conn --> Net : кадр type = "push"
+Net --> Api : OnPush
+Api --> VM : событие SessionTerminated
+VM -> VM : закрыть оболочку, показать окно входа с причиной
+
+note over Disp
+  Все ошибки обработчика превращаются
+  в кадр ok = false с кодом и текстом;
+  исключение не закрывает соединение.
+end note
+
+note over Conn
+  Запросы одного соединения
+  обрабатываются последовательно;
+  соединения — параллельно.
+end note
+
+@enduml

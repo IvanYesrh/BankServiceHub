@@ -1,0 +1,109 @@
+@startuml activity-transfer
+title Алгоритм перевода между счетами (transfers.execute, п. 8.3 ТЗ)
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #3F5D7D
+
+start
+
+partition "Проверки до транзакции" {
+  :Клиент нажимает «Выполнить перевод»;
+  :Валидация суммы, номера счёта получателя\nи назначения (пустое → «Перевод»);
+
+  if (данные корректны?) then (нет)
+    :Ответ VALIDATION\n(«Некорректная сумма»,\n«Номер счёта: 24 символа…»);
+    stop
+  endif
+
+  :Проверить роль и наличие профиля клиента;
+
+  if (сессия принадлежит клиенту?) then (нет)
+    :Ответ FORBIDDEN\n«Операция доступна только клиентам банка»;
+    stop
+  endif
+
+  :Найти счёт-источник по FromAccountId;
+
+  if (счёт найден и принадлежит клиенту?) then (нет)
+    :Ответ NOT_FOUND / FORBIDDEN\n«Счёт не найден» /\n«Счёт не принадлежит вам»;
+    stop
+  endif
+
+  :Найти счёт получателя по номеру;
+
+  if (счёт получателя найден?) then (нет)
+    :Ответ NOT_FOUND\n«Счёт получателя не найден»;
+    stop
+  endif
+
+  if (это тот же счёт?) then (да)
+    :Ответ VALIDATION\n«Нельзя переводить на тот же счёт»;
+    stop
+  endif
+
+  if (валюты счетов различаются?) then (да)
+    :Сохранить Transaction\n(Status = Rejected,\nRejectReason = «Разные валюты счетов»);
+    :Аудит TRANSFER (Failure);
+    :Ответ CURRENCY_MISMATCH\n«Перевод возможен только между\nсчетами в одной валюте»;
+    stop
+  endif
+}
+
+partition "Транзакция БД (до MaxAttempts попыток)" {
+  repeat
+    :Открыть транзакцию БД,\nперечитать оба счёта;
+
+    if (баланс источника меньше суммы?) then (да)
+      :Откат транзакции;
+      :Сохранить Transaction (Rejected,\n«Недостаточно средств»);
+      :Аудит TRANSFER (Failure);
+      :Ответ INSUFFICIENT_FUNDS\n«Недостаточно средств на счёте»;
+      stop
+    endif
+
+    if (потрачено сегодня + сумма больше лимита?) then (да)
+      :Откат транзакции;
+      :Сохранить Transaction (Rejected,\n«Превышен суточный лимит»);
+      :Аудит TRANSFER (Failure);
+      :Ответ LIMIT_EXCEEDED\n«Превышен суточный лимит.\nОстаток лимита: …»;
+      stop
+    endif
+
+    :Списать сумму со счёта источника,\nзачислить на счёт получателя;
+    :Сохранить Transaction (Success)\nс FromBalanceAfter и ToBalanceAfter;
+    :SaveChanges и Commit;
+
+  repeat while (конфликт RowVersion\nи попыток меньше MaxAttempts?) is (да) not (нет)
+}
+
+partition "После коммита" {
+  :Аудит TRANSFER (Success);
+
+  if (счёт получателя принадлежит другому клиенту?) then (да)
+    :Уведомление получателю\n(Type = TransferIn,\n«Поступление … от Фамилия И. О.»);
+    :Push notification.new;
+  endif
+
+  :Push balance.changed\nвладельцу счёта источника;
+  :Push balance.changed\nвладельцу счёта получателя;
+  :Ответ TransactionDto (Direction = Out);
+  stop
+}
+
+note right of start
+  При исчерпании MaxAttempts (3)
+  ответ CONFLICT «Операция не выполнена
+  из-за одновременного изменения счёта,
+  повторите».
+end note
+
+note bottom of start
+  Отклонённые операции (шаги валюты,
+  остатка и лимита) сохраняются
+  отдельным SaveChanges вне
+  откатываемой транзакции,
+  поэтому видны в истории и отчётах.
+end note
+
+@enduml
