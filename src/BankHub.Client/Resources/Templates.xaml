@@ -88,6 +88,10 @@
     <pageviews:OperationsView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:ReportsViewModel}">
+    <pageviews:ReportsView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:QueueViewModel}">
     <pageviews:QueueView />
   </DataTemplate>
