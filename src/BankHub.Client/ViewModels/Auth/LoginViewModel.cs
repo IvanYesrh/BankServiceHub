@@ -33,8 +33,6 @@ public sealed class LoginViewModel : ViewModelBase
     private string _notice = string.Empty;
     private bool _isSettingsOpen;
     private bool _isRegistering;
-    private bool _isLoggedIn;
-    private string _loggedInFullName = string.Empty;
     private RegisterViewModel? _register;
 
     /// <summary>
@@ -51,13 +49,12 @@ public sealed class LoginViewModel : ViewModelBase
 
         LoginCommand = new AsyncRelayCommand(_ => LoginAsync());
         ShowRegisterCommand = new RelayCommand(_ => ShowRegister());
-        LogoutCommand = new RelayCommand(_ => Logout());
         ToggleSettingsCommand = new RelayCommand(_ => IsSettingsOpen = !IsSettingsOpen);
         TestConnectionCommand = new AsyncRelayCommand(_ => TestConnectionAsync());
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
     }
 
-    /// <summary>Возникает после успешного входа; главное окно открывает App (начиная с S8d).</summary>
+    /// <summary>Возникает после успешного входа; по этому событию App открывает главное окно.</summary>
     public event Action? LoggedIn;
 
     /// <summary>Кнопка «Войти».</summary>
@@ -65,9 +62,6 @@ public sealed class LoginViewModel : ViewModelBase
 
     /// <summary>Ссылка «Нет аккаунта? Зарегистрироваться».</summary>
     public ICommand ShowRegisterCommand { get; }
-
-    /// <summary>Кнопка «Выйти» на панели успешного входа.</summary>
-    public ICommand LogoutCommand { get; }
 
     /// <summary>Раскрытие и сворачивание блока «Настройки подключения».</summary>
     public ICommand ToggleSettingsCommand { get; }
@@ -165,32 +159,8 @@ public sealed class LoginViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Выполнен ли вход (до появления главного окна показывается панель успешного входа).</summary>
-    public bool IsLoggedIn
-    {
-        get => _isLoggedIn;
-        private set
-        {
-            if (_isLoggedIn == value)
-            {
-                return;
-            }
-
-            _isLoggedIn = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsLoginFormVisible));
-        }
-    }
-
-    /// <summary>Видна ли форма входа (ни регистрация, ни успешный вход не показаны).</summary>
-    public bool IsLoginFormVisible => !_isRegistering && !_isLoggedIn;
-
-    /// <summary>ФИО вошедшего пользователя для панели «Вход выполнен».</summary>
-    public string LoggedInFullName
-    {
-        get => _loggedInFullName;
-        private set => SetProperty(ref _loggedInFullName, value);
-    }
+    /// <summary>Видна ли форма входа (пока не показана регистрация).</summary>
+    public bool IsLoginFormVisible => !_isRegistering;
 
     /// <summary>Модель формы регистрации; null, когда показана форма входа.</summary>
     public RegisterViewModel? Register
@@ -207,8 +177,6 @@ public sealed class LoginViewModel : ViewModelBase
     {
         Register = null;
         IsRegistering = false;
-        IsLoggedIn = false;
-        LoggedInFullName = string.Empty;
         FormError = string.Empty;
         Notice = notice ?? string.Empty;
     }
@@ -247,9 +215,6 @@ public sealed class LoginViewModel : ViewModelBase
             AppState.PreviousLoginAt = result.PreviousLoginAt;
 
             Notice = string.Empty;
-            LoggedInFullName = result.User.FullName;
-            IsLoggedIn = true;
-
             ToastService.Instance.Success($"Добро пожаловать, {ShortName(result.User.FullName)}!");
             if (result.PreviousLoginAt is { } previous)
             {
@@ -331,18 +296,6 @@ public sealed class LoginViewModel : ViewModelBase
 
         Register = null;
         IsRegistering = false;
-    }
-
-    private void Logout()
-    {
-        // Закрытие соединения завершает сессию и на сервере (TcpServer), отдельный auth.logout не нужен
-        AppState.Reset();
-        LoggedInFullName = string.Empty;
-        IsLoggedIn = false;
-        Register = null;
-        IsRegistering = false;
-        FormError = string.Empty;
-        Notice = string.Empty;
     }
 
     // Поля адреса и порта всегда важнее сохранённых настроек: перед запросом они применяются к AppState
