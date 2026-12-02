@@ -1,0 +1,42 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.UserEditDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <StackPanel Width="420">
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding LoginCaption}" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             IsEnabled="{Binding IsCreate}"
+             MaxLength="20"
+             Text="{Binding Login, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="4–20 символов, латиница, цифры, _"
+             infra:Hint.HasError="{Binding HasLoginError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding LoginError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="ФИО" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="100"
+             Text="{Binding FullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Фамилия Имя Отчество"
+             infra:Hint.HasError="{Binding HasFullNameError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding FullNameError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Роль" />
+    <ComboBox Style="{StaticResource AppComboBox}"
+              ItemsSource="{Binding Roles}"
+              SelectedIndex="{Binding RoleIndex, Mode=TwoWay}" />
+
+    <!-- Пароль задаётся только при создании: при изменении он не меняется -->
+    <StackPanel Visibility="{Binding IsCreate, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+      <TextBlock Style="{StaticResource FieldLabel}" Margin="0,16,0,0" Text="Пароль" />
+      <PasswordBox x:Name="PasswordInput"
+                   Style="{StaticResource AppPasswordBox}"
+                   infra:Hint.Text="Буква и цифра, от 8 символов"
+                   infra:Hint.HasError="{Binding HasPasswordError}"
+                   PasswordChanged="OnPasswordChanged" />
+      <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PasswordError}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

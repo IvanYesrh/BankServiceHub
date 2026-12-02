@@ -1,0 +1,281 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.QueueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"
+             xmlns:vm="clr-namespace:BankHub.Client.ViewModels.Pages">
+
+  <UserControl.Resources>
+    <!-- Карточка «Заявка №N» (п. 10.5 ТЗ): данные, комментарии и действия по состоянию -->
+    <DataTemplate DataType="{x:Type vm:QueueItemViewModel}">
+      <StackPanel>
+
+        <Grid>
+          <TextBlock Style="{StaticResource Subtitle}"
+                     VerticalAlignment="Center"
+                     FontWeight="SemiBold"
+                     Text="{Binding TitleText}" />
+          <Border Style="{StaticResource Badge}"
+                  HorizontalAlignment="Right"
+                  Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+            <TextBlock VerticalAlignment="Center"
+                       Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                       Text="{Binding StatusText}" />
+          </Border>
+        </Grid>
+
+        <Grid Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="96" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Margin="0,0,0,8"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Клиент" />
+          <TextBlock Grid.Row="0" Grid.Column="1"
+                     Style="{StaticResource Body}"
+                     Margin="0,0,0,8"
+                     TextWrapping="Wrap"
+                     Text="{Binding ClientName}" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Margin="0,0,0,8"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Тип" />
+          <TextBlock Grid.Row="1" Grid.Column="1"
+                     Style="{StaticResource Body}"
+                     Margin="0,0,0,8"
+                     TextWrapping="Wrap"
+                     Text="{Binding TypeText}" />
+
+          <TextBlock Grid.Row="2" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Margin="0,0,0,8"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Объект" />
+          <TextBlock Grid.Row="2" Grid.Column="1"
+                     Style="{StaticResource Body}"
+                     Margin="0,0,0,8"
+                     TextWrapping="Wrap"
+                     Text="{Binding ObjectText}" />
+
+          <TextBlock Grid.Row="3" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Подана" />
+          <TextBlock Grid.Row="3" Grid.Column="1"
+                     Style="{StaticResource Body}"
+                     Text="{Binding SubmittedText}" />
+        </Grid>
+
+        <Button Style="{StaticResource GhostButton}"
+                Height="32"
+                Padding="12,0"
+                Margin="0,12,0,0"
+                HorizontalAlignment="Left"
+                Content="Карточка клиента"
+                Command="{Binding DataContext.OpenClientCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+
+        <TextBlock Style="{StaticResource FieldLabel}"
+                   Margin="0,16,0,4"
+                   Text="Комментарий клиента" />
+        <Border Background="{StaticResource SurfaceAltBrush}" CornerRadius="8" Padding="12,8">
+          <TextBlock Style="{StaticResource Body}"
+                     TextWrapping="Wrap"
+                     Text="{Binding ClientCommentText}" />
+        </Border>
+
+        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="96" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Margin="0,0,0,8"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Оператор" />
+          <TextBlock Grid.Row="0" Grid.Column="1"
+                     Style="{StaticResource Body}"
+                     Margin="0,0,0,8"
+                     TextWrapping="Wrap"
+                     Text="{Binding OperatorText}" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0"
+                     Style="{StaticResource Caption}"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Решение" />
+          <StackPanel Grid.Row="1" Grid.Column="1">
+            <TextBlock Style="{StaticResource Body}"
+                       TextWrapping="Wrap"
+                       Text="{Binding OperatorCommentText}" />
+            <TextBlock Style="{StaticResource Caption}"
+                       Margin="0,4,0,0"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Text="{Binding DecidedText}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Заявка в работе у другого оператора: только пояснение -->
+        <TextBlock Style="{StaticResource Body}"
+                   Margin="0,16,0,0"
+                   Foreground="{StaticResource WarningBrush}"
+                   TextWrapping="Wrap"
+                   Text="{Binding InReviewOtherText}"
+                   Visibility="{Binding IsInReviewOther, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
+        <!-- Взятие в работу доступно только новой заявке -->
+        <Button Style="{StaticResource SecondaryButton}"
+                Height="36"
+                Margin="0,16,0,0"
+                HorizontalAlignment="Left"
+                MinWidth="160"
+                Content="Взять в работу"
+                Command="{Binding DataContext.TakeInReviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                Visibility="{Binding IsNew, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
+        <!-- Одобрение и отклонение: новая заявка или заявка в работе у текущего оператора -->
+        <StackPanel Margin="0,16,0,0"
+                    Visibility="{Binding CanDecide, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <TextBlock Style="{StaticResource FieldLabel}"
+                     Margin="0,0,0,4"
+                     Text="Комментарий оператора" />
+          <TextBox Style="{StaticResource AppTextBox}"
+                   Height="72"
+                   AcceptsReturn="True"
+                   TextWrapping="Wrap"
+                   MaxLength="300"
+                   VerticalContentAlignment="Top"
+                   Padding="12,8"
+                   Text="{Binding DecisionComment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   infra:Hint.Text="При отклонении обязателен, не менее 5 символов"
+                   infra:Hint.HasError="{Binding HasCommentError}" />
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding CommentError}" />
+
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Style="{StaticResource SuccessButton}"
+                    Height="36"
+                    MinWidth="130"
+                    Content="Одобрить"
+                    Command="{Binding DataContext.ApproveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Button Style="{StaticResource DangerButton}"
+                    Height="36"
+                    MinWidth="130"
+                    Margin="8,0,0,0"
+                    Content="Отклонить"
+                    Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="3*" />
+      <ColumnDefinition Width="2*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Очередь заявок -->
+    <StackPanel Grid.Column="0" Margin="0,0,16,0">
+
+      <Grid Margin="0,0,0,16">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="180" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <TextBox Grid.Column="0"
+                 Style="{StaticResource AppTextBox}"
+                 Height="40"
+                 Margin="0,0,16,0"
+                 Text="{Binding Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 infra:Hint.Text="Поиск по клиенту или сервису" />
+
+        <ComboBox Grid.Column="1"
+                  Style="{StaticResource AppComboBox}"
+                  Height="40"
+                  ItemsSource="{Binding StatusFilters}"
+                  SelectedIndex="{Binding StatusIndex, Mode=TwoWay}" />
+
+        <Button Grid.Column="2"
+                Style="{StaticResource SecondaryButton}"
+                Height="40"
+                MinWidth="120"
+                Margin="16,0,0,0"
+                Content="Обновить"
+                Command="{Binding RefreshCommand}" />
+      </Grid>
+
+      <Border Style="{StaticResource Card}" Padding="0">
+        <StackPanel>
+          <DataGrid Style="{StaticResource AppDataGrid}"
+                    ItemsSource="{Binding Items}"
+                    SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                    MaxHeight="480">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="№" Width="60" Binding="{Binding Id}" />
+              <DataGridTextColumn Header="Клиент" Width="*" MinWidth="140" Binding="{Binding ClientName}" />
+              <DataGridTextColumn Header="Тип" Width="130" Binding="{Binding TypeText}" />
+              <DataGridTextColumn Header="Объект" Width="120" Binding="{Binding ObjectText}" />
+              <DataGridTextColumn Header="Подана" Width="110" Binding="{Binding SubmittedText}" />
+
+              <DataGridTemplateColumn Header="Статус" Width="130">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Badge}"
+                            Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+                      <TextBlock VerticalAlignment="Center"
+                                 Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                                 Text="{Binding StatusText}" />
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <controls:EmptyStateControl Icon="{StaticResource IconDocument}"
+                                      Text="Заявок с такими условиями нет"
+                                      Visibility="{Binding HasItems, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+
+          <controls:PagerControl DataContext="{Binding Pager}" Margin="24,0,24,16" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- Карточка выбранной заявки -->
+    <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+      <Grid>
+        <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ContentControl Content="{Binding SelectedItem}"
+                          HorizontalContentAlignment="Stretch"
+                          Visibility="{Binding HasSelection, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+        </ScrollViewer>
+
+        <controls:EmptyStateControl Icon="{StaticResource IconDocument}"
+                                    Text="Выберите заявку в списке"
+                                    Visibility="{Binding HasSelection, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

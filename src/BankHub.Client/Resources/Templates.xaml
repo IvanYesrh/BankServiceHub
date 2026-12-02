@@ -40,6 +40,15 @@
     <dlgviews:ClientDetailDialogView />
   </DataTemplate>
 
+  <!-- Диалоги администратора (S11a): сотрудник и сброс пароля -->
+  <DataTemplate DataType="{x:Type dlgvm:UserEditDialogViewModel}">
+    <dlgviews:UserEditDialogView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type dlgvm:ResetPasswordDialogViewModel}">
+    <dlgviews:ResetPasswordDialogView />
+  </DataTemplate>
+
   <!-- Диалог открытия счёта (S9f) -->
   <DataTemplate DataType="{x:Type dlgvm:OpenAccountDialogViewModel}">
     <dlgviews:OpenAccountDialogView />
@@ -65,6 +74,14 @@
 
   <DataTemplate DataType="{x:Type pagevm:ClientsViewModel}">
     <pageviews:ClientsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:QueueViewModel}">
+    <pageviews:QueueView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:UsersViewModel}">
+    <pageviews:UsersView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
