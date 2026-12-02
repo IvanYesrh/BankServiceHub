@@ -22,8 +22,8 @@
 | S5a | готов | ApplicationHandlers (sealed partial: ApplicationHandlers.cs, ApplicationHandlers.Decisions.cs); сборка и сценарии через ProtocolTester проверены заказчиком (создание, отказы, push, взятие в работу, TC17, одобрение подключения и счёта, отклонение, права, фильтры очереди) |
 | S5b | готов | ClientHandlers, OperationHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
 | S6a | готов | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборка и сценарии через ProtocolTester проверены заказчиком |
-| S6b | выдан | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборку и проверку через ProtocolTester выполняет человек |
-| S6c | не начат | ProtocolTester: smoke |
+| S6b | готов | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборка и сценарии users.* / audit.list проверены заказчиком (сервер пишет «Групп обработчиков: 13, действий: 40») |
+| S6c | выдан | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборку и запуск `smoke` выполняет человек |
 | S7a | не начат | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates |
 | S7b | не начат | Client: Buttons, Inputs, DataGrid, подключение в App.xaml |
 | S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, Hint, AppState |
@@ -118,7 +118,7 @@
 - src/BankHub.Server/Handlers/SystemHandlers.cs
 - src/BankHub.Server/Net/TcpServer.cs
 - src/BankHub.Server/Logging/ServerConsole.cs
-- src/BankHub.ProtocolTester/Program.cs (окончательный для S3d; заменил временный из S0; будет дополнен в S6c)
+- src/BankHub.ProtocolTester/Program.cs (S6c: добавлены команда `smoke` и код выхода; допустимое переписывание, раздел 16.1)
 - src/BankHub.ProtocolTester/TesterConnection.cs (S3d)
 - src/BankHub.ProtocolTester/LoadTest.cs (S3d)
 - src/BankHub.Server/Handlers/AuthHandlers.cs (S4a)
@@ -138,6 +138,12 @@
 - src/BankHub.Server/Handlers/UserHandlers.cs (S6b)
 - src/BankHub.Server/Handlers/UserHandlers.Access.cs (S6b; вторая часть partial)
 - src/BankHub.Server/Handlers/AuditHandlers.cs (S6b)
+- src/BankHub.ProtocolTester/SmokeClient.cs (S6c)
+- src/BankHub.ProtocolTester/SmokeReport.cs (S6c)
+- src/BankHub.ProtocolTester/SmokeTest.cs (S6c)
+- src/BankHub.ProtocolTester/SmokeSteps.cs (S6c; sealed partial, часть 1)
+- src/BankHub.ProtocolTester/SmokeSteps.Money.cs (S6c; часть 2)
+- src/BankHub.ProtocolTester/SmokeSteps.Staff.cs (S6c; часть 3)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -234,9 +240,13 @@ Server (S6b; namespace BankHub.Server.Handlers):
 - Handlers/AuditHandlers (sealed, IHandlerGroup): `AuditHandlers(ServerServices s)`; регистрирует `audit.list` (Administrator) → `PagedResult<AuditLogDto>`
 
 ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTester`):
-- Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `exit`; код выхода 1, если не удалось подключиться или указан неверный порт. Состояние (хост, порт, соединение, токен, буфер push) — приватные static-поля
+- Program.cs (static): `Task<int> Main(string[] args)` — параметры `--host`, `--port`; интерактивный цикл команд `help`, `ping`, `login <логин> <пароль>`, `send <action> [json]`, `push`, `load <соединений> <сек>`, `smoke` (S6c), `exit`; код выхода 1, если не удалось подключиться, указан неверный порт или последний `smoke` завершился с ошибками. Состояние (хост, порт, соединение, токен, буфер push, признак ошибки smoke) — приватные static-поля
 - TesterConnection.cs (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived`; `event Action<string>? Closed` (не вызывается при Dispose); `Task ConnectAsync(string host, int port)` (ApiException NETWORK_TIMEOUT/NETWORK_ERROR); `Task<Frame> SendAsync(string action, object? payload, string? token)` (ответ до RequestTimeoutSeconds, иначе ApiException NETWORK_TIMEOUT «Сервер не отвечает»); `void Dispose()`
 - LoadTest.cs (static): `Task RunAsync(string host, int port, int connections, int seconds)` — открывает соединения параллельно, затем каждое шлёт sys.ping каждые 100 мс; печатает запросы, запросы/с, среднюю и максимальную задержку, ошибки
+- SmokeTest.cs (static, S6c): `Task<bool> RunAsync(string host, int port)` — открывает 4 соединения (ivanov, operator, admin, временный клиент), выполняет сценарий, печатает таблицы и итог; true — всё прошло
+- SmokeClient.cs (sealed, IDisposable): `string Name`; `string? Token`; `Task ConnectAsync(host, port)`; `Task<Frame> SendAsync(string action, object? payload = null, bool anonymous = false)` (без входа и без `anonymous` бросает SKIP-исключение шага); `Task<T> CallAsync<T>(action, payload = null, anonymous = false)`; `Task CallAsync(action, payload = null)`; `Task<LoginResult> LoginAsync(login, password)` (запоминает токен); `static void EnsureOk(Frame)`; `static T Unwrap<T>(Frame)`; `Dispose()`
+- SmokeReport.cs (sealed): `bool IsAborted`, `string AbortReason`; `static StepException Fail(string)`, `Skip(string)`; `static void Check(bool, string)` (FAIL), `Need(bool, string)` (SKIP); `void BeginSection(title, c1, c2, c3, c4)`; `Task StepAsync(string action, string role, Func<Task<string?>> body)` — печатает строку сразу; `bool PrintSummary()`; вложенный `StepException` (Message, `bool IsSkip`). Полный список действий берётся рефлексией из `ActionNames`
+- SmokeSteps (sealed partial: SmokeSteps.cs, SmokeSteps.Money.cs, SmokeSteps.Staff.cs; internal): `SmokeSteps(SmokeReport, SmokeClient ivanov, SmokeClient operatorClient, SmokeClient admin, SmokeClient client)`; `Task RunAsync()`; остальное — приватные шаги
 
 ## Эталоны
 
@@ -346,6 +356,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `users.resetPassword`: новый пароль проверяется `Validators.Password`; можно сбросить пароль любому пользователю, кроме себя (FORBIDDEN «Свой пароль меняется в профиле»); сбрасываются `FailedAttempts` и `LockedUntil`, активная сессия пользователя завершается push («Пароль сброшен администратором. Войдите заново»), отдельной записи SESSION_* нет. Аудит PASSWORD_RESET (Entity «User», Details «Пароль пользователя {логин} сброшен», пароль в журнал не пишется).
 - `audit.list`: `From`/`To` — по календарной дате, включительно, границы суток по локальному времени сервера (`TransactionMapper.DayStartUtc`); годы 2000…2200 (VALIDATION «Некорректный период»), `To` не раньше `From` (VALIDATION «Дата окончания периода раньше даты начала»); `UserLogin` — подстрока по снимку логина в записи (`AuditLogs.Login`); `Action` — точное совпадение (по сортировке БД); сортировка `CreatedAt`, затем `Id` по убыванию; размер страницы по `Normalize()` (клиентский экран задаёт 50). Сам запрос `audit.list` аудит не пишет.
 
+- ProtocolTester `smoke` (S6c): сценарий не меняет демо-данные (пароль и балансы ivanov, sidorova, operator, admin остаются прежними). На каждый запуск регистрируется временный клиент `smk<8 цифр>` (пароль `Smoke123!`, затем меняется на `Smoke456!`) и создаётся временный сотрудник `smo<8 цифр>`; при CONFLICT логин, паспорт и телефон подбираются заново (до 3 попыток). Повторный запуск без `--recreate-db` возможен.
+- `smoke`: порядок — ping, регистрация, входы (ivanov, operator, admin, временный клиент), профиль, счета, каталог, две заявки (подключение сервиса и открытие счёта BYN), очередь, взятие в работу, одобрение обеих, клиенты, пополнение 100,00, перевод 40,00 между своими счетами, лимит 1500, история, выписка, журнал операций, уведомления, отключение сервиса, отчёты за 7 дней, каталог админа (создание и деактивация сервиса `Smoke <цифры>`), пользователи (создать, список, изменить роль, блокировка, разблокировка, сброс пароля), смена пароля клиента, блокировка клиента оператором (вход → ACCOUNT_BLOCKED), разблокировка, вход, выход (токен → UNAUTHORIZED), журнал аудита, проверка доступа.
+- `smoke`: вывод — две таблицы (действия: `Действие | Роль | Результат | Примечание`; проверки доступа: `Вызов | Ожидание | Результат | Примечание`), строка печатается сразу после шага. Результат шага: OK, FAIL (с причиной: код и сообщение сервера или текст проверки) или SKIP (не создано нужное предыдущим шагом). Итог: действий OK из 40, FAIL, пропущено, не выполнено; проверок доступа OK из N; строка `SMOKE: OK`/`SMOKE: FAIL`. Действие считается пройденным, если все его строки OK. При обрыве сети шаги прекращаются, печатается «Сценарий прерван: …».
+- `smoke`: проверки доступа (TC25) — ivanov → users.list, audit.list, accounts.deposit; operator → services.save, users.list; admin → transfers.execute; все ожидают FORBIDDEN. Запись ACCESS_DENIED в аудите проверяется по приросту `TotalCount` (`audit.list` с `Action = ACCESS_DENIED`) на 6 записей, без сравнения часов клиента и сервера; перед повторным чтением пауза 300 мс.
+- `smoke`: push не проверяется (ручные сценарии TC); сам `smoke` не использует соединение и токен интерактивного `login`.
+- `smoke`: служебные даты (выписка, отчёты) передаются как `new DateTime(год, месяц, день)` без часового пояса — по соглашению для фильтров по дням.
+
 ## Накопленный опыт
 
 | № | Подэтап | Симптом (текст ошибки) | Причина | Исправление | Файлы |
@@ -392,6 +409,10 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S6b: ТЗ не задаёт тексты ошибок для `users.*`, `audit.list` и порядок проверок; приняты тексты и порядок из «Принятых соглашений».
 - S6b: сверх ТЗ добавлены три ограничения/действия: (1) `users.resetPassword` запрещён для самого себя (FORBIDDEN); (2) при смене роли сотрудника его сессия завершается (иначе в сессии осталась бы прежняя роль); (3) для целевых клиентов `users.setBlocked` пишет CLIENT_*, а не USER_*. Если заказчик против — убрать соответствующие блоки в `UserHandlers.Access.cs` / `UserHandlers.cs`.
 - S6b: `AuditHandlers` использует `TransactionMapper.DayStartUtc(DateTime)` (internal static, S4c) — тот же расчёт границ суток, что в выписке и отчётах.
+- S6c: по решению заказчика (вариант A) `smoke` использует четыре соединения вместо трёх из п. 9.3 ТЗ: ivanov, operator, admin и временный клиент, чтобы не менять демо-данные. Ivanov нужен для чтения и проверки FORBIDDEN.
+- S6c: вместо одного файла выдано шесть (SmokeClient, SmokeReport, SmokeTest, SmokeSteps из трёх частей): по п. 11.1 одна сущность на файл и размер ~300 строк. `SmokeSteps.cs` получился около 336 строк (превышение допустимого «~300» принято, дальнейшее разделение не оправдано). Типы `internal`, публичные контракты не затронуты.
+- S6c: `Program.cs` переписан целиком (допустимое переписывание: S0 → S3d → S6c); изменения — команда `smoke`, строка в `help`, код выхода 1, если последний `smoke` завершился с ошибками.
+- S6c: компиляция не проверялась в среде генерации (нет .NET SDK).
 
 ## Предложения (не реализованы)
 
@@ -407,12 +428,14 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S5a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
-- Компиляция S6b не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; при запуске сервер должен написать «Групп обработчиков: 13, действий: 40»; затем сценарии S6b (кратко — в «Следующем шаге» ниже; полные команды — в ответе исполнителя). Аудит TRANSFER, DEPOSIT, LIMIT_CHANGE, ACCESS_DENIED (см. S4c) проверяется теперь через `audit.list`.
+- S6b: сборка и сценарии проверены заказчиком, замечаний нет.
+- Компиляция S6c не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; затем `smoke` (команды и ожидаемый результат — в ответе исполнителя). Если появятся ошибки — вставить полный текст в чат, исполнитель исправит и внесёт запись в «Накопленный опыт».
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S6c: `src/BankHub.ProtocolTester/Program.cs` — дополнение командой `smoke` (допускается переписать файл, раздел 16.1); при необходимости новые файлы ProtocolTester (по п. 11 файл не длиннее ~300 строк, например `SmokeTest.cs`); п. 9.3, п. 7 (все действия).
-Зависит от: STATE.md, Shared (`Enums.cs`, `Constants.cs`, `Protocol/*`, `Dto/*`, `Validation/Validators.cs`), `ProtocolTester/Program.cs`, `ProtocolTester/TesterConnection.cs`, `ProtocolTester/LoadTest.cs`. Разделы ТЗ: 0, 11, 7, 9.3.
-Критерий: `smoke` вызывает каждое из 40 действий хотя бы раз с корректными данными (три соединения: ivanov, operator, admin), печатает таблицу «действие — OK/FAIL» и проверяет FORBIDDEN при вызове чужих действий (TC25). Перед S6c человеку: собрать решение и проверить сценарии S6b: «Групп обработчиков: 13, действий: 40»; под `admin` — `users.list` (5 пользователей; фильтры), `users.create` (успех, дубль логина → CONFLICT, роль Customer → VALIDATION), `users.update` (роль, своя роль → FORBIDDEN, клиент → FORBIDDEN), `users.setBlocked` (причина, себя, повтор, push `session.terminated` у заблокированного, вход → ACCOUNT_BLOCKED, разблокировка), `users.resetPassword` (слабый пароль, себя, push и вход с новым паролем), `audit.list` (фильтры, ACCESS_DENIED после попытки клиента); `FORBIDDEN` для клиента и оператора на `users.*` и `audit.list`.
+Подэтап S7a (P0, начало клиента): `src/BankHub.Client/BankHub.Client.csproj` (добавить в `BankServiceHub.slnx`), `App.xaml(.cs)` (минимальные, с культурой ru-RU), `client.settings.json`, `Resources/Colors.xaml`, `Icons.xaml`, `Typography.xaml`, `Templates.xaml` (пустой словарь).
+Зависит от: STATE.md, `BankServiceHub.slnx`, `Directory.Build.props`, `BankHub.Shared.csproj`. Разделы ТЗ: 0, 11, 2, 9.2, 10.1 (культура), 10.2 (Colors, Icons, Typography).
+Критерий: решение собирается, клиент запускается пустым окном без ошибок.
+Перед S7a человеку: собрать решение и выполнить `smoke` (S6c); при `SMOKE: OK` — подтвердить, S6c переводится в «готов».

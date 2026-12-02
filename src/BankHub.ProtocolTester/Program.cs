@@ -22,6 +22,7 @@ internal static class Program
     private static TesterConnection? _connection;
     private static string? _token;
     private static volatile bool _pushLive;
+    private static bool _smokeFailed;
 
     /// <summary>Точка входа. Параметры: --host, --port.</summary>
     internal static async Task<int> Main(string[] args)
@@ -54,7 +55,7 @@ internal static class Program
         }
 
         _connection?.Dispose();
-        return 0;
+        return _smokeFailed ? 1 : 0;
     }
 
     private static string? GetOption(string[] args, string name)
@@ -94,6 +95,9 @@ internal static class Program
                 case "load":
                     await LoadAsync(rest);
                     break;
+                case "smoke":
+                    await SmokeAsync();
+                    break;
                 case "exit":
                     return false;
                 default:
@@ -125,7 +129,8 @@ internal static class Program
         Console.WriteLine("  send <action> [json]      произвольный запрос с запомненным токеном");
         Console.WriteLine("  push                      вкл/выкл печать push-кадров (накопленные печатаются сразу)");
         Console.WriteLine("  load <соединений> <сек>   нагрузочный тест: sys.ping каждые 100 мс");
-        Console.WriteLine("  exit                      выход");
+        Console.WriteLine("  smoke                     все 40 действий и проверка доступа (временные клиент и сотрудник)");
+        Console.WriteLine("  exit                      выход (код 1, если последний smoke завершился с ошибками)");
     }
 
     private static async Task PingAsync()
@@ -207,6 +212,12 @@ internal static class Program
         }
 
         await LoadTest.RunAsync(_host, _port, connections, seconds);
+    }
+
+    // Smoke использует собственные соединения и не трогает текущую сессию тестера
+    private static async Task SmokeAsync()
+    {
+        _smokeFailed = !await SmokeTest.RunAsync(_host, _port);
     }
 
     private static async Task<Frame> RequestAsync(string action, object? payload, bool useToken)
