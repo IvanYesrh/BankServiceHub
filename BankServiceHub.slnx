@@ -8,6 +8,7 @@
     <File Path="STATE.md" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/BankHub.Client/BankHub.Client.csproj" />
     <Project Path="src/BankHub.ProtocolTester/BankHub.ProtocolTester.csproj" />
     <Project Path="src/BankHub.Server/BankHub.Server.csproj" />
     <Project Path="src/BankHub.Shared/BankHub.Shared.csproj" />

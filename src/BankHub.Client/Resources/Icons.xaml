@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+  <!-- Шрифт глифов; сами глифы — строки Icon* (Segoe MDL2 Assets) -->
+  <FontFamily x:Key="IconFontFamily">Segoe MDL2 Assets</FontFamily>
+
+  <sys:String x:Key="IconHome">&#xE80F;</sys:String>
+  <sys:String x:Key="IconBank">&#xE825;</sys:String>
+  <sys:String x:Key="IconSend">&#xE724;</sys:String>
+  <sys:String x:Key="IconClock">&#xE121;</sys:String>
+  <sys:String x:Key="IconServices">&#xE71D;</sys:String>
+  <sys:String x:Key="IconDocument">&#xE8A5;</sys:String>
+  <sys:String x:Key="IconBell">&#xEA8F;</sys:String>
+  <sys:String x:Key="IconUser">&#xE77B;</sys:String>
+  <sys:String x:Key="IconUsers">&#xE716;</sys:String>
+  <sys:String x:Key="IconChart">&#xE9D9;</sys:String>
+  <sys:String x:Key="IconSearch">&#xE721;</sys:String>
+  <sys:String x:Key="IconAdd">&#xE710;</sys:String>
+  <sys:String x:Key="IconEdit">&#xE70F;</sys:String>
+  <sys:String x:Key="IconDelete">&#xE74D;</sys:String>
+  <sys:String x:Key="IconRefresh">&#xE72C;</sys:String>
+  <sys:String x:Key="IconLock">&#xE72E;</sys:String>
+  <sys:String x:Key="IconBack">&#xE72B;</sys:String>
+  <sys:String x:Key="IconAccept">&#xE73E;</sys:String>
+  <sys:String x:Key="IconCancel">&#xE711;</sys:String>
+  <sys:String x:Key="IconDownload">&#xE896;</sys:String>
+  <sys:String x:Key="IconCalendar">&#xE787;</sys:String>
+  <sys:String x:Key="IconSettings">&#xE713;</sys:String>
+  <sys:String x:Key="IconCopy">&#xE8C8;</sys:String>
+  <sys:String x:Key="IconMail">&#xE715;</sys:String>
+
+</ResourceDictionary>

@@ -23,8 +23,8 @@
 | S5b | готов | ClientHandlers, OperationHandlers; сборка и сценарии через ProtocolTester проверены заказчиком |
 | S6a | готов | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборка и сценарии через ProtocolTester проверены заказчиком |
 | S6b | готов | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборка и сценарии users.* / audit.list проверены заказчиком (сервер пишет «Групп обработчиков: 13, действий: 40») |
-| S6c | выдан | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборку и запуск `smoke` выполняет человек |
-| S7a | не начат | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates |
+| S6c | готов | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборка и запуск проверены заказчиком: два прогона подряд — действий OK 40 из 40, проверок доступа 8 из 8, код выхода 0; при остановленном сервере — одна строка «Не удалось подключиться» |
+| S7a | выдан (исправлен) | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; клиент добавляется в `.slnx` командой `dotnet sln`; сборку и запуск выполняет человек |
 | S7b | не начат | Client: Buttons, Inputs, DataGrid, подключение в App.xaml |
 | S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, Hint, AppState |
 | S7d | не начат | Client: DialogService, DialogWindow, ToastService, FileDialogService, PagerControl, EmptyStateControl |
@@ -144,6 +144,14 @@
 - src/BankHub.ProtocolTester/SmokeSteps.cs (S6c; sealed partial, часть 1)
 - src/BankHub.ProtocolTester/SmokeSteps.Money.cs (S6c; часть 2)
 - src/BankHub.ProtocolTester/SmokeSteps.Staff.cs (S6c; часть 3)
+- src/BankHub.Client/BankHub.Client.csproj (S7a)
+- src/BankHub.Client/App.xaml (S7a; будет переписан в S7b, S8c, S8d)
+- src/BankHub.Client/App.xaml.cs (S7a; будет переписан в S8c, S8d)
+- src/BankHub.Client/client.settings.json (S7a)
+- src/BankHub.Client/Resources/Colors.xaml (S7a)
+- src/BankHub.Client/Resources/Icons.xaml (S7a)
+- src/BankHub.Client/Resources/Typography.xaml (S7a)
+- src/BankHub.Client/Resources/Templates.xaml (S7a; пустой словарь, дополняется на каждом подэтапе страницы или диалога)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -248,6 +256,13 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - SmokeReport.cs (sealed): `bool IsAborted`, `string AbortReason`; `static StepException Fail(string)`, `Skip(string)`; `static void Check(bool, string)` (FAIL), `Need(bool, string)` (SKIP); `void BeginSection(title, c1, c2, c3, c4)`; `Task StepAsync(string action, string role, Func<Task<string?>> body)` — печатает строку сразу; `bool PrintSummary()`; вложенный `StepException` (Message, `bool IsSkip`). Полный список действий берётся рефлексией из `ActionNames`
 - SmokeSteps (sealed partial: SmokeSteps.cs, SmokeSteps.Money.cs, SmokeSteps.Staff.cs; internal): `SmokeSteps(SmokeReport, SmokeClient ivanov, SmokeClient operatorClient, SmokeClient admin, SmokeClient client)`; `Task RunAsync()`; остальное — приватные шаги
 
+Client (S7a; namespace BankHub.Client):
+- App (public partial, Application): `OnStartup` — культура ru-RU (DefaultThread* и Current*), `FrameworkElement.LanguageProperty.OverrideMetadata` на ru-RU, затем временный `Shutdown()` (окон ещё нет; убирается в S8c)
+- Resources/Colors.xaml: для каждого цвета таблицы 10.2 пара `{Имя}Color` и `{Имя}Brush` (Primary, PrimaryDark, PrimaryLight, Accent, Navy, NavyHover, SidebarText, Background, Surface, SurfaceAlt, Border, BorderStrong, TextPrimary, TextSecondary, Success, SuccessBg, Warning, WarningBg, Danger, DangerBg, Muted, MutedBg, Overlay); градиенты `LoginGradientBrush`, `CardBynBrush`, `CardUsdBrush`, `CardEurBrush`
+- Resources/Icons.xaml: `IconFontFamily` (Segoe MDL2 Assets) и 24 строки `Icon{Имя}` (IconHome, IconBank, IconSend, IconClock, IconServices, IconDocument, IconBell, IconUser, IconUsers, IconChart, IconSearch, IconAdd, IconEdit, IconDelete, IconRefresh, IconLock, IconBack, IconAccept, IconCancel, IconDownload, IconCalendar, IconSettings, IconCopy, IconMail)
+- Resources/Typography.xaml: `AppFontFamily`; размеры `FontSizeCaption` (12), `FontSizeBody` (14), `FontSizeSubtitle` (16), `FontSizeTitle` (22), `FontSizeDisplay` (28); стили TextBlock `Caption`, `Body`, `Subtitle`, `Title`, `Display`, `PageTitle`, `SectionTitle`, `FieldLabel`, `ErrorText` (скрыт при пустом Text); стили Border `Card`, `Badge`; стиль ProgressBar `BusyProgressBar`
+- Resources/Templates.xaml: пустой словарь
+
 ## Эталоны
 
 - Обработчик сервера: Handlers/AccountHandlers.cs (S4c, проверен заказчиком)
@@ -278,6 +293,9 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - `DbSeeder.SeedAsync` добавляет все демо-данные из п. 5.2 (в том числе `operator2`) одним `SaveChangesAsync`; операции датированы «сейчас минус 2 суток», чтобы не попасть в «потрачено сегодня». Остатки счетов в сиде согласованы с `FromBalanceAfter`/`ToBalanceAfter`: Иванов BYN 2500.00, Сидорова BYN 1200.50.
 - `PasswordHasher.Verify` возвращает `false` (не бросает исключение) при любом неверном формате хеша.
 - `AccountNumberGenerator.GenerateAsync` при исчерпании 10 попыток бросает `InvalidOperationException` (это не бизнес-ошибка, клиенту уйдёт `INTERNAL_ERROR`).
+- Client (S7a): `.slnx` не переписывался (файла нет в контексте исполнителя); клиент добавляется командой `dotnet sln BankServiceHub.slnx add src/BankHub.Client/BankHub.Client.csproj`.
+- Client (S7a): ключи иконок — `Icon{Имя}` (в ТЗ заданы только имена и коды глифов); размеры текста хранятся в ресурсах `FontSize*`, чтобы в XAML страниц и стилей не было числовых литералов размеров шрифта; бейдж задаёт шрифт через `TextElement.*` на Border, цвета фона и текста назначаются в месте применения (конвертеры `StatusBackgroundConverter` / `StatusForegroundConverter`, S7c).
+- Client (S7a): `StaticResource` в `Typography.xaml` ссылается на кисти из `Colors.xaml`; порядок подключения в `App.xaml`: Colors → Icons → Typography → Templates (порядок нарушать нельзя).
 - Требование заказчика: каждый раз, когда выдаётся несколько файлов, в ответ добавляется актуальная структура корневой папки проекта (дерево с учётом всех выданных к этому моменту файлов).
 - Требование заказчика: файлы выдаются созданными (на диске, через present_files), а не текстом в чате.
 - Требование заказчика: в дереве папки проекта (которое прилагается к выдаче файлов) файлы текущего подэтапа помечаются: `← новый` для созданных, `← изменён` для переписанных ранее выданных файлов.
@@ -369,6 +387,7 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 | --- | --- | --- | --- | --- | --- |
 | 1 | S0 | CS1056 (недопустимый символ) в начале файла | При выдаче файла в начало попал текст «\xef\xbb\xbf» вместо BOM | Не вставлять BOM в текст ответа литералом; файлы `.cs` выдавать без видимых символов в начале (Visual Studio сохранит кодировку по .editorconfig) | src/BankHub.Server/Program.cs, src/BankHub.ProtocolTester/Program.cs |
 | 2 | S0 | NU1301 при `dotnet restore` для BankHub.Server (нет связи с api.nuget.org, «response ended prematurely») | Проблема сети заказчика, не кода | Устранена: восстановление и сборка всего решения проходят. Если повторится — повторить `dotnet restore`, при необходимости проверить источник пакетов (`dotnet nuget list source`), прокси/VPN | src/BankHub.Server/BankHub.Server.csproj |
+| 3 | S7a | MC6002: нераспознанный тег "x:Double" в пространстве имен http://schemas.microsoft.com/winfx/2006/xaml | В WPF нет `x:Double` (он есть только в Silverlight/UWP) | В XAML-словарях числа объявлять как `sys:Double` с `xmlns:sys="clr-namespace:System;assembly=System.Runtime"` | src/BankHub.Client/Resources/Typography.xaml |
 
 ## Решения и отклонения от ТЗ
 
@@ -413,6 +432,10 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S6c: вместо одного файла выдано шесть (SmokeClient, SmokeReport, SmokeTest, SmokeSteps из трёх частей): по п. 11.1 одна сущность на файл и размер ~300 строк. `SmokeSteps.cs` получился около 336 строк (превышение допустимого «~300» принято, дальнейшее разделение не оправдано). Типы `internal`, публичные контракты не затронуты.
 - S6c: `Program.cs` переписан целиком (допустимое переписывание: S0 → S3d → S6c); изменения — команда `smoke`, строка в `help`, код выхода 1, если последний `smoke` завершился с ошибками.
 - S6c: компиляция не проверялась в среде генерации (нет .NET SDK).
+- S7a: `BankServiceHub.slnx` не выдан (допустимое переписывание из 16.1 не использовано): вместо перезаписи неизвестного содержимого клиент добавляется командой `dotnet sln`. Если команда недоступна — вручную добавить в `<Solution>` строку `<Project Path="src/BankHub.Client/BankHub.Client.csproj" />`.
+- S7a: в `App.OnStartup` временно вызывается `Shutdown()`: без окон процесс остался бы запущенным невидимым (ShutdownMode = OnLastWindowClose). Строка удаляется в S8c.
+- S7a: `Typography.xaml` выдан повторно по ошибке MC6002 (см. «Накопленный опыт», № 3) — правка по сообщению заказчика, допустимая по правилу 7.
+- S7a: компиляция не проверялась в среде генерации (нет .NET SDK).
 
 ## Предложения (не реализованы)
 
@@ -429,13 +452,14 @@ ProtocolTester (S3d; все типы `internal`, namespace `BankHub.ProtocolTest
 - S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6b: сборка и сценарии проверены заказчиком, замечаний нет.
-- Компиляция S6c не проверялась в среде генерации (нет .NET SDK). Что проверить человеку: `dotnet build BankServiceHub.slnx`; затем `smoke` (команды и ожидаемый результат — в ответе исполнителя). Если появятся ошибки — вставить полный текст в чат, исполнитель исправит и внесёт запись в «Накопленный опыт».
+- S7a: сборка и запуск клиента ещё не проверены заказчиком (см. «Следующий шаг»).
+- S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S7a (P0, начало клиента): `src/BankHub.Client/BankHub.Client.csproj` (добавить в `BankServiceHub.slnx`), `App.xaml(.cs)` (минимальные, с культурой ru-RU), `client.settings.json`, `Resources/Colors.xaml`, `Icons.xaml`, `Typography.xaml`, `Templates.xaml` (пустой словарь).
-Зависит от: STATE.md, `BankServiceHub.slnx`, `Directory.Build.props`, `BankHub.Shared.csproj`. Разделы ТЗ: 0, 11, 2, 9.2, 10.1 (культура), 10.2 (Colors, Icons, Typography).
-Критерий: решение собирается, клиент запускается пустым окном без ошибок.
-Перед S7a человеку: собрать решение и выполнить `smoke` (S6c); при `SMOKE: OK` — подтвердить, S6c переводится в «готов».
+Подэтап S7b (P0): `Resources/Buttons.xaml`, `Inputs.xaml`, `DataGrid.xaml`, подключение их в `App.xaml` (файл выдаётся целиком, допустимое переписывание).
+Зависит от: STATE.md, `Resources/Colors.xaml`, `Resources/Typography.xaml`, `App.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.2 (стили кнопок, полей, DataGrid; правило шаблонов).
+Критерий: решение собирается, клиент запускается и завершается без ошибок.
+Перед S7b человеку: добавить клиент в решение, собрать и запустить клиент (команды в ответе S7a); при успехе S7a переводится в «готов».
