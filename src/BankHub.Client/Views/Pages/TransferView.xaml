@@ -1,0 +1,234 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.TransferView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <UserControl.Resources>
+    <!-- Вкладка-переключатель «Между своими счетами» / «Другому клиенту» (п. 10.4 ТЗ) -->
+    <Style x:Key="TransferTab" TargetType="RadioButton">
+      <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Tab"
+                    Background="Transparent"
+                    CornerRadius="8"
+                    Padding="16,8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tab" Property="Background" Value="{StaticResource BackgroundBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Tab" Property="Background" Value="{StaticResource PrimaryLightBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource PrimaryDarkBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <!-- Заголовок и прокрутку даёт оболочка; карточка по центру шириной 560 (п. 10.4 ТЗ) -->
+  <Border Style="{StaticResource Card}"
+          Width="560"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Top">
+    <StackPanel>
+
+      <!-- Форма перевода -->
+      <StackPanel Visibility="{Binding IsFormVisible, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Со счёта" />
+        <ComboBox Style="{StaticResource AppComboBox}"
+                  ItemsSource="{Binding Accounts}"
+                  SelectedItem="{Binding SelectedAccount, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock>
+                <TextBlock.Text>
+                  <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                    <Binding Path="Currency" Mode="OneWay" />
+                    <Binding Path="Number" Mode="OneWay" Converter="{x:Static infra:AccountNumberFormatter.Instance}" />
+                    <Binding Path="Balance" Mode="OneWay" Converter="{x:Static infra:MoneyConverter.Instance}" />
+                  </MultiBinding>
+                </TextBlock.Text>
+              </TextBlock>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+
+        <Border Background="{StaticResource SurfaceAltBrush}"
+                CornerRadius="10"
+                Padding="4"
+                Margin="0,16,0,0">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource TransferTab}"
+                         GroupName="TransferMode"
+                         Content="Между своими счетами"
+                         IsChecked="{Binding IsOwnTransfer, Mode=TwoWay}" />
+            <RadioButton Style="{StaticResource TransferTab}"
+                         GroupName="TransferMode"
+                         Margin="4,0,0,0"
+                         Content="Другому клиенту"
+                         IsChecked="{Binding IsExternalTransfer, Mode=TwoWay}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Между своими счетами -->
+        <StackPanel Margin="0,16,0,0"
+                    Visibility="{Binding IsOwnTransfer, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <TextBlock Style="{StaticResource FieldLabel}" Text="На счёт" />
+          <ComboBox Style="{StaticResource AppComboBox}"
+                    ItemsSource="{Binding TargetAccounts}"
+                    SelectedItem="{Binding SelectedTargetAccount, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock>
+                  <TextBlock.Text>
+                    <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                      <Binding Path="Currency" Mode="OneWay" />
+                      <Binding Path="Number" Mode="OneWay" Converter="{x:Static infra:AccountNumberFormatter.Instance}" />
+                      <Binding Path="Balance" Mode="OneWay" Converter="{x:Static infra:MoneyConverter.Instance}" />
+                    </MultiBinding>
+                  </TextBlock.Text>
+                </TextBlock>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,8,0,0"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="Нет другого счёта в этой валюте"
+                     Visibility="{Binding HasTargetAccounts, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding RecipientError}" />
+        </StackPanel>
+
+        <!-- Другому клиенту -->
+        <StackPanel Margin="0,16,0,0"
+                    Visibility="{Binding IsExternalTransfer, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Номер счёта получателя" />
+          <TextBox Style="{StaticResource AppTextBox}"
+                   CharacterCasing="Upper"
+                   MaxLength="24"
+                   Text="{Binding RecipientNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   infra:Hint.Text="BY00BSHB0000000000000000"
+                   infra:Hint.HasError="{Binding HasRecipientError}" />
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding RecipientError}" />
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Сумма" Margin="0,16,0,0" />
+        <Grid>
+          <TextBox Style="{StaticResource AppTextBox}"
+                   Padding="12,0,56,0"
+                   Text="{Binding AmountText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   infra:Hint.Text="0,00"
+                   infra:Hint.HasError="{Binding HasAmountError}" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,0,12,0"
+                     HorizontalAlignment="Right"
+                     VerticalAlignment="Center"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     IsHitTestVisible="False"
+                     Text="{Binding CurrencyText}" />
+        </Grid>
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AmountError}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding AvailableText}" />
+
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Назначение" Margin="0,16,0,0" />
+        <TextBox Style="{StaticResource AppTextBox}"
+                 MaxLength="140"
+                 Text="{Binding Purpose, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 infra:Hint.Text="Необязательно, до 140 символов"
+                 infra:Hint.HasError="{Binding HasPurposeError}" />
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PurposeError}" />
+
+        <Border Background="{StaticResource DangerBgBrush}"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,16,0,0"
+                Visibility="{Binding HasFormError, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <TextBlock Style="{StaticResource Body}"
+                     Foreground="{StaticResource DangerBrush}"
+                     TextWrapping="Wrap"
+                     Text="{Binding FormError}" />
+        </Border>
+
+        <Button Style="{StaticResource PrimaryButton}"
+                Height="44"
+                Margin="0,16,0,0"
+                Content="Выполнить перевод"
+                Command="{Binding ExecuteCommand}"
+                IsEnabled="{Binding CanSubmit}" />
+      </StackPanel>
+
+      <!-- Панель успеха -->
+      <StackPanel Visibility="{Binding IsCompleted, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+        <Border Width="72"
+                Height="72"
+                CornerRadius="36"
+                HorizontalAlignment="Center"
+                Background="{StaticResource SuccessBgBrush}">
+          <TextBlock HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     FontFamily="{StaticResource IconFontFamily}"
+                     FontSize="{StaticResource FontSizeDisplay}"
+                     Foreground="{StaticResource SuccessBrush}"
+                     Text="{StaticResource IconAccept}" />
+        </Border>
+
+        <TextBlock Style="{StaticResource Title}"
+                   Margin="0,16,0,0"
+                   HorizontalAlignment="Center"
+                   Text="Перевод выполнен" />
+
+        <TextBlock Style="{StaticResource Display}"
+                   Margin="0,8,0,0"
+                   HorizontalAlignment="Center"
+                   Text="{Binding CompletedAmountText}" />
+
+        <TextBlock Style="{StaticResource Body}"
+                   Margin="0,8,0,0"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding CompletedRecipientText}" />
+
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   HorizontalAlignment="Center"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding CompletedBalanceText}" />
+
+        <StackPanel Orientation="Horizontal"
+                    Margin="0,24,0,0"
+                    HorizontalAlignment="Center">
+          <Button Style="{StaticResource PrimaryButton}"
+                  Height="44"
+                  MinWidth="160"
+                  Content="Новый перевод"
+                  Command="{Binding NewTransferCommand}" />
+          <Button Style="{StaticResource SecondaryButton}"
+                  Height="44"
+                  MinWidth="140"
+                  Margin="8,0,0,0"
+                  Content="К истории"
+                  Command="{Binding OpenHistoryCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

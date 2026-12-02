@@ -1,0 +1,173 @@
+﻿using System.Globalization;
+using BankHub.Client.Infrastructure;
+using BankHub.Shared.Dto;
+using BankHub.Shared.Protocol;
+using BankHub.Shared.Validation;
+
+namespace BankHub.Client.ViewModels.Pages;
+
+/// <summary>
+/// Часть 2 страницы «Перевод»: проверка полей, подтверждение, отправка transfers.execute,
+/// панель успеха и переход к истории операций. Вынесена отдельным файлом по п. 11.1 ТЗ.
+/// </summary>
+public sealed partial class TransferViewModel
+{
+    private async Task ExecuteAsync()
+    {
+        ClearErrors();
+
+        if (!TryBuildRequest(out var request, out var summary))
+        {
+            return;
+        }
+
+        var confirmed = await DialogService.Instance.ConfirmAsync("Подтверждение перевода", summary, "Перевести");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await AppState.Api.TransfersExecuteAsync(request);
+            ShowSuccess(result);
+        }
+        catch (ApiException ex)
+        {
+            // Бизнес-ошибки сервера показываются плашкой над кнопкой, форма не сбрасывается (п. 10.4 ТЗ)
+            FormError = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // Проверка полей теми же Validators, что и на сервере (п. 11 ТЗ: сервер проверяет независимо)
+    private bool TryBuildRequest(out TransferRequest request, out string summary)
+    {
+        request = new TransferRequest();
+        summary = string.Empty;
+
+        if (_selectedAccount is not { } source)
+        {
+            FormError = "Выберите счёт, с которого выполняется перевод.";
+            return false;
+        }
+
+        var parsed = MoneyConverter.Instance.ConvertBack(_amountText, typeof(decimal), null, CultureInfo.InvariantCulture);
+        if (parsed is not decimal amount)
+        {
+            AmountError = "Введите сумму";
+            return false;
+        }
+
+        if (Validators.Amount(amount) is { } amountError)
+        {
+            AmountError = amountError;
+            return false;
+        }
+
+        if (Validators.Purpose(_purpose) is { } purposeError)
+        {
+            PurposeError = purposeError;
+            return false;
+        }
+
+        if (!TryResolveRecipient(source, out var recipientNumber, out var recipientText))
+        {
+            return false;
+        }
+
+        var purpose = string.IsNullOrWhiteSpace(_purpose) ? null : _purpose.Trim();
+        request = new TransferRequest
+        {
+            FromAccountId = source.Id,
+            ToAccountNumber = recipientNumber,
+            Amount = amount,
+            Purpose = purpose
+        };
+
+        summary = $"Счёт-источник: {AccountNumberFormatter.Format(source.Number)}\n"
+                  + $"Получатель: {recipientText}\n"
+                  + $"Сумма: {MoneyConverter.Format(amount, source.Currency)}\n"
+                  + $"Назначение: {purpose ?? "—"}";
+        return true;
+    }
+
+    // Получатель: свой счёт из списка или введённый номер другого клиента
+    private bool TryResolveRecipient(AccountDto source, out string number, out string text)
+    {
+        number = string.Empty;
+        text = string.Empty;
+
+        if (_isOwnTransfer)
+        {
+            if (_selectedTargetAccount is not { } target)
+            {
+                RecipientError = "Выберите счёт получателя";
+                return false;
+            }
+
+            number = target.Number;
+            text = $"свой счёт {AccountNumberFormatter.Format(target.Number)}";
+            return true;
+        }
+
+        var entered = _recipientNumber.Trim();
+        if (Validators.AccountNumber(entered) is { } numberError)
+        {
+            RecipientError = numberError;
+            return false;
+        }
+
+        if (string.Equals(entered, source.Number, StringComparison.Ordinal))
+        {
+            RecipientError = "Нельзя переводить на тот же счёт";
+            return false;
+        }
+
+        number = entered;
+        text = AccountNumberFormatter.Format(entered);
+        return true;
+    }
+
+    private void ShowSuccess(TransactionDto result)
+    {
+        CompletedAmountText = MoneyConverter.Format(result.Amount, result.Currency);
+        CompletedRecipientText = $"Получатель: {result.ToClientName ?? "—"} · {AccountNumberFormatter.Format(result.ToAccountNumber)}";
+        CompletedBalanceText = result.BalanceAfter is { } balance
+            ? $"Новый остаток: {MoneyConverter.Format(balance, result.Currency)}"
+            : string.Empty;
+        IsCompleted = true;
+    }
+
+    private void ResetForm()
+    {
+        IsCompleted = false;
+        AmountText = string.Empty;
+        Purpose = string.Empty;
+        RecipientNumber = string.Empty;
+        ClearErrors();
+        _ = ReloadAccountsQuietlyAsync();
+    }
+
+    // «К истории» открывает «Счета и операции» с этим счётом — тем же приёмом, что и главная
+    private void OpenHistory()
+    {
+        if (_selectedAccount is { } account)
+        {
+            AccountsViewModel.RequestAccount(account.Id);
+        }
+
+        foreach (var item in ShellViewModel.Current.MenuItems)
+        {
+            if (item.Title == AccountsViewModel.MenuTitle)
+            {
+                item.Command.Execute(null);
+                return;
+            }
+        }
+    }
+}
