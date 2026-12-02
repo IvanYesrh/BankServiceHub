@@ -27,7 +27,7 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// <summary>
 /// Каталог пунктов бокового меню по ролям в порядке п. 10.3 ТЗ.
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
-/// поэтому сейчас у клиента два пункта («Главная» и «Профиль»), у сотрудников — «Профиль».
+/// поэтому сейчас у клиента три пункта («Главная», «Счета и операции», «Профиль»), у сотрудников — «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
@@ -37,6 +37,7 @@ internal static class MenuCatalog
     private static readonly IReadOnlyList<MenuItemDefinition> Customer =
     [
         new("Главная", Icon("IconHome"), () => new DashboardViewModel()),
+        new(AccountsViewModel.MenuTitle, Icon("IconBank"), () => new AccountsViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 

@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Windows.Input;
 using BankHub.Client.Infrastructure;
 using BankHub.Shared.Dto;
 using BankHub.Shared.Protocol;
@@ -24,6 +25,7 @@ public sealed class DashboardViewModel : PageViewModel
         Accounts = [];
         RecentOperations = [];
         RecentNotifications = [];
+        OpenAccountsCommand = new RelayCommand(OpenAccounts);
     }
 
     /// <summary>Заголовок страницы в шапке окна.</summary>
@@ -37,6 +39,9 @@ public sealed class DashboardViewModel : PageViewModel
 
     /// <summary>Три последних уведомления.</summary>
     public ObservableCollection<NotificationDto> RecentNotifications { get; }
+
+    /// <summary>Клик по карточке счёта: переход на «Счета и операции» с выбранным счётом (п. 10.4 ТЗ).</summary>
+    public ICommand OpenAccountsCommand { get; }
 
     /// <summary>Приветствие: «Доброе утро, Иван Иванович» и т. п.</summary>
     public string Greeting
@@ -131,6 +136,25 @@ public sealed class DashboardViewModel : PageViewModel
 
         UnreadCount = unread;
         NotifyCollections();
+    }
+
+    // Страницы создаются один раз вместе с меню, поэтому переходим командой пункта меню,
+    // а выбранный счёт передаём странице через AccountsViewModel.RequestAccount
+    private static void OpenAccounts(object? parameter)
+    {
+        if (parameter is AccountDto account)
+        {
+            AccountsViewModel.RequestAccount(account.Id);
+        }
+
+        foreach (var item in ShellViewModel.Current.MenuItems)
+        {
+            if (item.Title == AccountsViewModel.MenuTitle)
+            {
+                item.Command.Execute(null);
+                return;
+            }
+        }
     }
 
     // Push приходит в UI-потоке; данные перезапрашиваются, потому что событие несёт только новый остаток

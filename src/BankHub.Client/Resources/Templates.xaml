@@ -25,6 +25,10 @@
     <pageviews:DashboardView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:AccountsViewModel}">
+    <pageviews:AccountsView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ProfileViewModel}">
     <pageviews:ProfileView />
   </DataTemplate>
