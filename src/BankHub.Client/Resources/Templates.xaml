@@ -22,6 +22,19 @@
     <authviews:RegisterView />
   </DataTemplate>
 
+  <!-- Диалоги оператора (S10a): пополнение, лимит, причина блокировки -->
+  <DataTemplate DataType="{x:Type dlgvm:DepositDialogViewModel}">
+    <dlgviews:DepositDialogView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type dlgvm:LimitDialogViewModel}">
+    <dlgviews:LimitDialogView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type dlgvm:BlockReasonDialogViewModel}">
+    <dlgviews:BlockReasonDialogView />
+  </DataTemplate>
+
   <!-- Диалог открытия счёта (S9f) -->
   <DataTemplate DataType="{x:Type dlgvm:OpenAccountDialogViewModel}">
     <dlgviews:OpenAccountDialogView />
