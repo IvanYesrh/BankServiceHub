@@ -84,6 +84,10 @@
     <pageviews:UsersView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:AuditViewModel}">
+    <pageviews:AuditView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
     <pageviews:ServicesView />
   </DataTemplate>
