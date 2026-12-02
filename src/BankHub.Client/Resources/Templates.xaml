@@ -29,6 +29,10 @@
     <pageviews:AccountsView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:TransferViewModel}">
+    <pageviews:TransferView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ProfileViewModel}">
     <pageviews:ProfileView />
   </DataTemplate>
