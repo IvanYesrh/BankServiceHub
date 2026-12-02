@@ -1,0 +1,49 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.DepositDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <StackPanel Width="420">
+
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="8"
+            Padding="16"
+            Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource Body}"
+                   FontWeight="SemiBold"
+                   Text="{Binding AccountText}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding BalanceText}" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Сумма" />
+    <Grid>
+      <TextBox Style="{StaticResource AppTextBox}"
+               Padding="12,0,56,0"
+               Text="{Binding AmountText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               infra:Hint.Text="0,00"
+               infra:Hint.HasError="{Binding HasAmountError}" />
+      <TextBlock Style="{StaticResource Caption}"
+                 Margin="0,0,12,0"
+                 HorizontalAlignment="Right"
+                 VerticalAlignment="Center"
+                 Foreground="{StaticResource TextSecondaryBrush}"
+                 IsHitTestVisible="False"
+                 Text="{Binding CurrencyText}" />
+    </Grid>
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AmountError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Примечание" Margin="0,16,0,0" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="140"
+             Text="{Binding Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Необязательно, до 140 символов"
+             infra:Hint.HasError="{Binding HasNoteError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding NoteError}" />
+  </StackPanel>
+</UserControl>

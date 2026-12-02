@@ -1,0 +1,36 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.BlockReasonDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <StackPanel Width="420">
+
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="8"
+            Padding="16"
+            Margin="0,0,0,16">
+      <TextBlock Style="{StaticResource Body}"
+                 FontWeight="SemiBold"
+                 TextWrapping="Wrap"
+                 Text="{Binding SubjectText}" />
+    </Border>
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Причина" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             Height="88"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             MaxLength="300"
+             VerticalContentAlignment="Top"
+             Padding="12,8"
+             Text="{Binding Reason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Не менее 5 символов"
+             infra:Hint.HasError="{Binding HasReasonError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ReasonError}" />
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,4,0,0"
+               Foreground="{StaticResource TextSecondaryBrush}"
+               Text="{Binding HintText}" />
+  </StackPanel>
+</UserControl>
