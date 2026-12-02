@@ -24,9 +24,9 @@
 | S6a | готов | ReportHandlers (reports.applications, reports.operations, reports.adminStats); сборка и сценарии через ProtocolTester проверены заказчиком |
 | S6b | готов | UserHandlers (sealed partial: UserHandlers.cs, UserHandlers.Access.cs), AuditHandlers — серверная часть завершена; сборка и сценарии users.* / audit.list проверены заказчиком (сервер пишет «Групп обработчиков: 13, действий: 40») |
 | S6c | готов | ProtocolTester: команда `smoke` (SmokeClient, SmokeReport, SmokeTest, SmokeSteps в трёх частях), Program.cs дополнен; сборка и запуск проверены заказчиком: два прогона подряд — действий OK 40 из 40, проверок доступа 8 из 8, код выхода 0; при остановленном сервере — одна строка «Не удалось подключиться» |
-| S7a | выдан (исправлен) | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; клиент добавляется в `.slnx` командой `dotnet sln`; сборку и запуск выполняет человек |
-| S7b | не начат | Client: Buttons, Inputs, DataGrid, подключение в App.xaml |
-| S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, Hint, AppState |
+| S7a | выдан (исправлен); результат сборки заказчиком отдельно не сообщался | Client: csproj, App (минимальный), client.settings.json, Colors, Icons, Typography, Templates; клиент добавляется в `.slnx` командой `dotnet sln`; сборку и запуск выполняет человек |
+| S7b | выдан | Client: Buttons, Inputs, DataGrid, Infrastructure/Hint.cs (перенесён из S7c по решению заказчика), App.xaml (подключение словарей); сборку и запуск выполняет человек |
+| S7c | не начат | Client Infrastructure: ViewModelBase, RelayCommand, AsyncRelayCommand, PageViewModel, DialogViewModel, PagerViewModel, Converters, AppState (Hint уже выдан в S7b) |
 | S7d | не начат | Client: DialogService, DialogWindow, ToastService, FileDialogService, PagerControl, EmptyStateControl |
 | S8a | не начат | NetworkClient, ApiClient |
 | S8b | не начат | RegisterView + RegisterViewModel |
@@ -145,13 +145,17 @@
 - src/BankHub.ProtocolTester/SmokeSteps.Money.cs (S6c; часть 2)
 - src/BankHub.ProtocolTester/SmokeSteps.Staff.cs (S6c; часть 3)
 - src/BankHub.Client/BankHub.Client.csproj (S7a)
-- src/BankHub.Client/App.xaml (S7a; будет переписан в S7b, S8c, S8d)
+- src/BankHub.Client/App.xaml (S7a; переписан в S7b: подключены Buttons, Inputs, DataGrid; будет переписан в S8c, S8d)
 - src/BankHub.Client/App.xaml.cs (S7a; будет переписан в S8c, S8d)
 - src/BankHub.Client/client.settings.json (S7a)
 - src/BankHub.Client/Resources/Colors.xaml (S7a)
 - src/BankHub.Client/Resources/Icons.xaml (S7a)
 - src/BankHub.Client/Resources/Typography.xaml (S7a)
 - src/BankHub.Client/Resources/Templates.xaml (S7a; пустой словарь, дополняется на каждом подэтапе страницы или диалога)
+- src/BankHub.Client/Resources/Buttons.xaml (S7b)
+- src/BankHub.Client/Resources/Inputs.xaml (S7b)
+- src/BankHub.Client/Resources/DataGrid.xaml (S7b)
+- src/BankHub.Client/Infrastructure/Hint.cs (S7b; по таблице 16.1 ТЗ был в S7c)
 - Пустые папки: docs/
 
 ## Индекс публичного API
@@ -262,6 +266,10 @@ Client (S7a; namespace BankHub.Client):
 - Resources/Icons.xaml: `IconFontFamily` (Segoe MDL2 Assets) и 24 строки `Icon{Имя}` (IconHome, IconBank, IconSend, IconClock, IconServices, IconDocument, IconBell, IconUser, IconUsers, IconChart, IconSearch, IconAdd, IconEdit, IconDelete, IconRefresh, IconLock, IconBack, IconAccept, IconCancel, IconDownload, IconCalendar, IconSettings, IconCopy, IconMail)
 - Resources/Typography.xaml: `AppFontFamily`; размеры `FontSizeCaption` (12), `FontSizeBody` (14), `FontSizeSubtitle` (16), `FontSizeTitle` (22), `FontSizeDisplay` (28); стили TextBlock `Caption`, `Body`, `Subtitle`, `Title`, `Display`, `PageTitle`, `SectionTitle`, `FieldLabel`, `ErrorText` (скрыт при пустом Text); стили Border `Card`, `Badge`; стиль ProgressBar `BusyProgressBar`
 - Resources/Templates.xaml: пустой словарь
+- Infrastructure/Hint.cs (S7b; static, namespace BankHub.Client.Infrastructure): присоединённые свойства `string Text` (подсказка, по умолчанию пусто), `bool HasError` (красная граница), `bool IsPasswordEmpty` (служебное, для PasswordBox ведётся автоматически через `PasswordChanged`, когда задан `Hint.Text`); `GetText/SetText`, `GetHasError/SetHasError`, `GetIsPasswordEmpty/SetIsPasswordEmpty`; поля `TextProperty`, `HasErrorProperty`, `IsPasswordEmptyProperty`
+- Resources/Buttons.xaml (S7b): стили Button `PrimaryButton`, `SecondaryButton`, `DangerButton`, `SuccessButton`, `GhostButton`, `IconButton` (36×36, содержимое — глиф `Icon*`), стиль RadioButton `NavButton`; служебные ресурсы `AppButton` (основа), `AppButtonTemplate`, `IconButtonTemplate`
+- Resources/Inputs.xaml (S7b): стили `AppTextBox`, `AppPasswordBox`, `AppComboBox`, `AppDatePicker`, `AppCheckBox`; служебные `AppTextBoxTemplate`, `AppPasswordBoxTemplate`
+- Resources/DataGrid.xaml (S7b): стиль `AppDataGrid`; служебные `AppDataGridRowStyle`, `AppDataGridCellStyle`, `AppDataGridColumnHeaderStyle`
 
 ## Эталоны
 
@@ -296,6 +304,10 @@ Client (S7a; namespace BankHub.Client):
 - Client (S7a): `.slnx` не переписывался (файла нет в контексте исполнителя); клиент добавляется командой `dotnet sln BankServiceHub.slnx add src/BankHub.Client/BankHub.Client.csproj`.
 - Client (S7a): ключи иконок — `Icon{Имя}` (в ТЗ заданы только имена и коды глифов); размеры текста хранятся в ресурсах `FontSize*`, чтобы в XAML страниц и стилей не было числовых литералов размеров шрифта; бейдж задаёт шрифт через `TextElement.*` на Border, цвета фона и текста назначаются в месте применения (конвертеры `StatusBackgroundConverter` / `StatusForegroundConverter`, S7c).
 - Client (S7a): `StaticResource` в `Typography.xaml` ссылается на кисти из `Colors.xaml`; порядок подключения в `App.xaml`: Colors → Icons → Typography → Templates (порядок нарушать нельзя).
+- Client (S7b): порядок подключения в `App.xaml`: Colors → Icons → Typography → Buttons → Inputs → DataGrid → Templates.
+- Client (S7b): все кнопки используют общий `AppButtonTemplate` (Border + ContentPresenter, радиус 8), цвета берут из свойств кнопки, а наведение и нажатие задаются триггерами стилей. Для DangerButton и SuccessButton тёмных вариантов цвета в палитре ТЗ нет: наведение показывается прозрачностью (0.9, нажатие 0.8). Отключённая кнопка — Opacity 0.5.
+- Client (S7b): `AppTextBox` и `AppPasswordBox` — полные шаблоны (Border + ScrollViewer, радиус 8, MinHeight 40, границы BorderStrong → Primary при фокусе → Danger при `Hint.HasError`). Многострочное поле получается заданием в месте применения `AcceptsReturn`, `TextWrapping`, `Height`, `VerticalContentAlignment="Top"`, `Padding`; отдельного стиля нет. `AppComboBox`, `AppDatePicker`, `AppDataGrid` стилизуются только свойствами и Row/Cell/ColumnHeader-стилями (правило шаблонов п. 10.2).
+- Client (S7b): в `AppDataGrid` выбор строки рисует `RowStyle` (PrimaryLight), ячейка при выборе остаётся прозрачной; сортировка по столбцам отключена (`CanUserSortColumns=False`), так как списки сортирует сервер; вертикальные разделители заголовков скрыты.
 - Требование заказчика: каждый раз, когда выдаётся несколько файлов, в ответ добавляется актуальная структура корневой папки проекта (дерево с учётом всех выданных к этому моменту файлов).
 - Требование заказчика: файлы выдаются созданными (на диске, через present_files), а не текстом в чате.
 - Требование заказчика: в дереве папки проекта (которое прилагается к выдаче файлов) файлы текущего подэтапа помечаются: `← новый` для созданных, `← изменён` для переписанных ранее выданных файлов.
@@ -436,6 +448,10 @@ Client (S7a; namespace BankHub.Client):
 - S7a: в `App.OnStartup` временно вызывается `Shutdown()`: без окон процесс остался бы запущенным невидимым (ShutdownMode = OnLastWindowClose). Строка удаляется в S8c.
 - S7a: `Typography.xaml` выдан повторно по ошибке MC6002 (см. «Накопленный опыт», № 3) — правка по сообщению заказчика, допустимая по правилу 7.
 - S7a: компиляция не проверялась в среде генерации (нет .NET SDK).
+- S7b: `Hint.cs` выдан в S7b, а не в S7c (по таблице 16.1 ТЗ — S7c), по решению заказчика (вариант A): `Inputs.xaml` ссылается на `Hint.Text`/`Hint.HasError`, и без класса S7b не собрался бы. В S7c `Hint.cs` не выдаётся. Сверх п. 10.2 в `Hint` добавлено служебное свойство `IsPasswordEmpty`: у `PasswordBox` нет привязываемого текста, а подсказка должна исчезать при вводе.
+- S7b: сверх списка стилей п. 10.2 добавлены служебные ресурсы (`AppButton`, `AppButtonTemplate`, `IconButtonTemplate`, `AppTextBoxTemplate`, `AppPasswordBoxTemplate`, `AppDataGridRowStyle`, `AppDataGridCellStyle`, `AppDataGridColumnHeaderStyle`); страницы и диалоги ими не пользуются напрямую.
+- S7b: `App.xaml` переписан целиком (допустимое переписывание S7a → S7b → S8c → S8d); `App.xaml.cs` не менялся.
+- S7b: компиляция не проверялась в среде генерации (нет .NET SDK); XAML проверен только на well-formedness.
 
 ## Предложения (не реализованы)
 
@@ -452,14 +468,15 @@ Client (S7a; namespace BankHub.Client):
 - S5b: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6a: сборка и сценарии через ProtocolTester проверены заказчиком, замечаний нет.
 - S6b: сборка и сценарии проверены заказчиком, замечаний нет.
-- S7a: сборка и запуск клиента ещё не проверены заказчиком (см. «Следующий шаг»).
+- S7a: сборка и запуск клиента ещё не проверены заказчиком (результат отдельно не сообщался).
+- S7b: сборка и запуск клиента ещё не проверены заказчиком. Риски: ошибки разбора XAML (MC/XDG) в Buttons/Inputs/DataGrid; вид ComboBox/DatePicker проверяется визуально на S8b/S8c.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтап S7b (P0): `Resources/Buttons.xaml`, `Inputs.xaml`, `DataGrid.xaml`, подключение их в `App.xaml` (файл выдаётся целиком, допустимое переписывание).
-Зависит от: STATE.md, `Resources/Colors.xaml`, `Resources/Typography.xaml`, `App.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.2 (стили кнопок, полей, DataGrid; правило шаблонов).
-Критерий: решение собирается, клиент запускается и завершается без ошибок.
-Перед S7b человеку: добавить клиент в решение, собрать и запустить клиент (команды в ответе S7a); при успехе S7a переводится в «готов».
+Подэтап S7c (P0): Client Infrastructure — `ViewModelBase`, `RelayCommand`, `AsyncRelayCommand`, `PageViewModel`, `DialogViewModel`, `PagerViewModel`, `Converters`, `AppState` (`Hint` уже выдан в S7b).
+Зависит от: STATE.md, файлы Shared (Enums, DTO), `Resources/Colors.xaml`. Разделы ТЗ: 0, 11, 9.2, 10.1. Контракт 9.2 ссылается на `NetworkClient`/`ApiClient` (S8a) и `ToastService` (S7d), которых ещё нет: уточнить решение по порядку выдачи перед S7c (см. ответ).
+Критерий: решение собирается.
+Перед S7c человеку: добавить файлы S7b, `dotnet build BankServiceHub.slnx`, `dotnet run --project src/BankHub.Client` (запуск и сразу завершение без ошибок); при успехе S7a и S7b переводятся в «готов».

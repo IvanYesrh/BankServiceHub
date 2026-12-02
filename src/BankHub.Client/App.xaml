@@ -7,6 +7,9 @@
         <ResourceDictionary Source="Resources/Colors.xaml" />
         <ResourceDictionary Source="Resources/Icons.xaml" />
         <ResourceDictionary Source="Resources/Typography.xaml" />
+        <ResourceDictionary Source="Resources/Buttons.xaml" />
+        <ResourceDictionary Source="Resources/Inputs.xaml" />
+        <ResourceDictionary Source="Resources/DataGrid.xaml" />
         <ResourceDictionary Source="Resources/Templates.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
