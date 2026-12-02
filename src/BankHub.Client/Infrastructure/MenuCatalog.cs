@@ -29,7 +29,7 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
 /// поэтому сейчас у клиента шесть пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
 /// «Мои заявки», «Профиль»), у оператора — «Заявки» (со счётчиком новых), «Клиенты» и «Профиль»,
-/// у администратора — «Профиль».
+/// у администратора — «Пользователи» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
@@ -59,6 +59,7 @@ internal static class MenuCatalog
     // Журнал аудита (S11b), Профиль (S9a)
     private static readonly IReadOnlyList<MenuItemDefinition> Administrator =
     [
+        new(UsersViewModel.MenuTitle, Icon("IconUsers"), () => new UsersViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 
