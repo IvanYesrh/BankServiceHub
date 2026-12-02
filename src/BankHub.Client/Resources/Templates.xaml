@@ -67,6 +67,10 @@
     <pageviews:ClientsView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:QueueViewModel}">
+    <pageviews:QueueView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
     <pageviews:ServicesView />
   </DataTemplate>
