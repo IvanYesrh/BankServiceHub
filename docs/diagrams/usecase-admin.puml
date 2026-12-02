@@ -1,0 +1,75 @@
+@startuml usecase-admin
+title Варианты использования: администратор (ВИ-31 … ВИ-38, ВИ-39)
+
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Администратор\n(Administrator)" as Admin
+actor "Сотрудник банка\n(Operator)" as Employee
+actor "Клиент банка" as Customer
+actor "Сервер" as Server
+
+rectangle "BankServiceHub — клиентское приложение" {
+  package "Доступ" {
+    usecase "ВИ-2\nВход в систему" as UC2
+    usecase "ВИ-3\nВыход из системы" as UC3
+    usecase "ВИ-4\nСмена пароля" as UC4
+  }
+  package "Пользователи" {
+    usecase "ВИ-31\nПросмотр списка пользователей" as UC31
+    usecase "ВИ-32\nСоздание сотрудника" as UC32
+    usecase "ВИ-33\nИзменение сотрудника" as UC33
+    usecase "ВИ-34\nБлокировка и разблокировка пользователя" as UC34
+    usecase "ВИ-35\nСброс пароля" as UC35
+  }
+  package "Каталог и аудит" {
+    usecase "ВИ-36\nУправление каталогом сервисов" as UC36
+    usecase "ВИ-37\nПросмотр журнала аудита" as UC37
+    usecase "ВИ-38\nСводная статистика" as UC38
+    usecase "ВИ-39\nЗавершение сессии сервером" as UC39
+  }
+}
+
+Admin --> UC2
+Admin --> UC3
+Admin --> UC4
+Admin --> UC31
+Admin --> UC32
+Admin --> UC33
+Admin --> UC34
+Admin --> UC35
+Admin --> UC36
+Admin --> UC37
+Admin --> UC38
+Server --> UC39
+
+UC32 .> UC31 : <<include>>
+UC33 .> UC31 : <<include>>
+UC34 .> UC31 : <<include>>
+UC35 .> UC31 : <<include>>
+UC34 --> Employee : сессия завершается\n(push session.terminated)
+UC34 --> Customer : сессия клиента\nзавершается
+UC36 --> Customer : каталог клиента меняется
+
+note right of UC33
+  Менять можно только сотрудников
+  (роли Operator и Administrator).
+  Свою роль изменить нельзя,
+  роль Customer назначить нельзя.
+end note
+
+note right of UC35
+  Сброс пароля завершает активные
+  сессии пользователя и обнуляет
+  счётчик неудачных попыток.
+end note
+
+note bottom of UC37
+  28 кодов действий из п. 8.7 ТЗ,
+  фильтры по периоду, логину,
+  действию и результату.
+end note
+
+@enduml

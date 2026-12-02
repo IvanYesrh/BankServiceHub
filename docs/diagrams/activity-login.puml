@@ -1,0 +1,90 @@
+@startuml activity-login
+title Алгоритм входа в систему (auth.login, п. 8.1 ТЗ)
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #3F5D7D
+
+start
+
+partition "Клиент" {
+  :Пользователь вводит логин и пароль\nна экране входа;
+
+  if (поля заполнены?) then (нет)
+    :Плашка «Введите логин и пароль»;
+    stop
+  endif
+
+  if (соединение установлено?) then (нет)
+    :ConnectAsync(host, port), таймаут 10 с;
+    if (сервер ответил?) then (нет)
+      :Плашка «Не удалось подключиться\nк серверу host:port»;
+      stop
+    endif
+  endif
+
+  :Отправка кадра\ntype = "req", action = "auth.login",\npayload = { login, password };
+}
+
+partition "Сервер: проверки" {
+  :Проверка формата логина\nи непустого пароля;
+
+  if (данные корректны?) then (нет)
+    :Ответ VALIDATION;
+    stop
+  endif
+
+  :Поиск пользователя по логину;
+
+  if (пользователь найден?) then (нет)
+    :Аудит LOGIN_FAILED;
+    :Ответ INVALID_CREDENTIALS\n«Неверный логин или пароль»;
+    stop
+  endif
+
+  if (Status = Blocked?) then (да)
+    :Ответ ACCOUNT_BLOCKED\n«Учётная запись заблокирована.\nОбратитесь в банк»;
+    stop
+  endif
+
+  if (LockedUntil > сейчас?) then (да)
+    :Ответ ACCOUNT_LOCKED\n«Вход временно заблокирован.\nПовторите через N мин.»;
+    stop
+  endif
+
+  if (пароль верен?) then (нет)
+    :FailedAttempts увеличивается на 1;
+    if (FailedAttempts достигло MaxFailedAttempts?) then (да)
+      :LockedUntil = сейчас + LockMinutes;\nFailedAttempts = 0;
+      :Аудит LOGIN_LOCKED;
+      :Ответ ACCOUNT_LOCKED;
+    else (нет)
+      :Аудит LOGIN_FAILED;
+      :Ответ INVALID_CREDENTIALS\n«Неверный логин или пароль.\nОсталось попыток: K»;
+    endif
+    stop
+  endif
+}
+
+partition "Сервер: успешный вход" {
+  :FailedAttempts = 0, LockedUntil = null;
+  :Запомнить PreviousLoginAt,\nзаписать LastLoginAt = сейчас;
+
+  if (у пользователя есть активная сессия?) then (да)
+    :Push session.terminated\n«Выполнен вход с другого устройства»;
+    :Аудит SESSION_REPLACED;
+  endif
+
+  :Создать сессию (токен GUID);
+  :Аудит LOGIN_SUCCESS;
+  :Ответ LoginResult\ntoken, user, previousLoginAt;
+}
+
+partition "Клиент" {
+  :Сохранить токен и пользователя в AppState;
+  :Тост «Добро пожаловать, Фамилия И. О.!»\nи «Последний вход: дата»;
+  :Открыть оболочку с меню роли;
+  stop
+}
+
+@enduml

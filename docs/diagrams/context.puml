@@ -1,0 +1,56 @@
+@startuml context
+title Контекстная диаграмма системы BankServiceHub
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam actorStyle awesome
+
+actor "Клиент банка\n(Customer)" as Client
+actor "Оператор банка\n(Operator)" as Operator
+actor "Администратор\n(Administrator)" as Admin
+
+rectangle "BankServiceHub" {
+  component "WPF-клиент\nBankHub.Client\n(.NET 10, MVVM)" as Wpf
+  component "TCP-сервер\nBankHub.Server\n(порт 5050)" as Server
+  component "ProtocolTester\nконсольная утилита" as Tester
+  component "Общая библиотека\nBankHub.Shared\n(DTO, протокол, валидация)" as Shared
+}
+
+database "SQL Server LocalDB\nБД «BankServiceHub»\n9 таблиц" as Db
+
+Client --> Wpf : вход, счета, переводы,\nзаявки, уведомления
+Operator --> Wpf : очередь заявок, клиенты,\nоперации, отчёты
+Admin --> Wpf : пользователи, каталог,\nаудит, статистика
+
+Wpf --> Server : TCP\n4 байта длины + JSON UTF-8
+Tester --> Server : TCP\nте же кадры
+Server --> Db : EF Core 10\nEnsureCreated + сидер
+
+Wpf ..> Shared : использует
+Server ..> Shared : использует
+Tester ..> Shared : использует
+
+note right of Db
+  Физическое удаление не используется.
+  Схема создаётся EnsureCreated,
+  пересоздание — ключ --recreate-db.
+end note
+
+note bottom of Server
+  Обслуживает несколько клиентов одновременно:
+  задача на соединение, до 200 соединений.
+  Сам отправляет push-события
+  (notification.new, balance.changed,
+  application.changed, application.created,
+  session.terminated).
+end note
+
+note top of Wpf
+  Один пользователь — одна активная сессия.
+  TLS не используется (вне объёма проекта):
+  пароль передаётся открытым текстом
+  и сразу хешируется на сервере (PBKDF2).
+end note
+
+@enduml

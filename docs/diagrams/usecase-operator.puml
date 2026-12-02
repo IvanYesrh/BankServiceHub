@@ -1,0 +1,79 @@
+@startuml usecase-operator
+title Варианты использования: оператор банка (ВИ-19 … ВИ-30, ВИ-39)
+
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Оператор банка\n(Operator)" as Operator
+actor "Клиент банка" as Customer
+actor "Сервер" as Server
+
+rectangle "BankServiceHub — клиентское приложение" {
+  package "Доступ" {
+    usecase "ВИ-2\nВход в систему" as UC2
+    usecase "ВИ-3\nВыход из системы" as UC3
+    usecase "ВИ-4\nСмена пароля" as UC4
+  }
+  package "Очередь заявок" {
+    usecase "ВИ-19\nПросмотр очереди заявок" as UC19
+    usecase "ВИ-20\nВзять заявку в работу" as UC20
+    usecase "ВИ-21\nОдобрить или отклонить заявку" as UC21
+    usecase "ВИ-30\nPush о новых заявках" as UC30
+  }
+  package "Клиенты" {
+    usecase "ВИ-22\nПоиск клиентов" as UC22
+    usecase "ВИ-23\nПросмотр карточки клиента" as UC23
+    usecase "ВИ-24\nБлокировка и разблокировка клиента" as UC24
+    usecase "ВИ-25\nПополнение счёта клиента" as UC25
+    usecase "ВИ-26\nИзменение суточного лимита" as UC26
+  }
+  package "Операции и отчёты" {
+    usecase "ВИ-27\nЖурнал операций" as UC27
+    usecase "ВИ-28\nОтчёт по заявкам" as UC28
+    usecase "ВИ-29\nОтчёт по операциям" as UC29
+    usecase "ВИ-39\nЗавершение сессии сервером" as UC39
+  }
+}
+
+Operator --> UC2
+Operator --> UC3
+Operator --> UC4
+Operator --> UC19
+Operator --> UC20
+Operator --> UC21
+Operator --> UC22
+Operator --> UC23
+Operator --> UC24
+Operator --> UC25
+Operator --> UC26
+Operator --> UC27
+Operator --> UC28
+Operator --> UC29
+Server --> UC30
+Server --> UC39
+
+UC20 .> UC19 : <<include>>
+UC21 .> UC19 : <<include>>
+UC23 .> UC22 : <<include>>
+UC24 .> UC23 : <<include>>
+UC25 .> UC23 : <<include>>
+UC26 .> UC23 : <<include>>
+UC21 --> Customer : уведомление о решении,\npush application.changed
+
+note right of UC21
+  Брать в работу можно только заявку
+  в статусе «Новая»; решение принимает
+  оператор, взявший заявку.
+  Отклонение требует комментарий
+  не короче 5 символов.
+end note
+
+note bottom of UC30
+  Push приходит оповещением в любом окне
+  без запроса со стороны клиента
+  и увеличивает счётчик в меню «Заявки».
+end note
+
+@enduml

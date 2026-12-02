@@ -1,0 +1,84 @@
+@startuml usecase-customer
+title Варианты использования: клиент банка (ВИ-1 … ВИ-18, ВИ-39)
+
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Клиент банка\n(Customer)" as Customer
+actor "Аноним" as Anonymous
+actor "Сервер" as Server
+
+rectangle "BankServiceHub — клиентское приложение" {
+  package "Регистрация и доступ" {
+    usecase "ВИ-1\nРегистрация" as UC1
+    usecase "ВИ-2\nВход в систему" as UC2
+    usecase "ВИ-3\nВыход из системы" as UC3
+    usecase "ВИ-4\nСмена пароля" as UC4
+  }
+  package "Профиль и счета" {
+    usecase "ВИ-5\nПросмотр и правка контактов" as UC5
+    usecase "ВИ-6\nПросмотр счетов и баланса" as UC6
+    usecase "ВИ-7\nИстория операций с фильтрами" as UC7
+    usecase "ВИ-8\nЭкспорт выписки в CSV" as UC8
+    usecase "ВИ-9\nПеревод между своими счетами" as UC9
+    usecase "ВИ-10\nПеревод другому клиенту" as UC10
+  }
+  package "Сервисы и заявки" {
+    usecase "ВИ-11\nПросмотр каталога сервисов" as UC11
+    usecase "ВИ-12\nПросмотр подключённых сервисов" as UC12
+    usecase "ВИ-13\nОтключение сервиса" as UC13
+    usecase "ВИ-14\nЗаявка на подключение сервиса" as UC14
+    usecase "ВИ-15\nЗаявка на открытие счёта" as UC15
+    usecase "ВИ-16\nПросмотр своих заявок" as UC16
+  }
+  package "Уведомления и сессии" {
+    usecase "ВИ-17\nПросмотр и прочтение уведомлений" as UC17
+    usecase "ВИ-18\nПолучение push-событий" as UC18
+    usecase "ВИ-39\nЗавершение сессии сервером" as UC39
+  }
+}
+
+Anonymous --> UC1
+Anonymous --> UC2
+Customer --> UC1 : может зарегистрироваться\nсо стороны входа
+Customer --> UC2
+Customer --> UC3
+Customer --> UC4
+Customer --> UC5
+Customer --> UC6
+Customer --> UC7
+Customer --> UC8
+Customer --> UC9
+Customer --> UC10
+Customer --> UC11
+Customer --> UC12
+Customer --> UC13
+Customer --> UC14
+Customer --> UC15
+Customer --> UC16
+Customer --> UC17
+Customer --> UC18
+Server --> UC39
+
+UC8 .> UC7 : <<include>>
+UC7 .> UC6 : <<include>>
+UC14 .> UC11 : <<include>>
+UC15 .> UC16 : <<include>>
+UC18 .> UC17 : <<include>>\nnotification.new
+
+note right of UC18
+  balance.changed — при переводе
+  и пополнении счёта;
+  application.changed — при решении
+  по заявке;
+  session.terminated — завершение сессии.
+end note
+
+note bottom of UC16
+  ВИ-3 … ВИ-18 выполняются только
+  в активной сессии (после ВИ-2).
+end note
+
+@enduml
