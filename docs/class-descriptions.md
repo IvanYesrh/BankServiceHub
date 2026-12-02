@@ -1,0 +1,342 @@
+# Описание ключевых классов
+
+Документ описывает девять классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+
+Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
+
+## 1. Frame — кадр протокола
+
+**Файл:** `src/BankHub.Shared/Protocol/Frame.cs`, пространство имён `BankHub.Shared.Protocol`.
+
+**Назначение:** единица обмена между клиентом и сервером. Один кадр — один запрос (`type = "req"`), один ответ (`"res"`) или одно серверное событие (`"push"`). Класс только хранит данные и умеет создавать кадры нужного вида; сериализацией занимается `Serializer`, передачей — `FrameCodec`.
+
+**Поля (константы):**
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `TypeRequest` | `private const string` = `"req"` | значение `Type` для запроса |
+| `TypeResponse` | `private const string` = `"res"` | значение `Type` для ответа |
+| `TypePush` | `private const string` = `"push"` | значение `Type` для push-события |
+
+**Свойства:**
+
+| Свойство | Тип | Назначение |
+| --- | --- | --- |
+| `Type` | `string` | тип кадра: `req`, `res`, `push` |
+| `Id` | `string?` | идентификатор запроса; в ответе совпадает с идентификатором запроса |
+| `Action` | `string?` | имя действия (только в запросе) |
+| `Event` | `string?` | имя события (только в push) |
+| `Token` | `string?` | токен сессии (в запросе, кроме `auth.login`, `auth.register`, `sys.ping`) |
+| `Ok` | `bool?` | признак успеха (только в ответе) |
+| `ErrorCode` | `string?` | код ошибки при `ok = false` |
+| `Message` | `string?` | сообщение об ошибке на русском |
+| `Payload` | `JsonElement?` | данные: параметры запроса, результат или данные события |
+
+**Конструктор:** неявный (без параметров) — объект заполняется свойствами при десериализации и в фабричных методах.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `CreateRequest(string action, object? payload, string? token)` | `Frame` | создаёт запрос с новым `Id` (GUID `N`), `Type = "req"` |
+| `CreateOk(string id, object? payload)` | `Frame` | успешный ответ с `Ok = true` |
+| `CreateError(string id, string errorCode, string message)` | `Frame` | ответ с ошибкой: `Ok = false`, `ErrorCode`, `Message` |
+| `CreatePush(string eventName, object? payload)` | `Frame` | push-кадр: `Type = "push"`, заполнено `Event` |
+| `ToPayload(object? payload)` | `JsonElement?` (private static) | превращает объект в `JsonElement` через `Serializer`; `null` остаётся `null` |
+
+**Особенности:** свойства, не относящиеся к типу кадра, остаются `null` и не пишутся в JSON (настройка сериализатора «null не пишется»). Именно поэтому один класс обслуживает все три вида кадров.
+
+## 2. FrameCodec — кодек кадров
+
+**Файл:** `src/BankHub.Shared/Protocol/FrameCodec.cs`, пространство имён `BankHub.Shared.Protocol`.
+
+**Назначение:** единственное место, где кадр превращается в байты и обратно. Формат: 4 байта длины тела в big-endian, затем тело — JSON UTF-8.
+
+**Поля:** `HeaderSize` — `private const int` = 4 (размер префикса длины).
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `WriteFrameAsync(Stream stream, Frame frame, CancellationToken ct = default)` | `Task<int>` | сериализует кадр, проверяет размер, пишет префикс и тело одним вызовом `WriteAsync`; возвращает число записанных байт |
+| `ReadFrameAsync(Stream stream, Action<int>? onBytesRead = null, CancellationToken ct = default)` | `Task<Frame?>` | читает ровно один кадр; `null` — поток корректно закрыт между кадрами; `onBytesRead` вызывается один раз после целого кадра |
+| `ReadExactAsync(Stream stream, byte[] buffer, int count, CancellationToken ct)` | `Task<bool>` (private static) | дочитывает буфер до конца; `false`, если поток закрылся до первого байта |
+
+**Исключения:** `InvalidOperationException` — кадр больше `Constants.MaxFrameBytes` при записи; `InvalidDataException` — недопустимая длина или некорректный JSON при чтении; `EndOfStreamException` — поток закрыт посреди кадра.
+
+**Особенности:** буферы берутся из `ArrayPool<byte>` и возвращаются в `finally`; тело читается с контролем длины, поэтому «мусорный» префикс не приводит к выделению гигантского массива. Оба метода используются и сервером (`ClientConnection`), и клиентом (`NetworkClient`), и утилитой `ProtocolTester`.
+
+## 3. Session — сессия пользователя
+
+**Файл:** `src/BankHub.Server/Net/Session.cs`, пространство имён `BankHub.Server.Net`.
+
+**Назначение:** данные авторизованного пользователя, привязанного к конкретному TCP-соединению. Создаётся только через `SessionManager.Create`.
+
+**Свойства:**
+
+| Свойство | Тип | Назначение |
+| --- | --- | --- |
+| `Token` | `string` (`required`) | токен сессии — GUID в формате `N` |
+| `UserId` | `int` (`required`) | идентификатор пользователя |
+| `Login` | `string` (`required`) | логин |
+| `Role` | `Role` (`required`) | роль: Customer, Operator, Administrator |
+| `FullName` | `string` (`required`) | ФИО для журналов и отчётов |
+| `ClientId` | `int?` | профиль клиента (только для роли Customer) |
+| `Connection` | `ClientConnection` (`required`) | соединение, которому принадлежит сессия |
+| `CreatedAt` | `DateTime` | время создания (UTC), по умолчанию `DateTime.UtcNow` |
+| `LastActivityAt` | `DateTime` | время последнего запроса (UTC); `sys.ping` его не обновляет |
+
+**Конструктор:** неявный; обязательные свойства задаются инициализаторами (`required`), что не даёт создать сессию без токена, роли и соединения.
+
+**Особенности:** сессия не хранит пароль и не переживает перезапуск сервера; срок жизни определяется `SessionManager` и настройками `IdleSessionMinutes`.
+
+## 4. SessionManager — хранилище сессий и рассылка событий
+
+**Файл:** `src/BankHub.Server/Net/SessionManager.cs`, пространство имён `BankHub.Server.Net`.
+
+**Назначение:** хранит активные сессии в двух индексах (по токену и по пользователю), обеспечивает правило «одна сессия на пользователя», завершает сессии с push-уведомлением и рассылает события `notification.new`, `balance.changed`, `application.changed`, `application.created`, `session.terminated`.
+
+**Поля:**
+
+| Поле | Тип | Назначение |
+| --- | --- | --- |
+| `_byToken` | `ConcurrentDictionary<string, Session>` | поиск сессии по токену |
+| `_byUserId` | `ConcurrentDictionary<int, Session>` | поиск сессии по пользователю (одна активная) |
+| `_audit` | `AuditService` | запись причин завершения сессий |
+
+**Свойства:** `Count` (`int`) — число активных сессий (используется консолью и статистикой).
+
+**Конструктор:** `SessionManager(AuditService audit)` — сервис аудита обязателен.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `Create(int userId, string login, Role role, string fullName, int? clientId, ClientConnection connection)` | `Session` | создаёт сессию, удаляя прежнюю сессию пользователя и сессию этого соединения без push; записывает в оба индекса и в `connection.Session` |
+| `GetByToken(string token)` | `Session?` | поиск по токену |
+| `GetByUserId(int userId)` | `Session?` | сессия пользователя, если он в сети |
+| `All()` | `IReadOnlyCollection<Session>` | снимок всех сессий (для команды `sessions`) |
+| `Remove(Session session)` | `void` | удаляет сессию из индексов и отвязывает от соединения |
+| `TerminateAsync(Session session, string reason, string? auditAction, bool closeConnection = false)` | `Task` | удаляет сессию, шлёт push `session.terminated` с причиной, при необходимости пишет аудит и закрывает соединение |
+| `TerminateUserAsync(int userId, string reason, string? auditAction)` | `Task` | завершает сессию пользователя, если он в сети |
+| `SendToUserAsync(int userId, string eventName, object payload)` | `Task` | push конкретному пользователю; офлайн-пользователь пропускается |
+| `SendToRoleAsync(Role role, string eventName, object payload)` | `Task` | push всем онлайн-пользователям роли (например, операторам о новой заявке) |
+| `TerminateAllAsync(string reason)` | `Task` | завершает все сессии с закрытием соединений (команда `stop`) |
+| `SafeSendAsync(Session session, Frame frame)` | `Task` (private static) | отправка push с подавлением ошибок ввода-вывода: обрыв соединения не должен ломать рассылку остальным |
+
+**Особенности:** правило «одна сессия на пользователя» реализовано в `Create`, а push о замене отправляет вызывающий код (обработчик `auth.login`) до создания новой сессии — так клиент узнаёт причину «Выполнен вход с другого устройства».
+
+## 5. ClientConnection — одно TCP-соединение
+
+**Файл:** `src/BankHub.Server/Net/ClientConnection.cs`, пространство имён `BankHub.Server.Net`.
+
+**Назначение:** обслуживает один принятый сокет: читает кадры-запросы с таймаутом, передаёт их диспетчеру, пишет ответы и push, считает байты и запросы, закрывает соединение и сообщает об этом серверу.
+
+**Поля:**
+
+| Поле | Тип | Назначение |
+| --- | --- | --- |
+| `_client` | `TcpClient` | сокет соединения |
+| `_stream` | `NetworkStream` | поток чтения и записи |
+| `_handler` | `Func<Frame, ClientConnection, Task<Frame>>` | обработчик запроса (`Dispatcher.HandleAsync`), передан делегатом |
+| `_stats` | `ServerStats` | счётчики соединений, запросов, байт |
+| `_settings` | `ServerSection` | настройки (`ReadTimeoutSeconds`) |
+| `_writeLock` | `SemaphoreSlim(1, 1)` | сериализует запись: ответы и push не перемешиваются |
+| `_cts` | `CancellationTokenSource` | отмена чтения при закрытии |
+| `_lastReceivedTicks` | `long` | время последнего кадра (UTC, тики) |
+| `_closed` | `int` | флаг закрытия (0/1), меняется через `Interlocked` |
+
+**Конструктор:** `ClientConnection(TcpClient client, Func<Frame, ClientConnection, Task<Frame>> handler, ServerStats stats, ServerSection settings)` — включает `NoDelay` и `KeepAlive`, запоминает `RemoteAddress` до закрытия сокета и генерирует короткий `Id`.
+
+**Свойства:**
+
+| Свойство | Тип | Назначение |
+| --- | --- | --- |
+| `OnClosed` | `Func<ClientConnection, Task>?` | вызывается один раз в конце `RunAsync` (сервер удаляет сессию и пишет аудит `DISCONNECT`) |
+| `Id` | `string` | короткий идентификатор для логов |
+| `RemoteAddress` | `string` | адрес клиента `ip:port` |
+| `Session` | `Session?` | сессия, созданная на этом соединении (`null` до входа) |
+| `LastReceivedAt` | `DateTime` | время последнего кадра (UTC) |
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `SendAsync(Frame frame, CancellationToken ct = default)` | `Task` | запись кадра под блокировкой; в закрытое соединение запись молча пропускается |
+| `RunAsync(CancellationToken ct)` | `Task` | цикл обработки: читает кадры, обновляет время активности, отвечает на запросы последовательно; любая ошибка ввода-вывода или протокола закрывает только это соединение |
+| `Close()` | `void` | идемпотентное закрытие: отменяет чтение и закрывает сокет |
+| `ReadWithTimeoutAsync(CancellationToken ct)` | `Task<Frame?>` (private) | чтение кадра с `CancelAfter(ReadTimeoutSeconds)` |
+| `HandleSafeAsync(Frame request)` | `Task<Frame>` (private) | вызов обработчика с подстраховкой: исключение превращается в ответ с ошибкой |
+| `NotifyClosedAsync()` | `Task` (private) | однократный вызов `OnClosed` |
+
+**Особенности:** запросы одного соединения обрабатываются строго по очереди — это упрощает порядок ответов и не мешает параллельности между соединениями. Флаг `_closed` проверяется дважды (до и после получения блокировки записи), чтобы не писать в закрытый поток.
+
+## 6. Dispatcher — маршрутизация запросов
+
+**Файл:** `src/BankHub.Server/Net/Dispatcher.cs`, пространство имён `BankHub.Server.Net`.
+
+**Назначение:** реестр действий протокола и единая точка проверок: действие известно → токен принадлежит этому соединению → роль допустима → обработчик вызывается. Все исключения превращаются в кадр-ответ, поэтому сервер не падает из-за одного запроса.
+
+**Поля:**
+
+| Поле | Тип | Назначение |
+| --- | --- | --- |
+| `_services` | `ServerServices` | сервисы, передаваемые обработчикам и контексту запроса |
+| `_routes` | `Dictionary<string, Route>` | маршруты по имени действия (`StringComparer.Ordinal`) |
+
+**Вложенный тип:** `Route(Role[]? Roles, Func<RequestContext, Task<object?>> Handler)` — `private sealed record`; `Roles = null` означает анонимный доступ.
+
+**Конструктор:** `Dispatcher(ServerServices services)`.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `Register(string action, Role[]? roles, Func<RequestContext, Task<object?>> handler)` | `void` | регистрирует действие; повторная регистрация — `InvalidOperationException` |
+| `RegisterAll(Assembly assembly)` | `void` | находит все `IHandlerGroup` в сборке, создаёт их через `Activator.CreateInstance(type, _services)` в порядке `FullName` и вызывает `Register`; пишет в лог число групп и действий |
+| `HandleAsync(Frame request, ClientConnection connection)` | `Task<Frame>` | точка входа: проверки, создание `RequestContext`, вызов обработчика, формирование `ok`/`error` |
+| `Authenticate(Frame request, ClientConnection connection)` | `Session` (private) | токен обязателен, сессия существует и `ReferenceEquals(session.Connection, connection)` |
+| `CheckRoleAsync(Session session, Role[] roles, string action, ClientConnection connection)` | `Task` (private) | при недопустимой роли пишет аудит `ACCESS_DENIED` и бросает `FORBIDDEN` |
+
+**Особенности:** после успешной авторизации обновляется `Session.LastActivityAt`; `ApiException` даёт ответ с его кодом и сообщением, любое другое исключение логируется и превращается в `INTERNAL_ERROR` «Внутренняя ошибка сервера». Регистрация обработчиков рефлексией позволяет добавить действие без правки диспетчера (п. 12 ТЗ).
+
+## 7. TransferService — перевод и пополнение
+
+**Файл:** `src/BankHub.Server/Services/TransferService.cs` и `TransferService.Helpers.cs` (`sealed partial class`), пространство имён `BankHub.Server.Services`.
+
+**Назначение:** денежные операции — перевод между счетами (п. 8.3 ТЗ) и пополнение счёта оператором (п. 8.5). Содержит все проверки, работу с транзакцией БД, повтор при конфликте версий, запись аудита и рассылку push.
+
+**Поля и константы:**
+
+| Член | Тип | Назначение |
+| --- | --- | --- |
+| `MaxAttempts` | `private const int` = 3 | число попыток при конфликте параллельного изменения |
+| `DefaultTransferPurpose` | `private const string` = «Перевод» | назначение, если клиент его не указал |
+| `DefaultDepositPurpose` | `private const string` = «Пополнение счёта» | назначение пополнения |
+| `ConflictMessage` | `private const string` | текст ошибки `CONFLICT`, если все попытки исчерпаны |
+| `Ru` | `private static readonly CultureInfo` | `ru-RU` для форматирования сумм |
+| `_s` | `ServerServices` | доступ к БД, аудиту, уведомлениям, сессиям |
+
+**Конструктор:** `TransferService(ServerServices services)`.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `TransferAsync(Session session, TransferRequest request, string ip)` | `Task<TransactionDto>` | перевод: валидация суммы, номера счёта и назначения; проверка владельца и существования счетов; запрет перевода на тот же счёт; проверка совпадения валют; в транзакции — проверка остатка и суточного лимита, изменение балансов, запись `BankTransaction`, коммит; затем аудит, push и DTO |
+| `DepositAsync(Session session, DepositRequest request, string ip)` | `Task<TransactionDto>` | пополнение: проверки суммы и счёта, увеличение баланса, запись операции `Deposit`, аудит, push клиенту, DTO |
+| `RejectAsync(Session, string ip, AccountInfo, AccountInfo, decimal, string, string reason, string code, string message)` | `Task<ApiException>` (private) | сохраняет отклонённую операцию с причиной, пишет аудит и возвращает готовое исключение для `throw await …` |
+| `LoadInfoAsync(BankDbContext db, Expression<Func<Account, bool>> predicate)` | `Task<AccountInfo?>` (private static) | читает счёт с владельцем без отслеживания |
+| `SpentTodayAsync(...)` | `Task<decimal>` (в `TransferService.Helpers.cs`) | сумма успешных переводов со счёта за текущие сутки (по локальному времени сервера) |
+| `PublishTransferAsync(...)`, `PublishDepositAsync(...)` | `Task` (private) | аудит, `balance.changed` обоим владельцам, `notification.new` получателю и инициатору |
+| `ToTransferDto(...)`, `ToDepositDto(...)` | `TransactionDto` (private static) | собирают DTO с именами сторон и маскировкой чужих ФИО |
+| `Money(decimal value)` | `string` (private static) | форматирует сумму «1 200,50» |
+| `MaskName(string fullName)` | `string` (`internal static`) | «Иванов И. И.» для показа чужих имён |
+
+**Вложенный тип:** `AccountInfo(int Id, int ClientId, int UserId, string Number, string Currency, string OwnerName)` — `private sealed record`, снимок данных счёта для проверок и DTO.
+
+**Особенности:** проверки остатка и лимита выполняются внутри транзакции по перечитанным счетам, поэтому параллельные переводы не уводят баланс в минус; при `DbUpdateConcurrencyException` (несовпадение `RowVersion`) попытка повторяется до трёх раз. Отклонённая операция сохраняется отдельной записью со статусом «Отклонена» и причиной. Действия после коммита (аудит, push) не должны превращать успешную операцию в ошибку — их сбои гасятся внутри `Publish*Async`.
+
+## 8. NetworkClient — транспорт клиента
+
+**Файл:** `src/BankHub.Client/Network/NetworkClient.cs`, пространство имён `BankHub.Client.Network`.
+
+**Назначение:** TCP-соединение клиентского приложения: подключение с таймаутом, отправка запросов с ожиданием ответа по `Id`, приём push-кадров, контроль живости через `sys.ping`, событие обрыва. Не знает о DTO и кодах ошибок — возвращает кадр как есть.
+
+**Поля и константы:**
+
+| Член | Тип | Назначение |
+| --- | --- | --- |
+| `_state` | `ConnectionState?` | текущее соединение (атомарно заменяется) |
+| `TypeResponse`, `TypePush` | `private const string` | ожидаемые типы кадров |
+| `LostMessage` | `private const string` = «Соединение с сервером потеряно» | текст ошибки обрыва |
+| `TimeoutMessage` | `private const string` = «Сервер не отвечает» | текст ошибки таймаута |
+
+**Свойства и события:**
+
+| Член | Тип | Назначение |
+| --- | --- | --- |
+| `IsConnected` | `bool` | признак живого соединения |
+| `PushReceived` | `event Action<Frame>?` | push-кадр сервера (в UI-потоке) |
+| `Disconnected` | `event Action?` | обрыв не по инициативе клиента; после `Close()` не возникает |
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `ConnectAsync(string host, int port)` | `Task` | проверяет адрес и порт, закрывает прежнее соединение, подключается с `ConnectTimeoutSeconds`, включает `NoDelay`/`KeepAlive`, запускает циклы чтения и `ping` |
+| `SendAsync(string action, object? payload, string? token)` | `Task<Frame>` | отправляет запрос и ждёт ответ до `RequestTimeoutSeconds`; при обрыве — `NETWORK_ERROR`, при таймауте — `NETWORK_TIMEOUT` |
+| `Close()` | `void` | закрывает соединение без события `Disconnected`, ожидающие запросы завершаются `NETWORK_ERROR` |
+| `Dispose()` | `void` | то же, что `Close()` |
+| `SendCoreAsync(...)`, `WriteAsync(...)` | `Task` (private) | регистрация ожидания в `Pending` и запись кадра под блокировкой |
+| `ReadLoopAsync(ConnectionState state)` | `Task` (private) | читает кадры: ответы раздаёт ожидающим по `Id`, push поднимает в `PushReceived` |
+| `Handle(ConnectionState state, Frame frame)` | `void` (private) | разбор кадра: `res` отдаётся ожидающему по `Id`, `push` поднимается в UI-поток |
+| `PingLoopAsync(ConnectionState state)` | `Task` (private) | периодический `sys.ping` для проверки живости |
+| `Abort(ConnectionState state, bool byUser)` | `void` (private static) | закрывает сокет, завершает ожидающие запросы, поднимает `Disconnected` при обрыве не пользователем |
+| `RaiseOnUi(Action action)`, `InvokeSafely(Action action)` | `void` (private static) | выполнение обработчиков в UI-потоке с защитой от исключений |
+
+**Вложенный тип:** `ConnectionState` (`private sealed class`) — сокет, поток, `CancellationTokenSource`, `SemaphoreSlim` записи, словарь `Pending` ожидающих ответов, признак `ClosedByUser`, потокобезопасное закрытие `TryClose()`.
+
+**Особенности:** ответы сопоставляются по `Frame.Id`, `type` ответа проверяется; один `NetworkClient` обслуживает всё приложение и переиспользуется при повторном входе; после закрытия ожидающие запросы не «висят», а завершаются исключением.
+
+## 9. ApiClient — типизированный API клиента
+
+**Файл:** `src/BankHub.Client/Network/ApiClient.cs`, пространство имён `BankHub.Client.Network`.
+
+**Назначение:** обёртка над `NetworkClient`: один метод на каждое из 40 действий протокола, автоматическая подстановка токена из `AppState.Token`, превращение `ok = false` в `ApiException`, разбор push-кадров в типизированные события.
+
+**Поле:** `_network` (`NetworkClient`) — транспорт, на push-кадры которого подписывается конструктор.
+
+**Конструктор:** `ApiClient(NetworkClient network)` — проверяет `null` и подписывается на `PushReceived`.
+
+**События:**
+
+| Событие | Тип данных | Когда возникает |
+| --- | --- | --- |
+| `SessionTerminated` | `SessionTerminatedEvent` | сервер завершил сессию (блокировка, вход с другого устройства, простой, остановка) |
+| `NotificationReceived` | `NotificationDto` | push `notification.new` |
+| `BalanceChanged` | `BalanceChangedEvent` | push `balance.changed` |
+| `ApplicationChanged` | `ApplicationChangedEvent` | push `application.changed` |
+| `ApplicationCreated` | `ApplicationDto` | push `application.created` (оператор) |
+
+**Методы (40, по одному на действие):**
+
+| Группа | Методы | Возвращают |
+| --- | --- | --- |
+| Система и вход | `SysPingAsync`, `AuthLoginAsync`, `AuthRegisterAsync`, `AuthLogoutAsync`, `AuthChangePasswordAsync` | `PingResult`, `LoginResult`, `UserDto`, `Task`, `Task` |
+| Профиль | `ProfileGetAsync`, `ProfileUpdateAsync` | `ClientDto` |
+| Счета | `AccountsMyAsync`, `AccountsTransactionsAsync`, `AccountsStatementAsync` | `List<AccountDto>`, `PagedResult<TransactionDto>`, `List<TransactionDto>` |
+| Деньги | `TransfersExecuteAsync`, `AccountsDepositAsync`, `AccountsSetLimitAsync` | `TransactionDto`, `TransactionDto`, `AccountDto` |
+| Сервисы | `ServicesListAsync`, `ServicesMyAsync`, `ServicesDisconnectAsync`, `ServicesSaveAsync` | `List<ServiceDto>`, `List<ClientServiceDto>`, `Task`, `ServiceDto` |
+| Заявки | `ApplicationsCreateAsync`, `ApplicationsMyAsync`, `ApplicationsQueueAsync`, `ApplicationsGetAsync`, `ApplicationsTakeInReviewAsync`, `ApplicationsDecideAsync` | `ApplicationDto`, `PagedResult<ApplicationDto>`, `ApplicationDto` |
+| Клиенты | `ClientsSearchAsync`, `ClientsGetAsync`, `ClientsSetBlockedAsync` | `PagedResult<ClientListItemDto>`, `ClientDetailDto`, `Task` |
+| Журнал и уведомления | `OperationsListAsync`, `NotificationsListAsync`, `NotificationsUnreadCountAsync`, `NotificationsMarkReadAsync`, `NotificationsMarkAllReadAsync` | `PagedResult<TransactionDto>`, `PagedResult<NotificationDto>`, `int`, `Task` |
+| Отчёты | `ReportsApplicationsAsync`, `ReportsOperationsAsync`, `ReportsAdminStatsAsync` | `ApplicationsReportDto`, `OperationsReportDto`, `AdminStatsDto` |
+| Пользователи | `UsersListAsync`, `UsersCreateAsync`, `UsersUpdateAsync`, `UsersSetBlockedAsync`, `UsersResetPasswordAsync` | `PagedResult<UserDto>`, `UserDto`, `Task` |
+| Аудит | `AuditListAsync` | `PagedResult<AuditLogDto>` |
+
+**Закрытые методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `CallAsync<T>(string action, object? payload, bool anonymous = false)` | `Task<T>` | отправляет запрос, проверяет наличие данных, десериализует; пустой или некорректный payload — `BAD_REQUEST` |
+| `ExecuteAsync(string action, object? payload)` | `Task` | действие без результата |
+| `RequestAsync(string action, object? payload, bool anonymous)` | `Task<Frame>` | подставляет токен (кроме анонимных), при `ok != true` бросает `ApiException` с кодом и текстом сервера |
+| `OnPush(Frame frame)` | `void` (private) | разбирает `Event` и поднимает соответствующее событие |
+| `Raise<T>(Frame frame, Action<T>? handler)` | `void` (private static) | десериализует данные события; ошибка одного подписчика не мешает остальным |
+
+**Особенности:** клиент нигде не работает с `Frame` напрямую — только через эти методы; коды ошибок сервера не переводятся, их текст показывается пользователю как есть (например, «Заявка взята в работу оператором Кузнецов А. В.»). Подписка на push происходит один раз в конструкторе, поэтому `ApiClient` создаётся вместе с транспортом в `AppState`.
+
+## Сводка
+
+| Класс | Слой | Где используется |
+| --- | --- | --- |
+| `Frame` | Shared / протокол | клиент, сервер, `ProtocolTester` |
+| `FrameCodec` | Shared / протокол | `ClientConnection`, `NetworkClient`, `TesterConnection` |
+| `Session` | Server / сеть | `SessionManager`, `Dispatcher` → `RequestContext`, все обработчики |
+| `SessionManager` | Server / сеть | `ServerServices`, `TcpServer`, обработчики входа и блокировки, консоль |
+| `ClientConnection` | Server / сеть | `TcpServer` (по одной задаче на соединение) |
+| `Dispatcher` | Server / сеть | `TcpServer` → `ClientConnection.RunAsync` |
+| `TransferService` | Server / бизнес-логика | `TransferHandlers`, `AccountHandlers` |
+| `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
+| `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |
