@@ -1,0 +1,172 @@
+@startuml logical-db
+title Логическая модель данных BankServiceHub
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultTextAlignment center
+
+entity "Users" as Users {
+  * Id : int <<PK>>
+  --
+  * Login : строка(20) <<UNIQUE>>
+  * PasswordHash : строка(200)
+  * Role : Role
+  * Status : UserStatus
+  * FullName : строка(100)
+  * FailedAttempts : int
+  LockedUntil : datetime?
+  * CreatedAt : datetime
+  LastLoginAt : datetime?
+}
+
+entity "Clients" as Clients {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>> UNIQUE
+  * Passport : строка(9) <<UNIQUE>>
+  * BirthDate : date
+  * Phone : строка(13) <<UNIQUE>>
+  * Email : строка(100)
+  Address : строка(200)?
+  * CreatedAt : datetime
+}
+
+entity "Services" as Services {
+  * Id : int <<PK>>
+  --
+  * Name : строка(80) <<UNIQUE>>
+  * Description : строка(500)
+  * Category : строка(30)
+  * MonthlyFee : decimal(10,2)
+  Requirements : строка(300)?
+  * IsActive : bool
+  * CreatedAt : datetime
+  * UpdatedAt : datetime
+}
+
+entity "ClientServices" as ClientServices {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK1>>
+  * ServiceId : int <<FK2>>
+  * Status : ClientServiceStatus
+  * ConnectedAt : datetime
+  DisconnectedAt : datetime?
+}
+
+entity "Accounts" as Accounts {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * Number : строка(24) <<UNIQUE>>
+  * Currency : строка(3)
+  * Balance : decimal(18,2)
+  * DailyLimit : decimal(18,2)
+  * OpenedAt : datetime
+  * RowVersion : rowversion
+}
+
+entity "Applications" as Applications {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * Type : ApplicationType
+  ServiceId : int <<FK>>
+  Currency : строка(3)?
+  ClientComment : строка(300)?
+  * Status : ApplicationStatus
+  OperatorId : int <<FK>>
+  OperatorComment : строка(300)?
+  * CreatedAt : datetime
+  * UpdatedAt : datetime
+  DecidedAt : datetime?
+}
+
+entity "Transactions" as Transactions {
+  * Id : int <<PK>>
+  --
+  * Type : TransactionType
+  FromAccountId : int <<FK>>
+  ToAccountId : int <<FK>>
+  * Amount : decimal(18,2)
+  * Currency : строка(3)
+  Purpose : строка(140)?
+  * Status : TransactionStatus
+  RejectReason : строка(100)?
+  FromBalanceAfter : decimal(18,2)?
+  ToBalanceAfter : decimal(18,2)?
+  * InitiatedByUserId : int <<FK>>
+  * CreatedAt : datetime
+}
+
+entity "Notifications" as Notifications {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>>
+  * Type : NotificationType
+  * Title : строка(100)
+  * Message : строка(400)
+  * IsRead : bool
+  * CreatedAt : datetime
+}
+
+entity "AuditLogs" as AuditLogs {
+  * Id : bigint <<PK>>
+  --
+  UserId : int <<FK>>
+  Login : строка(20)?
+  * Action : строка(40)
+  Entity : строка(30)?
+  EntityId : строка(30)?
+  Details : строка(500)?
+  * Result : AuditResult
+  * IpAddress : строка(45)
+  * CreatedAt : datetime
+}
+
+Users ||--|| Clients
+Clients ||--o{ Accounts
+Clients ||--o{ Applications
+Clients ||--o{ ClientServices
+Services ||--o{ ClientServices
+Services ||--o{ Applications
+Users ||--o{ Applications
+Accounts ||--o{ Transactions
+Accounts ||--o{ Transactions
+Users ||--o{ Transactions
+Users ||--o{ Notifications
+Users ||--o{ AuditLogs
+
+note right of ClientServices
+  Альтернативный ключ:
+  (ClientId, ServiceId)
+  при Status = «подключён» —
+  уникальный отфильтрованный
+  индекс, одно активное
+  подключение на услугу.
+end note
+
+note bottom of Accounts
+  Альтернативные ключи:
+  Number — уникален;
+  Clients.UserId, Passport, Phone,
+  Services.Name — тоже уникальны.
+end note
+
+note bottom of Transactions
+  3НФ с обоснованной денормализацией:
+  Currency — валюта на момент операции,
+  FromBalanceAfter / ToBalanceAfter —
+  остатки после операции.
+  Перевод: заданы оба счёта,
+  пополнение: только ToAccountId.
+end note
+
+note bottom of AuditLogs
+  Login — снимок логина,
+  внешний ключ UserId
+  допускает NULL (SetNull).
+end note
+
+@enduml
