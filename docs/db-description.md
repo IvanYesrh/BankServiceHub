@@ -1,0 +1,213 @@
+# Описание базы данных BankServiceHub
+
+СУБД — SQL Server (LocalDB), база `BankServiceHub`, доступ через EF Core (`BankDbContext`, создаётся на каждый запрос). Миграций нет: схема создаётся по модели (`EnsureCreated`), при изменении схемы сервер запускается с ключом `--recreate-db`.
+
+Общие правила:
+
+- все первичные ключи — простые искусственные (`int IDENTITY`), кроме `AuditLogs.Id` (`bigint`);
+- даты хранятся в UTC (`datetime2`), кроме `Clients.BirthDate` (`date`); при чтении даты получают `Kind=Utc` (ValueConverter в `BankDbContext`);
+- деньги — `decimal(18,2)`, плата за сервис — `decimal(10,2)`;
+- перечисления хранятся как `int` (значения — раздел 6.1 ТЗ);
+- все внешние ключи — `OnDelete(DeleteBehavior.Restrict)`, кроме `AuditLogs.UserId` (`SetNull`); физическое удаление в приложении не используется;
+- итоговая характеристика схемы — 3НФ с обоснованной денормализацией.
+
+Итого: 9 таблиц, около 80 столбцов.
+
+## 1. Users — пользователи системы
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор пользователя |
+| Login | nvarchar(20), NOT NULL, UNIQUE | логин для входа (4–20 символов) |
+| PasswordHash | nvarchar(200), NOT NULL | хеш PBKDF2 в формате `v1.<iterations>.<saltBase64>.<hashBase64>` |
+| Role | int, NOT NULL | роль: 1 — клиент, 2 — оператор, 3 — администратор |
+| Status | int, NOT NULL, default 1 | статус: 1 — активен, 2 — заблокирован |
+| FullName | nvarchar(100), NOT NULL | ФИО |
+| FailedAttempts | int, NOT NULL, default 0 | число неудачных попыток входа подряд |
+| LockedUntil | datetime2, NULL | до какого момента вход временно заблокирован |
+| CreatedAt | datetime2, NOT NULL | дата создания |
+| LastLoginAt | datetime2, NULL | дата последнего успешного входа |
+
+## 2. Clients — профили клиентов банка
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор клиента |
+| UserId | int, NOT NULL, FK → Users.Id, UNIQUE | пользователь, связанный с профилем (1:1) |
+| Passport | nvarchar(9), NOT NULL, UNIQUE | серия и номер паспорта (`MP1234567`) |
+| BirthDate | date, NOT NULL | дата рождения |
+| Phone | nvarchar(13), NOT NULL, UNIQUE | телефон в формате `+375XXXXXXXXX` |
+| Email | nvarchar(100), NOT NULL | адрес электронной почты |
+| Address | nvarchar(200), NULL | адрес проживания |
+| CreatedAt | datetime2, NOT NULL | дата регистрации |
+
+## 3. Services — каталог сервисов банка
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор сервиса |
+| Name | nvarchar(80), NOT NULL, UNIQUE | название (3–80 символов) |
+| Description | nvarchar(500), NOT NULL | описание (10–500 символов) |
+| Category | nvarchar(30), NOT NULL | категория из `Constants.ServiceCategories` |
+| MonthlyFee | decimal(10,2), NOT NULL, CHECK ≥ 0 | плата в BYN за месяц (0 — бесплатно) |
+| Requirements | nvarchar(300), NULL | требования к подключению |
+| IsActive | bit, NOT NULL | сервис показывается в каталоге клиента |
+| CreatedAt | datetime2, NOT NULL | дата создания |
+| UpdatedAt | datetime2, NOT NULL | дата последнего изменения |
+
+## 4. ClientServices — подключения сервисов клиентами (M:N)
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор подключения |
+| ClientId | int, NOT NULL, FK → Clients.Id | клиент |
+| ServiceId | int, NOT NULL, FK → Services.Id | сервис |
+| Status | int, NOT NULL | статус: 1 — подключён, 2 — отключён |
+| ConnectedAt | datetime2, NOT NULL | дата подключения |
+| DisconnectedAt | datetime2, NULL | дата отключения |
+
+Уникальный отфильтрованный индекс `(ClientId, ServiceId) WHERE [Status] = 1` — одновременно активным может быть только одно подключение клиента к сервису; история отключений сохраняется.
+
+## 5. Accounts — счета клиентов
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор счёта |
+| ClientId | int, NOT NULL, FK → Clients.Id | владелец счёта |
+| Number | nvarchar(24), NOT NULL, UNIQUE | номер: `BY` + 2 цифры + `BSHB` + 16 цифр |
+| Currency | nvarchar(3), NOT NULL | валюта: BYN, USD или EUR |
+| Balance | decimal(18,2), NOT NULL, CHECK ≥ 0 | баланс |
+| DailyLimit | decimal(18,2), NOT NULL, CHECK > 0 | суточный лимит расходных операций |
+| OpenedAt | datetime2, NOT NULL | дата открытия |
+| RowVersion | rowversion | версия строки для обнаружения параллельных изменений |
+
+## 6. Applications — заявки клиентов
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | номер заявки |
+| ClientId | int, NOT NULL, FK → Clients.Id | автор заявки |
+| Type | int, NOT NULL | тип: 1 — подключение сервиса, 2 — открытие счёта |
+| ServiceId | int, NULL, FK → Services.Id | сервис (для заявки на подключение) |
+| Currency | nvarchar(3), NULL | валюта (для заявки на открытие счёта) |
+| ClientComment | nvarchar(300), NULL | комментарий клиента |
+| Status | int, NOT NULL | статус: 1 — новая, 2 — на рассмотрении, 3 — одобрена, 4 — отклонена |
+| OperatorId | int, NULL, FK → Users.Id | оператор, взявший заявку в работу |
+| OperatorComment | nvarchar(300), NULL | комментарий оператора (причина отказа ≥ 5 символов) |
+| CreatedAt | datetime2, NOT NULL | дата подачи |
+| UpdatedAt | datetime2, NOT NULL | дата последнего изменения |
+| DecidedAt | datetime2, NULL | дата решения |
+
+Индекс `(Status, CreatedAt)` — выборка очереди по статусу с сортировкой по дате.
+
+## 7. Transactions — операции по счетам
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор операции |
+| Type | int, NOT NULL | тип: 1 — перевод, 2 — пополнение |
+| FromAccountId | int, NULL, FK → Accounts.Id | счёт отправителя (у пополнения NULL) |
+| ToAccountId | int, NULL, FK → Accounts.Id | счёт получателя |
+| Amount | decimal(18,2), NOT NULL, CHECK > 0 | сумма |
+| Currency | nvarchar(3), NOT NULL | валюта операции (денормализация) |
+| Purpose | nvarchar(140), NULL | назначение платежа |
+| Status | int, NOT NULL | статус: 1 — успешно, 2 — отклонена |
+| RejectReason | nvarchar(100), NULL | причина отказа |
+| FromBalanceAfter | decimal(18,2), NULL | остаток на счёте отправителя после операции (снимок) |
+| ToBalanceAfter | decimal(18,2), NULL | остаток на счёте получателя после операции (снимок) |
+| InitiatedByUserId | int, NOT NULL, FK → Users.Id | инициатор операции (клиент или сотрудник) |
+| CreatedAt | datetime2, NOT NULL | дата и время операции |
+
+Индексы `(FromAccountId, CreatedAt)` и `(ToAccountId, CreatedAt)` — выписка и история по счёту. Отклонённые операции сохраняются наравне с успешными.
+
+## 8. Notifications — уведомления пользователей
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор уведомления |
+| UserId | int, NOT NULL, FK → Users.Id | получатель |
+| Type | int, NOT NULL | тип: 1 — статус заявки, 2 — поступление, 3 — пополнение, 4 — системное |
+| Title | nvarchar(100), NOT NULL | заголовок |
+| Message | nvarchar(400), NOT NULL | текст |
+| IsRead | bit, NOT NULL, default 0 | уведомление прочитано |
+| CreatedAt | datetime2, NOT NULL | дата создания |
+
+Индекс `(UserId, IsRead)` — список уведомлений и счётчик непрочитанных.
+
+## 9. AuditLogs — журнал аудита
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | bigint, PK, IDENTITY | идентификатор записи |
+| UserId | int, NULL, FK → Users.Id (SetNull) | пользователь, если он известен |
+| Login | nvarchar(20), NULL | логин на момент события (снимок) |
+| Action | nvarchar(40), NOT NULL | код действия из `AuditActions` (28 значений) |
+| Entity | nvarchar(30), NULL | имя сущности, к которой относится действие |
+| EntityId | nvarchar(30), NULL | идентификатор сущности |
+| Details | nvarchar(500), NULL | подробности (сумма, причина, объект) |
+| Result | int, NOT NULL | результат: 1 — успешно, 2 — ошибка |
+| IpAddress | nvarchar(45), NOT NULL | IP-адрес клиента |
+| CreatedAt | datetime2, NOT NULL | дата и время события |
+
+Индекс по `CreatedAt` — выборка журнала за период.
+
+## Связи
+
+| Связь | Тип | Реализация | Правило удаления |
+| --- | --- | --- | --- |
+| Users — Clients | 1:1 | `Clients.UserId` UNIQUE | Restrict |
+| Clients — Accounts | 1:N | `Accounts.ClientId` | Restrict |
+| Clients — Applications | 1:N | `Applications.ClientId` | Restrict |
+| Clients — Services | M:N | `ClientServices` (ClientId, ServiceId) | Restrict |
+| Services — Applications | 1:N | `Applications.ServiceId` (NULL для открытия счёта) | Restrict |
+| Users — Applications | 1:N | `Applications.OperatorId` (оператор решения) | Restrict |
+| Accounts — Transactions | 1:N (дважды) | `Transactions.FromAccountId`, `Transactions.ToAccountId` | Restrict |
+| Users — Transactions | 1:N | `Transactions.InitiatedByUserId` | Restrict |
+| Users — Notifications | 1:N | `Notifications.UserId` | Restrict |
+| Users — AuditLogs | 1:N | `AuditLogs.UserId` | SetNull |
+
+## Ключи
+
+| Таблица | Первичный ключ | Тип ключа | Альтернативные ключи |
+| --- | --- | --- | --- |
+| Users | Id | простой, искусственный | Login |
+| Clients | Id | простой, искусственный | UserId, Passport, Phone |
+| Services | Id | простой, искусственный | Name |
+| ClientServices | Id | простой, искусственный | составной уникальный отфильтрованный (ClientId, ServiceId) WHERE Status = 1 |
+| Accounts | Id | простой, искусственный | Number |
+| Applications | Id | простой, искусственный | — |
+| Transactions | Id | простой, искусственный | — |
+| Notifications | Id | простой, искусственный | — |
+| AuditLogs | Id | простой, искусственный (bigint) | — |
+
+Составных первичных ключей нет: связь M:N реализована сущностью `ClientServices` с собственным ключом, потому что подключение имеет атрибуты (статус, даты) и историю.
+
+## Денормализация
+
+| Поле | Что дублирует | Зачем |
+| --- | --- | --- |
+| `Transactions.Currency` | валюту счёта | история не должна меняться при изменении справочника валют |
+| `Transactions.FromBalanceAfter` / `ToBalanceAfter` | баланс после операции | выписка и отчёты показывают состояние счёта на момент операции |
+| `AuditLogs.Login` | логин пользователя | запись аудита остаётся читаемой после переименования или удаления связи |
+| `Services.MonthlyFee` (в `ClientServices` не дублируется) | — | плата берётся из каталога на момент подключения только для отображения; изменение платы не меняет историю подключений |
+
+## Требования к проектированию БД (п. 5.1 ТЗ) и их реализация
+
+| № | Требование | Реализация |
+| --- | --- | --- |
+| 1 | Пользователи трёх ролей, логин уникален | `Users.Role`, `UNIQUE(Login)` |
+| 2 | Профиль клиента: паспорт, дата рождения, телефон, email, адрес; паспорт и телефон уникальны | `Clients`, `UNIQUE(Passport)`, `UNIQUE(Phone)` |
+| 3 | До 5 счетов в BYN, USD, EUR | `Accounts` + `Limits:MaxAccountsPerClient`, проверка валюты в `Constants.Currencies` |
+| 4 | Уникальный 24-символьный номер, баланс ≥ 0, лимит > 0 | `UNIQUE(Number)`, `CK_Accounts_Balance`, `CK_Accounts_DailyLimit` |
+| 5 | Операция фиксируется с суммой, валютой, статусом, назначением и остатками | `Transactions` + снимки остатков |
+| 6 | Отклонённые операции сохраняются с причиной | `Transactions.Status`, `RejectReason` |
+| 7 | Каталог сервисов: название, категория, описание, плата, требования, активность | `Services` |
+| 8 | Подключение и отключение сервисов с историей, одно активное подключение | `ClientServices` + отфильтрованный уникальный индекс |
+| 9 | Заявки проходят статусы и фиксируют оператора и комментарий | `Applications.Status`, `OperatorId`, `OperatorComment`, `DecidedAt` |
+| 10 | Уведомления с признаком прочтения | `Notifications.IsRead` |
+| 11 | Журнал аудита с логином, IP, результатом и временем | `AuditLogs` |
+| 12 | Обнаружение параллельных изменений, без физического удаления | `Accounts.RowVersion`, `DeleteBehavior.Restrict`, `SetNull` только для аудита |
+
+## Начальные данные
+
+`DbSeeder` выполняется, если таблица `Users` пуста: 5 пользователей (`admin`, `operator`, `operator2`, `ivanov`, `sidorova`), 3 счёта, 8 услуг каталога, 2 подключения, 2 заявки, 2 операции за двое суток до запуска, по 2 уведомления каждому клиенту. Полный перечень — п. 5.2 ТЗ и `README.md`.
