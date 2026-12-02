@@ -51,6 +51,9 @@
   <SolidColorBrush x:Key="MutedBgBrush" Color="{StaticResource MutedBgColor}" />
   <SolidColorBrush x:Key="OverlayBrush" Color="{StaticResource OverlayColor}" />
 
+  <!-- Полупрозрачная белая подложка бейджа на градиентных карточках (п. 10.4, п. 10.3) -->
+  <SolidColorBrush x:Key="CardChipBrush" Color="#33FFFFFF" />
+
   <!-- Градиенты -->
   <LinearGradientBrush x:Key="LoginGradientBrush" StartPoint="0,0" EndPoint="0,1">
     <GradientStop Color="#0F172A" Offset="0" />

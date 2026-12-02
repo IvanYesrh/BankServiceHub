@@ -1,0 +1,194 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Главная клиента (п. 10.4 ТЗ): заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <TextBlock Style="{StaticResource Title}"
+               Margin="0,0,0,24"
+               Text="{Binding Greeting}" />
+
+    <!-- Счета клиента -->
+    <ItemsControl ItemsSource="{Binding Accounts}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Width="300"
+                  Height="150"
+                  CornerRadius="16"
+                  Padding="20"
+                  Margin="0,0,16,16">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource CardBynBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Currency}" Value="USD">
+                    <Setter Property="Background" Value="{StaticResource CardUsdBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Currency}" Value="EUR">
+                    <Setter Property="Background" Value="{StaticResource CardEurBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+
+            <StackPanel>
+              <Border Style="{StaticResource Badge}"
+                      HorizontalAlignment="Left"
+                      Background="{StaticResource CardChipBrush}">
+                <TextBlock VerticalAlignment="Center"
+                           Foreground="{StaticResource SurfaceBrush}"
+                           Text="{Binding Currency}" />
+              </Border>
+
+              <TextBlock Style="{StaticResource Body}"
+                         Margin="0,8,0,0"
+                         Foreground="{StaticResource SurfaceBrush}"
+                         TextTrimming="CharacterEllipsis"
+                         Text="{Binding Number, Converter={x:Static infra:AccountNumberFormatter.Instance}}" />
+
+              <TextBlock Style="{StaticResource Display}"
+                         Margin="0,2,0,0"
+                         Foreground="{StaticResource SurfaceBrush}"
+                         Text="{Binding Balance, Converter={x:Static infra:MoneyConverter.Instance}}" />
+
+              <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                <TextBlock Style="{StaticResource Caption}"
+                           Foreground="{StaticResource SidebarTextBrush}"
+                           Text="Лимит в сутки:" />
+                <TextBlock Style="{StaticResource Caption}"
+                           Margin="4,0,0,0"
+                           Foreground="{StaticResource SidebarTextBrush}"
+                           Text="{Binding DailyLimit, Converter={x:Static infra:MoneyConverter.Instance}}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <controls:EmptyStateControl Icon="{StaticResource IconBank}"
+                                Text="Счетов пока нет. Откройте счёт в разделе «Счета и операции»."
+                                Visibility="{Binding HasAccounts, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+
+    <!-- Последние операции и уведомления -->
+    <Grid Margin="0,8,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0"
+              Style="{StaticResource Card}"
+              Margin="0,0,8,0"
+              VerticalAlignment="Top">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}"
+                     Margin="0,0,0,12"
+                     Text="Последние операции" />
+
+          <ItemsControl ItemsSource="{Binding RecentOperations}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <TextBlock Style="{StaticResource Body}"
+                               TextTrimming="CharacterEllipsis"
+                               Text="{Binding Title}" />
+                    <TextBlock Style="{StaticResource Caption}"
+                               Margin="0,2,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding DateText}" />
+                  </StackPanel>
+
+                  <TextBlock Grid.Column="1"
+                             VerticalAlignment="Center"
+                             Text="{Binding AmountText}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsIncome}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding IsRejected}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                            <Setter Property="TextDecorations" Value="Strikethrough" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <controls:EmptyStateControl Icon="{StaticResource IconClock}"
+                                      Text="Операций пока нет"
+                                      Visibility="{Binding HasOperations, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1"
+              Style="{StaticResource Card}"
+              Margin="8,0,0,0"
+              VerticalAlignment="Top">
+        <StackPanel>
+          <Grid Margin="0,0,0,12">
+            <TextBlock Style="{StaticResource SectionTitle}" Text="Уведомления" />
+
+            <Border Style="{StaticResource Badge}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource PrimaryBrush}"
+                    Visibility="{Binding HasUnread, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+              <TextBlock VerticalAlignment="Center"
+                         Foreground="{StaticResource SurfaceBrush}"
+                         Text="{Binding UnreadCount}" />
+            </Border>
+          </Grid>
+
+          <ItemsControl ItemsSource="{Binding RecentNotifications}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,0,0,12">
+                  <TextBlock Style="{StaticResource Body}"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis"
+                             Text="{Binding Title}" />
+                  <TextBlock Style="{StaticResource Caption}"
+                             Margin="0,2,0,0"
+                             Foreground="{StaticResource TextSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Text="{Binding Message}" />
+                  <TextBlock Style="{StaticResource Caption}"
+                             Margin="0,2,0,0"
+                             Foreground="{StaticResource MutedBrush}"
+                             Text="{Binding CreatedAt, Converter={x:Static infra:LocalDateConverter.Instance}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <controls:EmptyStateControl Icon="{StaticResource IconBell}"
+                                      Text="Уведомлений пока нет"
+                                      Visibility="{Binding HasNotifications, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

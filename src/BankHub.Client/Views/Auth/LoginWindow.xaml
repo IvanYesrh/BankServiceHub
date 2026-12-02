@@ -23,7 +23,7 @@
         <Border Width="72"
                 Height="72"
                 CornerRadius="36"
-                Background="#33FFFFFF"
+                Background="{StaticResource CardChipBrush}"
                 HorizontalAlignment="Left">
           <TextBlock FontFamily="{StaticResource IconFontFamily}"
                      FontSize="{StaticResource FontSizeDisplay}"
