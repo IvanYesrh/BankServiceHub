@@ -1,8 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"
-                    xmlns:authvm="clr-namespace:BankHub.Client.ViewModels.Auth"
-                    xmlns:authviews="clr-namespace:BankHub.Client.Views.Auth">
+                    xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
   <!-- Сопоставления «ViewModel → View» добавляются по мере появления страниц и диалогов -->
 
   <!-- Диалог подтверждения (DialogService.ConfirmAsync): только текст вопроса, кнопки рисует DialogWindow -->
@@ -11,10 +9,5 @@
                MaxWidth="420"
                TextWrapping="Wrap"
                Text="{Binding Message, Mode=OneWay}" />
-  </DataTemplate>
-
-  <!-- Форма регистрации (S8c): показывается в правой колонке окна входа -->
-  <DataTemplate DataType="{x:Type authvm:RegisterViewModel}">
-    <authviews:RegisterView />
   </DataTemplate>
 </ResourceDictionary>
