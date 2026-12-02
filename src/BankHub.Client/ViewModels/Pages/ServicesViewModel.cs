@@ -20,6 +20,9 @@ public sealed class ServicesViewModel : PageViewModel
     // Задержка поиска по п. 10.4 ТЗ: запрос уходит, когда пользователь перестал печатать
     private const int SearchDelayMs = 300;
 
+    // Переход с «Моих заявок» просит открыть каталог: страница создаётся один раз вместе с меню
+    private static bool _catalogRequested;
+
     private readonly AsyncRelayCommand _connectCommand;
     private readonly AsyncRelayCommand _disconnectCommand;
     private CancellationTokenSource? _searchCts;
@@ -123,9 +126,24 @@ public sealed class ServicesViewModel : PageViewModel
     /// <summary>Кнопка «Отключить» в строке «Моих сервисов».</summary>
     public ICommand DisconnectCommand => _disconnectCommand;
 
+    /// <summary>Просит открыть вкладку «Каталог» при следующем открытии страницы (кнопка «Подключить сервис»).</summary>
+    public static void RequestCatalog()
+    {
+        _catalogRequested = true;
+    }
+
     /// <summary>Загружает каталог и подключения клиента.</summary>
     public override async Task LoadAsync()
     {
+        if (_catalogRequested)
+        {
+            // Поле меняем напрямую: сеттер свойства запустил бы лишнюю перезагрузку каталога
+            _catalogRequested = false;
+            _isCatalogTab = true;
+            OnPropertyChanged(nameof(IsCatalogTab));
+            OnPropertyChanged(nameof(IsMyServicesTab));
+        }
+
         IsBusy = true;
         try
         {
