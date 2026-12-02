@@ -45,6 +45,10 @@
     <dlgviews:UserEditDialogView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type dlgvm:ServiceEditDialogViewModel}">
+    <dlgviews:ServiceEditDialogView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type dlgvm:ResetPasswordDialogViewModel}">
     <dlgviews:ResetPasswordDialogView />
   </DataTemplate>
@@ -90,6 +94,10 @@
 
   <DataTemplate DataType="{x:Type pagevm:UsersViewModel}">
     <pageviews:UsersView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:ServicesAdminViewModel}">
+    <pageviews:ServicesAdminView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:AuditViewModel}">
