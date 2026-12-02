@@ -22,6 +22,11 @@
     <authviews:RegisterView />
   </DataTemplate>
 
+  <!-- Диалог открытия счёта (S9f) -->
+  <DataTemplate DataType="{x:Type dlgvm:OpenAccountDialogViewModel}">
+    <dlgviews:OpenAccountDialogView />
+  </DataTemplate>
+
   <!-- Диалог подключения сервиса (S9e): содержимое карточки DialogWindow -->
   <DataTemplate DataType="{x:Type dlgvm:ConnectServiceDialogViewModel}">
     <dlgviews:ConnectServiceDialogView />
@@ -34,6 +39,10 @@
 
   <DataTemplate DataType="{x:Type pagevm:AccountsViewModel}">
     <pageviews:AccountsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:MyApplicationsViewModel}">
+    <pageviews:MyApplicationsView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">

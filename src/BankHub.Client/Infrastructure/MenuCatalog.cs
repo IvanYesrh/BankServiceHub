@@ -27,8 +27,8 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// <summary>
 /// Каталог пунктов бокового меню по ролям в порядке п. 10.3 ТЗ.
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
-/// поэтому сейчас у клиента пять пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
-/// «Профиль»), у сотрудников — «Профиль».
+/// поэтому сейчас у клиента шесть пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
+/// «Мои заявки», «Профиль»), у сотрудников — «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
@@ -41,6 +41,7 @@ internal static class MenuCatalog
         new(AccountsViewModel.MenuTitle, Icon("IconBank"), () => new AccountsViewModel()),
         new(TransferViewModel.MenuTitle, Icon("IconSend"), () => new TransferViewModel()),
         new(ServicesViewModel.MenuTitle, Icon("IconServices"), () => new ServicesViewModel()),
+        new(MyApplicationsViewModel.MenuTitle, Icon("IconDocument"), () => new MyApplicationsViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 
