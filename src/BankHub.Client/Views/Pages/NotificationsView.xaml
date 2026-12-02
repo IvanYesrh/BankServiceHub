@@ -1,0 +1,152 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.NotificationsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <UserControl.Resources>
+    <!-- Карточка-кнопка: фон и рамка задаются в месте применения, наведение подсвечено -->
+    <Style x:Key="NotificationCard" TargetType="Button">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Root"
+                    Background="{TemplateBinding Background}"
+                    Padding="{TemplateBinding Padding}"
+                    CornerRadius="10">
+              <ContentPresenter HorizontalAlignment="Stretch"
+                                VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{StaticResource MutedBgBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <!-- Панель страницы (п. 10.4 ТЗ): фильтр непрочитанных и отметка всех прочитанными -->
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="10"
+            Padding="16"
+            Margin="0,0,0,16">
+      <Grid>
+        <CheckBox Style="{StaticResource AppCheckBox}"
+                  VerticalAlignment="Center"
+                  Content="Только непрочитанные"
+                  IsChecked="{Binding OnlyUnread, Mode=TwoWay}" />
+
+        <Button Style="{StaticResource SecondaryButton}"
+                HorizontalAlignment="Right"
+                Height="36"
+                Padding="16,0"
+                Content="Отметить все прочитанными"
+                IsEnabled="{Binding HasUnread}"
+                Command="{Binding MarkAllReadCommand}" />
+      </Grid>
+    </Border>
+
+    <Border Style="{StaticResource Card}" Padding="8">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Command="{Binding DataContext.MarkReadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      CommandParameter="{Binding}">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource NotificationCard}">
+                    <Style.Triggers>
+                      <!-- Непрочитанное: подсветка и точка; прочитанное — обычный фон и курсор -->
+                      <DataTrigger Binding="{Binding IsRead}" Value="False">
+                        <Setter Property="Background" Value="{StaticResource PrimaryLightBrush}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsRead}" Value="True">
+                        <Setter Property="Cursor" Value="Arrow" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <Border Width="36"
+                          Height="36"
+                          CornerRadius="18"
+                          VerticalAlignment="Top"
+                          Background="{StaticResource SurfaceBrush}">
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="{StaticResource FontSizeSubtitle}"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               Text="{Binding Icon}" />
+                  </Border>
+
+                  <StackPanel Grid.Column="1" Margin="12,0,12,0">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRead}" Value="False">
+                              <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsRead}" Value="True">
+                              <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock Style="{StaticResource Body}"
+                               Margin="0,2,0,0"
+                               TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding Message}" />
+
+                    <TextBlock Style="{StaticResource Caption}"
+                               Margin="0,6,0,0"
+                               Foreground="{StaticResource MutedBrush}"
+                               Text="{Binding CreatedText}" />
+                  </StackPanel>
+
+                  <Border Grid.Column="2"
+                          Width="10"
+                          Height="10"
+                          CornerRadius="5"
+                          VerticalAlignment="Top"
+                          Margin="0,6,4,0"
+                          Background="{StaticResource PrimaryBrush}"
+                          Visibility="{Binding HasUnread, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <controls:EmptyStateControl Icon="{StaticResource IconBell}"
+                                    Text="{Binding EmptyText}"
+                                    Visibility="{Binding HasItems, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+
+        <controls:PagerControl DataContext="{Binding Pager}" Margin="16,0,16,16" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -72,6 +72,10 @@
     <pageviews:MyApplicationsView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:NotificationsViewModel}">
+    <pageviews:NotificationsView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ClientsViewModel}">
     <pageviews:ClientsView />
   </DataTemplate>
