@@ -4,6 +4,7 @@ using BankHub.Client.Infrastructure;
 using BankHub.Client.ViewModels.Dialogs;
 using BankHub.Shared;
 using BankHub.Shared.Dto;
+using BankHub.Shared.Protocol;
 
 namespace BankHub.Client.ViewModels.Pages;
 
@@ -20,15 +21,14 @@ public sealed class CardsViewModel : PageViewModel
     private readonly AsyncRelayCommand _issueCommand;
     private readonly AsyncRelayCommand _blockCommand;
     private readonly AsyncRelayCommand _unblockCommand;
-    private bool _isBusy;
 
     /// <summary>Создаёт страницу карт; список загружается при открытии.</summary>
     public CardsViewModel()
     {
         Cards = [];
-        _issueCommand = new AsyncRelayCommand(_ => IssueAsync(), _ => !IsBusy);
-        _blockCommand = new AsyncRelayCommand(parameter => BlockAsync(parameter as CardRowViewModel), _ => !IsBusy);
-        _unblockCommand = new AsyncRelayCommand(parameter => UnblockAsync(parameter as CardRowViewModel), _ => !IsBusy);
+        _issueCommand = new AsyncRelayCommand(_ => IssueAsync());
+        _blockCommand = new AsyncRelayCommand(parameter => BlockAsync(parameter as CardRowViewModel));
+        _unblockCommand = new AsyncRelayCommand(parameter => UnblockAsync(parameter as CardRowViewModel));
     }
 
     /// <inheritdoc />
@@ -36,21 +36,6 @@ public sealed class CardsViewModel : PageViewModel
 
     /// <summary>Карты клиента, сначала новые.</summary>
     public ObservableCollection<CardRowViewModel> Cards { get; }
-
-    /// <summary>Идёт запрос к серверу: кнопки недоступны.</summary>
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                _issueCommand.RaiseCanExecuteChanged();
-                _blockCommand.RaiseCanExecuteChanged();
-                _unblockCommand.RaiseCanExecuteChanged();
-            }
-        }
-    }
 
     /// <summary>Есть ли карты (иначе пустое состояние).</summary>
     public bool HasCards => Cards.Count > 0;
