@@ -13,7 +13,8 @@ namespace BankHub.Client.ViewModels.Pages;
 /// <summary>
 /// Страница «Платежи» (расширение S16h): платёж в пользу поставщика услуг по справочнику в духе ЕРИП.
 /// Форма собирает счёт списания, поставщика, лицевой счёт и сумму, а список шаблонов позволяет повторить
-/// прошлый платёж в один клик. После оплаты показывается панель успеха с квитанцией.
+/// прошлый платёж в один клик. С расширения S16i платёж можно сделать повторяющимся: сервер запоминает
+/// расписание и выполняет автоплатёж сам, клиент видит дату ближайшего списания и управляет им.
 /// </summary>
 public sealed class PaymentsViewModel : PageViewModel
 {
@@ -22,12 +23,15 @@ public sealed class PaymentsViewModel : PageViewModel
 
     private readonly AsyncRelayCommand _payCommand;
     private readonly AsyncRelayCommand _deleteTemplateCommand;
+    private readonly AsyncRelayCommand _toggleAutoPaymentCommand;
+    private readonly AsyncRelayCommand _deleteAutoPaymentCommand;
     private readonly RelayCommand _newPaymentCommand;
     private readonly AsyncRelayCommand _receiptCommand;
     private readonly List<PayeeDto> _allPayees = [];
 
     private string _search = string.Empty;
     private int _categoryIndex;
+    private int _repeatIndex;
     private PayeeDto? _selectedPayee;
     private PaymentTemplateRowViewModel? _selectedTemplate;
     private AccountDto? _selectedAccount;
@@ -47,9 +51,18 @@ public sealed class PaymentsViewModel : PageViewModel
         Accounts = [];
         Payees = [];
         Templates = [];
+        AutoPayments = [];
         CategoryFilters = ["Все категории", .. Constants.PayeeCategories];
+        RepeatFilters = ["Не повторять"];
+        foreach (var days in Constants.AutoPaymentPeriods)
+        {
+            RepeatFilters.Add($"Каждые {days} дней");
+        }
+
         _payCommand = new AsyncRelayCommand(_ => PayAsync(), _ => CanSubmit);
         _deleteTemplateCommand = new AsyncRelayCommand(parameter => DeleteTemplateAsync(parameter as PaymentTemplateRowViewModel));
+        _toggleAutoPaymentCommand = new AsyncRelayCommand(parameter => ToggleAutoPaymentAsync(parameter as AutoPaymentRowViewModel));
+        _deleteAutoPaymentCommand = new AsyncRelayCommand(parameter => DeleteAutoPaymentAsync(parameter as AutoPaymentRowViewModel));
         _newPaymentCommand = new RelayCommand(_ => ResetForm());
         _receiptCommand = new AsyncRelayCommand(_ => ShowReceiptAsync(), _ => _lastPayment is not null);
     }
@@ -65,6 +78,12 @@ public sealed class PaymentsViewModel : PageViewModel
 
     /// <summary>Шаблоны платежей клиента.</summary>
     public ObservableCollection<PaymentTemplateRowViewModel> Templates { get; }
+
+    /// <summary>Автоплатежи клиента по расписанию (расширение S16i).</summary>
+    public ObservableCollection<AutoPaymentRowViewModel> AutoPayments { get; }
+
+    /// <summary>Варианты периода автоплатежа: «Не повторять» и периоды из Constants.AutoPaymentPeriods.</summary>
+    public ObservableCollection<string> RepeatFilters { get; }
 
     /// <summary>Варианты фильтра по категории поставщика (первый — «Все категории»).</summary>
     public ObservableCollection<string> CategoryFilters { get; }
@@ -169,6 +188,29 @@ public sealed class PaymentsViewModel : PageViewModel
         set => SetProperty(ref _purpose, value ?? string.Empty);
     }
 
+    /// <summary>Индекс периода автоплатежа: 0 — платёж разовый.</summary>
+    public int RepeatIndex
+    {
+        get => _repeatIndex;
+        set
+        {
+            if (SetProperty(ref _repeatIndex, value))
+            {
+                OnPropertyChanged(nameof(RepeatHintText));
+            }
+        }
+    }
+
+    /// <summary>Период автоплатежа в днях; 0 — платёж не повторяется.</summary>
+    public int RepeatDays => _repeatIndex > 0 && _repeatIndex <= Constants.AutoPaymentPeriods.Length
+        ? Constants.AutoPaymentPeriods[_repeatIndex - 1]
+        : 0;
+
+    /// <summary>Подсказка под списком периода.</summary>
+    public string RepeatHintText => RepeatDays > 0
+        ? $"Автоплатёж каждые {RepeatDays} дней: первое списание — через {RepeatDays} дней после этого платежа."
+        : "Платёж будет разовым. Автоплатёж списывает сумму сам и приходит уведомлением.";
+
     /// <summary>Сохранить платёж как шаблон для повторов.</summary>
     public bool SaveTemplate
     {
@@ -227,6 +269,9 @@ public sealed class PaymentsViewModel : PageViewModel
     /// <summary>Есть ли шаблоны платежей (иначе пустое состояние в блоке «Мои шаблоны»).</summary>
     public bool HasTemplates => Templates.Count > 0;
 
+    /// <summary>Есть ли автоплатежи (иначе пустое состояние в блоке «Автоплатежи»).</summary>
+    public bool HasAutoPayments => AutoPayments.Count > 0;
+
     /// <summary>Кнопка «Оплатить» доступна, когда выбраны поставщик, счёт и введена сумма.</summary>
     public bool CanSubmit => !_isPaid && _selectedPayee is not null && _selectedAccount is not null
                              && !string.IsNullOrWhiteSpace(_amountText);
@@ -269,6 +314,12 @@ public sealed class PaymentsViewModel : PageViewModel
     /// <summary>Кнопка «Удалить» в строке шаблона.</summary>
     public ICommand DeleteTemplateCommand => _deleteTemplateCommand;
 
+    /// <summary>Кнопка «Включить/Выключить» в строке автоплатежа.</summary>
+    public ICommand ToggleAutoPaymentCommand => _toggleAutoPaymentCommand;
+
+    /// <summary>Кнопка «Удалить» в строке автоплатежа.</summary>
+    public ICommand DeleteAutoPaymentCommand => _deleteAutoPaymentCommand;
+
     /// <summary>Кнопка «Новый платёж» на панели успеха.</summary>
     public ICommand NewPaymentCommand => _newPaymentCommand;
 
@@ -291,6 +342,7 @@ public sealed class PaymentsViewModel : PageViewModel
             await LoadAccountsAsync();
             await LoadPayeesAsync();
             await LoadTemplatesAsync();
+            await LoadAutoPaymentsAsync();
         }
         catch (ApiException ex)
         {
@@ -403,6 +455,19 @@ public sealed class PaymentsViewModel : PageViewModel
         SelectedTemplate = Templates.FirstOrDefault(t => t.Id == keepId);
     }
 
+    private async Task LoadAutoPaymentsAsync()
+    {
+        var schedules = await AppState.Api.PaymentsSchedulesAsync();
+
+        AutoPayments.Clear();
+        foreach (var schedule in schedules)
+        {
+            AutoPayments.Add(new AutoPaymentRowViewModel(schedule, ToggleAutoPaymentAsync));
+        }
+
+        OnPropertyChanged(nameof(HasAutoPayments));
+    }
+
     // Валидация формы повторяет серверные правила, затем вызывается payments.execute
     private async Task PayAsync()
     {
@@ -441,7 +506,8 @@ public sealed class PaymentsViewModel : PageViewModel
                 PayerAccount = _payerAccount.Trim(),
                 Amount = amount,
                 Purpose = string.IsNullOrWhiteSpace(_purpose) ? null : _purpose.Trim(),
-                SaveTemplate = _saveTemplate
+                SaveTemplate = _saveTemplate,
+                RepeatDays = RepeatDays
             });
         }
         catch (ApiException ex)
@@ -459,7 +525,9 @@ public sealed class PaymentsViewModel : PageViewModel
         OnPropertyChanged(nameof(PaidPayeeText));
         OnPropertyChanged(nameof(PaidBalanceText));
         _receiptCommand.RaiseCanExecuteChanged();
-        ToastService.Instance.Success("Платёж выполнен", PaidPayeeText);
+        ToastService.Instance.Success("Платёж выполнен", RepeatDays > 0
+            ? $"{PaidPayeeText}. Автоплатёж каждые {RepeatDays} дней."
+            : PaidPayeeText);
 
         await ReloadQuietlyAsync();
     }
@@ -503,12 +571,77 @@ public sealed class PaymentsViewModel : PageViewModel
         await ReloadQuietlyAsync();
     }
 
+    // Переключение автоплатежа: payments.scheduleSave с текущим периодом и обратным признаком активности
+    private async Task ToggleAutoPaymentAsync(AutoPaymentRowViewModel? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await AppState.Api.PaymentsScheduleSaveAsync(new AutoPaymentRequest
+            {
+                Id = row.Id,
+                PeriodDays = row.Item.PeriodDays,
+                IsActive = !row.Item.IsActive
+            });
+        }
+        catch (ApiException ex)
+        {
+            ToastService.Instance.Error("Ошибка", ex.Message);
+            return;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        ToastService.Instance.Success(row.Item.IsActive ? "Автоплатёж выключен" : "Автоплатёж включён",
+            $"{row.PayeeName}: {row.AmountText} {row.PeriodText}");
+        await ReloadQuietlyAsync();
+    }
+
+    // Удаление автоплатежа: платёж больше не выполняется, история операций остаётся
+    private async Task DeleteAutoPaymentAsync(AutoPaymentRowViewModel? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        if (!await DialogService.Instance.ConfirmAsync(
+                "Удаление автоплатежа",
+                $"Удалить автоплатёж «{row.PayeeName}» ({row.AmountText} {row.PeriodText}, лицевой счёт {row.PayerAccount})?",
+                "Удалить",
+                isDanger: true))
+        {
+            return;
+        }
+
+        try
+        {
+            await AppState.Api.PaymentsScheduleDeleteAsync(new IdRequest { Id = row.Id });
+        }
+        catch (ApiException ex)
+        {
+            ToastService.Instance.Error("Ошибка", ex.Message);
+            return;
+        }
+
+        ToastService.Instance.Success("Автоплатёж удалён", row.PayeeName);
+        await ReloadQuietlyAsync();
+    }
+
     private async Task ReloadQuietlyAsync()
     {
         try
         {
             await LoadAccountsAsync();
             await LoadTemplatesAsync();
+            await LoadAutoPaymentsAsync();
         }
         catch (ApiException ex)
         {
@@ -526,6 +659,7 @@ public sealed class PaymentsViewModel : PageViewModel
         _receiptCommand.RaiseCanExecuteChanged();
         AmountText = string.Empty;
         Purpose = string.Empty;
+        RepeatIndex = 0;
         AmountError = null;
         PayerAccountError = null;
         PurposeError = null;

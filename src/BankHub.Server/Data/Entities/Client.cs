@@ -48,4 +48,7 @@ public class Client
 
     /// <summary>Шаблоны платежей клиента (расширение S16h).</summary>
     public List<PaymentTemplate> PaymentTemplates { get; set; } = [];
+
+    /// <summary>Автоплатежи по расписанию (расширение S16i).</summary>
+    public List<AutoPayment> AutoPayments { get; set; } = [];
 }

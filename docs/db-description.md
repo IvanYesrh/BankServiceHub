@@ -11,7 +11,7 @@
 - все внешние ключи — `OnDelete(DeleteBehavior.Restrict)`, кроме `AuditLogs.UserId` (`SetNull`); физическое удаление в приложении не используется;
 - итоговая характеристика схемы — 3НФ с обоснованной денормализацией.
 
-Итого: 13 таблиц, около 120 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b, `OtpCodes` из расширения S16f и справочник платежей `Payees` с шаблонами `PaymentTemplates` из расширения S16h; столбец `Notifications.Channel` добавлен расширением S16d, столбцы `Clients.Verification`, `VerifiedAt`, `VerifiedByUserId` — расширением S16g, `Transactions.PayeeId` и `Transactions.PayerAccount` — расширением S16h).
+Итого: 14 таблиц, около 130 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b, `OtpCodes` из расширения S16f и справочник платежей `Payees` с шаблонами `PaymentTemplates` из расширения S16h и автоплатежами `AutoPayments` из расширения S16i; столбец `Notifications.Channel` добавлен расширением S16d, столбцы `Clients.Verification`, `VerifiedAt`, `VerifiedByUserId` — расширением S16g, `Transactions.PayeeId` и `Transactions.PayerAccount` — расширением S16h).
 
 ## 1. Users — пользователи системы
 
@@ -238,6 +238,25 @@
 
 Уникальный индекс `(ClientId, PayeeId, PayerAccount)` — один шаблон на пару «поставщик + лицевой счёт»: повторный платёж с галочкой «Сохранить как шаблон» не создаёт дубль, а обновляет сумму и дату. Список шаблонов сортируется по `UpdatedAt`: сверху то, чем клиент пользуется чаще всего.
 
+## 14. AutoPayments — автоплатежи по расписанию (расширение S16i)
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор автоплатежа |
+| ClientId | int, NOT NULL, FK → Clients.Id | владелец расписания |
+| AccountId | int, NOT NULL, FK → Accounts.Id | счёт списания (только BYN) |
+| PayeeId | int, NOT NULL, FK → Payees.Id | поставщик услуг |
+| PayerAccount | nvarchar(30), NOT NULL | лицевой счёт плательщика у поставщика |
+| Amount | decimal(18,2), NOT NULL | сумма одного списания |
+| PeriodDays | int, NOT NULL | период повторения: 7, 14 или 30 дней (`Constants.AutoPaymentPeriods`) |
+| NextRunAt | datetime2, NOT NULL | дата ближайшего списания; после неудачи сдвигается на `RetryHours` часов |
+| LastRunAt | datetime2, NULL | дата последнего исполнения (NULL — ещё не выполнялся) |
+| LastResult | nvarchar(100), NULL | результат последнего исполнения: «Успешно» или причина отказа |
+| IsActive | bit, NOT NULL, default 1 | автоплатёж включён: планировщик его выполняет |
+| CreatedAt | datetime2, NOT NULL | дата настройки расписания |
+
+Уникальный индекс `(ClientId, PayeeId, PayerAccount)` — одно расписание на пару «поставщик + лицевой счёт»; повторная настройка обновляет сумму и период, а не создаёт дубль. Индекс `(IsActive, NextRunAt)` — выборка планировщиком (`PaymentService.RunDueAsync`): включённые автоплатежи, у которых наступил срок. Расписание не зависит от шаблона платежа: удаление шаблона не выключает автоплатёж, клиент управляет им отдельно. `LastRunAt` и `LastResult` хранят результат последней попытки, чтобы страница «Платежи» показывала состояние без обращения к журналу операций.
+
 ## Связи
 
 | Связь | Тип | Реализация | Правило удаления |
@@ -258,6 +277,9 @@
 | Payees — Transactions | 1:N | `Transactions.PayeeId` (NULL у переводов и пополнений) | Restrict |
 | Payees — PaymentTemplates | 1:N | `PaymentTemplates.PayeeId` | Restrict |
 | Clients — PaymentTemplates | 1:N | `PaymentTemplates.ClientId` | Restrict |
+| Clients — AutoPayments | 1:N | `AutoPayments.ClientId` | Restrict |
+| Accounts — AutoPayments | 1:N | `AutoPayments.AccountId` | Restrict |
+| Payees — AutoPayments | 1:N | `AutoPayments.PayeeId` | Restrict |
 
 ## Ключи
 
@@ -276,6 +298,7 @@
 | OtpCodes | Id | простой, искусственный | — |
 | Payees | Id | простой, искусственный | Code, Name |
 | PaymentTemplates | Id | простой, искусственный | составной уникальный (ClientId, PayeeId, PayerAccount) |
+| AutoPayments | Id | простой, искусственный | составной уникальный (ClientId, PayeeId, PayerAccount) |
 
 Составных первичных ключей нет: связь M:N реализована сущностью `ClientServices` с собственным ключом, потому что подключение имеет атрибуты (статус, даты) и историю.
 

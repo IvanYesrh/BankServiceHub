@@ -25,9 +25,11 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "ВИ-9\nПеревод между своими счетами" as UC9
     usecase "ВИ-10\nПеревод другому клиенту" as UC10
   }
-  package "Платежи (S16h)" {
+  package "Платежи (S16h) и автоплатежи (S16i)" {
     usecase "ВИ-41\nПлатёж поставщику услуг" as UC41
     usecase "Повторить платёж по шаблону" as UC41a
+    usecase "Настроить автоплатёж\nпо расписанию" as UC41b
+    usecase "Управлять автоплатежами\n(включить, выключить, удалить)" as UC41c
   }
   package "Сервисы и заявки" {
     usecase "ВИ-11\nПросмотр каталога сервисов" as UC11
@@ -66,7 +68,10 @@ Customer --> UC17
 Customer --> UC18
 Customer --> UC41
 Customer --> UC41a
+Customer --> UC41b
+Customer --> UC41c
 Server --> UC39
+Server --> UC41b : планировщик\nвыполняет по сроку
 
 UC8 .> UC7 : <<include>>
 UC7 .> UC6 : <<include>>
@@ -75,6 +80,8 @@ UC15 .> UC16 : <<include>>
 UC18 .> UC17 : <<include>>\nnotification.new
 UC41a .> UC41 : <<include>>
 UC41 .> UC6 : <<include>>\nвыбор счёта
+UC41b .> UC41 : <<extend>>\nRepeatDays
+UC41c .> UC41b : <<include>>
 
 note right of UC18
   balance.changed — при переводе
@@ -92,6 +99,16 @@ note right of UC41
   уведомление и квитанция.
   Шаблон — один на пару
   «поставщик + лицевой счёт».
+end note
+
+note right of UC41b
+  Расширение S16i:
+  период 7, 14 или 30 дней,
+  расписание одно на пару
+  «поставщик + лицевой счёт»;
+  планировщик повторяет платёж,
+  при отказе — повтор через сутки
+  с причиной.
 end note
 
 note bottom of UC16

@@ -65,6 +65,7 @@ internal sealed partial class SmokeSteps
         await VerificationAsync();
         await MoneyAsync();
         await PaymentsAsync();
+        await SchedulesAsync();
         await NotificationsAsync();
         await SmsAsync();
         await OtpAsync();

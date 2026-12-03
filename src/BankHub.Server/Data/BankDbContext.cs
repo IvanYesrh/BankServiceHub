@@ -46,6 +46,9 @@ public class BankDbContext : DbContext
 
     public DbSet<PaymentTemplate> PaymentTemplates => Set<PaymentTemplate>();
 
+    /// <summary>Автоплатежи по расписанию (расширение S16i).</summary>
+    public DbSet<AutoPayment> AutoPayments => Set<AutoPayment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(e =>
@@ -138,6 +141,21 @@ public class BankDbContext : DbContext
             e.HasOne(x => x.Client).WithMany(c => c.PaymentTemplates)
                 .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Payee).WithMany(p => p.Templates)
+                .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AutoPayment>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            // Один автоплатёж на пару «поставщик + лицевой счёт»: клиент настраивает периодичность, а не дубли
+            e.HasIndex(x => new { x.ClientId, x.PayeeId, x.PayerAccount }).IsUnique();
+            // Выборка планировщиком: включённые автоплатежи, у которых наступил срок
+            e.HasIndex(x => new { x.IsActive, x.NextRunAt });
+            e.HasOne(x => x.Client).WithMany(c => c.AutoPayments)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Payee).WithMany(p => p.AutoPayments)
                 .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
         });
 

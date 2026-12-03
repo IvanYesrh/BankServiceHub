@@ -187,6 +187,13 @@ package "BankHub.Server.Services" {
     + ListTemplatesAsync(session) : Task<List<PaymentTemplateDto>>
     + DeleteTemplateAsync(session, templateId, ip) : Task
     + ExecuteAsync(session, request, ip) : Task<TransactionDto>
+    + ListSchedulesAsync(session) : Task<List<AutoPaymentDto>>
+    + SaveScheduleAsync(session, request, ip) : Task<AutoPaymentDto>
+    + DeleteScheduleAsync(session, scheduleId, ip) : Task
+    + RunDueAsync(force, ct) : Task<AutoPaymentRunResult>
+  }
+  class AutoPaymentScheduler {
+    + RunAsync(ct) : Task
   }
   class PasswordHasher <<static>> {
     + {static} Hash(password) : string
@@ -210,6 +217,7 @@ package "BankHub.Server.Data" {
     + OtpCodes : DbSet<OtpCode>
     + Payees : DbSet<Payee>
     + PaymentTemplates : DbSet<PaymentTemplate>
+    + AutoPayments : DbSet<AutoPayment>
   }
   class DbSeeder <<static>>
   class User
@@ -228,6 +236,15 @@ package "BankHub.Server.Data" {
     + Code : string
     + Name : string
     + Category : string
+    + IsActive : bool
+  }
+  class AutoPayment {
+    + PayerAccount : string
+    + Amount : decimal
+    + PeriodDays : int
+    + NextRunAt : DateTime
+    + LastRunAt : DateTime?
+    + LastResult : string?
     + IsActive : bool
   }
   class PaymentTemplate {
@@ -318,6 +335,8 @@ PaymentHandlers --> PaymentService
 PaymentService --> BankDbContext
 PaymentService --> NotificationService
 PaymentService --> AuditService
+PaymentService --> AutoPayment
+AutoPaymentScheduler --> PaymentService
 ServerConsole --> SessionManager
 ServerConsole --> ServerStats
 

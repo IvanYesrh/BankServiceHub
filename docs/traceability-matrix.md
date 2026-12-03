@@ -2,7 +2,7 @@
 
 Матрица связывает пожелания заказчика, функции системы, функциональные требования и варианты использования (ВИ-n из п. 4.1 ТЗ). Используется на защите для ответа на вопрос «где в системе реализовано это пожелание» и для проверки полноты: каждое пожелание и каждый вариант использования должны иметь реализацию и способ проверки.
 
-Источники: п. 1 ТЗ («Входит в объём»), п. 4 (функции ролей), п. 4.1 (39 вариантов использования), п. 7 (40 действий протокола и 5 push-событий), п. 10 (экраны), п. 12 (нефункциональные требования), п. 13 (тест-кейсы). Расширения S16a–S16h добавляют пять действий (`clients.verify` и четыре `payments.*`), один вариант использования (ВИ-41) и тест-кейсы TC29–TC36; всего в системе 45 действий и 40 вариантов использования.
+Источники: п. 1 ТЗ («Входит в объём»), п. 4 (функции ролей), п. 4.1 (39 вариантов использования), п. 7 (40 действий протокола и 5 push-событий), п. 10 (экраны), п. 12 (нефункциональные требования), п. 13 (тест-кейсы). Расширения S16a–S16i добавляют восемь действий (`clients.verify`, четыре `payments.*` и три `payments.schedule*`), один вариант использования (ВИ-41) и тест-кейсы TC29–TC37; всего в системе 48 действий и 40 вариантов использования.
 
 Обозначения:
 
@@ -82,6 +82,7 @@
 | Ж-28 | Аудит значимых действий | Ф-16 | ФТ-28: вход, ошибки входа, выход, переводы, заявки, блокировки, изменения каталога и пользователей, отказы в доступе пишутся в `AuditLogs` с логином, IP, результатом и временем | ВИ-37 | audit.list + записи во всех обработчиках | TC26 |
 | Ж-29 | Хранение данных в БД | — | ФТ-29: 9 таблиц, 3НФ с обоснованной денормализацией, уникальные ключи, CHECK-ограничения, `rowversion` для параллельных изменений, физического удаления нет | — | — | TC9, TC18 (косвенно) |
 | Ж-31 | Платежи в пользу поставщиков услуг | Ф-21 | ФТ-31: справочник `payments.payees` отдаёт активных поставщиков с поиском по названию и коду и фильтром по категории; `payments.execute` списывает сумму со BYN-счёта клиента без комиссии, но в общий суточный лимит с переводами, требует проверенного клиента (`CLIENT_NOT_VERIFIED`), создаёт операцию типа «Платёж» с поставщиком и лицевым счётом (1–30 символов), уведомление `NotificationType.Payment`, SMS при подключённой услуге, аудит `PAYMENT`; отказ по остатку или лимиту сохраняется как отклонённая операция с аудитом `Failure`; шаблон один на пару «поставщик + лицевой счёт» (upsert при `SaveTemplate`), удаляется через `payments.templateDelete` с аудитом `PAYMENT_TEMPLATE_DELETE` | ВИ-41 | payments.payees, payments.execute, payments.templates, payments.templateDelete | TC36 |
+| Ж-32 | Автоматические платежи по расписанию | Ф-21 | ФТ-32: платёж с `RepeatDays` из `Constants.AutoPaymentPeriods` создаёт расписание на пару «поставщик + лицевой счёт» (уникальный индекс), период хранится в `AutoPayments.PeriodDays`; `payments.schedules` отдаёт расписания клиента с датой ближайшего списания и результатом последней попытки; `payments.scheduleSave` включает, выключает и меняет период, `payments.scheduleDelete` удаляет расписание; фоновый `AutoPaymentScheduler` (секция `AutoPayments`: `CheckIntervalSeconds`, `RetryHours`) и команда консоли `autopay [force]` вызывают `PaymentService.RunDueAsync`, который повторяет проверки обычного платежа (проверенный клиент, свой BYN-счёт, остаток, суточный лимит), при успехе создаёт операцию типа «Платёж», уведомление и аудит `AUTO_PAYMENT`, при отказе не списывает деньги, пишет причину в `LastResult` и переносит списание на `RetryHours`; изменения расписания пишутся в аудит `AUTO_PAYMENT_EDIT` | ВИ-41 | payments.schedules, payments.scheduleSave, payments.scheduleDelete | TC37 |
 | Ж-30 | Проверка клиента до операций | Ф-10 | ФТ-30: новый клиент регистрируется со статусом «на проверке»; до проверки сервер отклоняет переводы кодом `CLIENT_NOT_VERIFIED`; оператор подтверждает данные действием `clients.verify` (роль Operator), статусы видны в списке и карточке, в журнале — `CLIENT_VERIFY` | ВИ-40 | clients.verify, clients.search, clients.get, transfers.execute | TC35 |
 
 ## 3. Обратная трассировка: варианты использования
@@ -167,6 +168,9 @@
 | 41b | payments.execute (S16h) | ВИ-41 | Ж-31 |
 | 41c | payments.templates (S16h) | ВИ-41 | Ж-31 |
 | 41d | payments.templateDelete (S16h) | ВИ-41 | Ж-31 |
+| 42a | payments.schedules (S16i) | ВИ-41 | Ж-32 |
+| 42b | payments.scheduleSave (S16i) | ВИ-41 | Ж-32 |
+| 42c | payments.scheduleDelete (S16i) | ВИ-41 | Ж-32 |
 | 27 | operations.list | ВИ-27 | Ж-18 |
 | 28 | notifications.list | ВИ-17 | Ж-12 |
 | 29 | notifications.unreadCount | ВИ-17 | Ж-12 |
@@ -182,7 +186,7 @@
 | 39 | users.resetPassword | ВИ-35 | Ж-20 |
 | 40 | audit.list | ВИ-37 | Ж-22 |
 
-Все 40 действий из п. 7 ТЗ покрыты; действия `clients.verify` (S16g) и `payments.payees`/`payments.execute`/`payments.templates`/`payments.templateDelete` (S16h) добавлены расширениями сверх ТЗ (всего 45 действий). Push-события: `session.terminated` — ВИ-39 (Ж-24), `notification.new` и `balance.changed` — ВИ-17, ВИ-18 (Ж-7, Ж-12), `application.changed` — ВИ-16, ВИ-18 (Ж-11, Ж-13), `application.created` — ВИ-30 (Ж-13).
+Все 40 действий из п. 7 ТЗ покрыты; действия `clients.verify` (S16g), `payments.payees`/`payments.execute`/`payments.templates`/`payments.templateDelete` (S16h) и `payments.schedules`/`payments.scheduleSave`/`payments.scheduleDelete` (S16i) добавлены расширениями сверх ТЗ (всего 48 действий). Push-события: `session.terminated` — ВИ-39 (Ж-24), `notification.new` и `balance.changed` — ВИ-17, ВИ-18 (Ж-7, Ж-12), `application.changed` — ВИ-16, ВИ-18 (Ж-11, Ж-13), `application.created` — ВИ-30 (Ж-13).
 
 ## 5. Нефункциональные требования (п. 12 ТЗ)
 
@@ -220,5 +224,5 @@
 | S16f | Одноразовые коды на крупный перевод | Таблица `OtpCodes`, `OtpService` (выдача, проверка, попытки, срок), `ErrorCodes.OtpRequired`, `AuditActions.OtpIssue`/`OtpSuccess`/`OtpFailed`, `NotificationType.Otp`, `TransferRequest.Code`, `PingResult.OtpThreshold`, секция `Otp` в настройках, `NotificationService.SendSecuritySmsAsync`, диалог «Подтверждение операции» | TC34 | выдан |
 | S16g | Проверка клиента (KYC) | `ClientStatus` (`Clients.Verification`, `VerifiedAt`, `VerifiedByUserId`), `clients.verify`, `ErrorCodes.ClientNotVerified`, `AuditActions.ClientVerify`, уведомление о проверке, бейдж и плашка в профиле, фильтр «На проверке» у оператора | TC35 | готов |
 | S16h | Платежи третьим лицам (справочник поставщиков) | `TransactionType.Payment`, `NotificationType.Payment`, `AuditActions.Payment`/`PaymentTemplateDelete`, таблицы `Payees` и `PaymentTemplates`, `Transactions.PayeeId`/`PayerAccount`, `PaymentService`, действия `payments.*`, страница «Платежи», диалог «Квитанция о платеже», `Validators.PayerAccount`, `Constants.PayeeCategories`, `CurrencySum.PaymentsCount`/`PaymentsSum` | TC36 | готов |
-| S16i | Автоплатежи по расписанию | план: расписание + планировщик S16b | план | не начат |
+| S16i | Автоплатежи по расписанию | `PaymentRequest.RepeatDays`, таблица `AutoPayments` (`PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`), `AutoPaymentDto`/`AutoPaymentRequest`, `Constants.AutoPaymentPeriods`/`AutoPaymentRetryHours`, `AuditActions.AutoPayment`/`AutoPaymentEdit`, `PaymentService.ListSchedulesAsync`/`SaveScheduleAsync`/`DeleteScheduleAsync`/`RunDueAsync`, `AutoPaymentScheduler`, секция `AutoPayments` в настройках, команда консоли `autopay [force]`, блок «Автоплатежи» и список «Повторять платёж» на странице «Платежи» | TC37 | готов |
 | S16j | Виртуальная карта | план: `Card` | план | не начат |

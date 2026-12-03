@@ -96,6 +96,22 @@ entity "Шаблон платежа\nPaymentTemplates" as PaymentTemplates {
   * UpdatedAt : дата-время
 }
 
+entity "Автоплатёж\nAutoPayments" as AutoPayments {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * AccountId : int <<FK>>
+  * PayeeId : int <<FK>>
+  * PayerAccount : строка
+  * Amount : деньги
+  * PeriodDays : int
+  * NextRunAt : дата-время
+  LastRunAt : дата-время
+  LastResult : строка
+  * IsActive : логический
+  CreatedAt : дата-время
+}
+
 entity "Счёт\nAccounts" as Accounts {
   * Id : int <<PK>>
   --
@@ -183,6 +199,9 @@ Transactions ||--o{ ServiceCharges : "оплачивает"
 Payees ||--o{ Transactions : "получает платёж"
 Payees ||--o{ PaymentTemplates : "шаблон услуги"
 Clients ||--o{ PaymentTemplates : "хранит"
+Payees ||--o{ AutoPayments : "регулярный платёж"
+Clients ||--o{ AutoPayments : "настраивает"
+Accounts ||--o{ AutoPayments : "списывается"
 
 note bottom of Transactions
   Денормализация: Currency дублирует валюту счёта,
@@ -204,6 +223,13 @@ note bottom of Payees
   Расширение S16h: справочник поставщиков услуг в духе ЕРИП.
   Деньги уходят из банка, поэтому счёт получателя не создаётся,
   а операция ссылается на поставщика и лицевой счёт плательщика.
+end note
+
+note bottom of AutoPayments
+  Расширение S16i: расписание повторяющегося платежа
+  (период 7, 14 или 30 дней). Одно расписание на пару
+  «поставщик + лицевой счёт»; LastResult хранит причину
+  последнего отказа, NextRunAt — дату ближайшего списания.
 end note
 
 note bottom of PaymentTemplates

@@ -159,6 +159,13 @@ public static class DbSeeder
             NewTemplate(sidorova, payees[1], "70123456", 54.30m, now.AddDays(-6))
         };
 
+        // Автоплатежи демо-клиентов (S16i): сроки в будущем, чтобы первый прогон планировщика не списывал деньги
+        var autoPayments = new[]
+        {
+            NewAutoPayment(ivanov, ivanovByn, payees[0], "8450012345", 25.60m, 30, now.AddDays(12), now.AddDays(-10)),
+            NewAutoPayment(sidorova, sidorovaByn, payees[1], "70123456", 54.30m, 30, now.AddDays(3), now.AddDays(-6))
+        };
+
         var notifications = new[]
         {
             NewNotification(ivanovUser, NotificationType.System, "Добро пожаловать в BankServiceHub!",
@@ -178,6 +185,7 @@ public static class DbSeeder
         db.AddRange(transactions);
         db.AddRange(payees);
         db.AddRange(templates);
+        db.AddRange(autoPayments);
         db.AddRange(notifications);
 
         await db.SaveChangesAsync();
@@ -259,6 +267,20 @@ public static class DbSeeder
         Amount = amount,
         CreatedAt = createdAt,
         UpdatedAt = createdAt
+    };
+
+    private static AutoPayment NewAutoPayment(Client client, Account account, Payee payee, string payerAccount,
+        decimal amount, int periodDays, DateTime nextRunAt, DateTime createdAt) => new()
+    {
+        Client = client,
+        Account = account,
+        Payee = payee,
+        PayerAccount = payerAccount,
+        Amount = amount,
+        PeriodDays = periodDays,
+        NextRunAt = nextRunAt,
+        IsActive = true,
+        CreatedAt = createdAt
     };
 
     private static Service NewService(string name, string category, decimal fee, bool isActive, DateTime createdAt,

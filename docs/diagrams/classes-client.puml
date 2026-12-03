@@ -49,6 +49,9 @@ package "BankHub.Client.Network" {
     + ApplicationsQueueAsync(query) : Task<PagedResult<ApplicationDto>>
     + ReportsApplicationsAsync(request) : Task<ApplicationsReportDto>
     + AuditListAsync(query) : Task<PagedResult<AuditLogDto>>
+    + PaymentsSchedulesAsync() : Task<List<AutoPaymentDto>>
+    + PaymentsScheduleSaveAsync(request) : Task<AutoPaymentDto>
+    + PaymentsScheduleDeleteAsync(request) : Task
   }
 }
 

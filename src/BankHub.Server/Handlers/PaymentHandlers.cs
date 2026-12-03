@@ -7,8 +7,9 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Server.Handlers;
 
 /// <summary>
-/// Платежи в пользу поставщиков услуг (расширение S16h): payments.payees, payments.execute,
-/// payments.templates, payments.templateDelete — только роль Customer. Бизнес-логика — в PaymentService.
+/// Платежи в пользу поставщиков услуг (расширение S16h) и автоплатежи (S16i): payments.payees,
+/// payments.execute, payments.templates, payments.templateDelete, payments.schedules, payments.scheduleSave,
+/// payments.scheduleDelete — только роль Customer. Бизнес-логика — в PaymentService.
 /// </summary>
 public sealed class PaymentHandlers : IHandlerGroup
 {
@@ -27,6 +28,9 @@ public sealed class PaymentHandlers : IHandlerGroup
         d.Register(ActionNames.PaymentsExecute, [Role.Customer], ExecuteAsync);
         d.Register(ActionNames.PaymentsTemplates, [Role.Customer], ListTemplatesAsync);
         d.Register(ActionNames.PaymentsTemplateDelete, [Role.Customer], DeleteTemplateAsync);
+        d.Register(ActionNames.PaymentsSchedules, [Role.Customer], ListSchedulesAsync);
+        d.Register(ActionNames.PaymentsScheduleSave, [Role.Customer], SaveScheduleAsync);
+        d.Register(ActionNames.PaymentsScheduleDelete, [Role.Customer], DeleteScheduleAsync);
     }
 
     private async Task<object?> ListPayeesAsync(RequestContext ctx)
@@ -52,6 +56,26 @@ public sealed class PaymentHandlers : IHandlerGroup
         var session = ctx.RequireSession();
         var request = ctx.Payload<IdRequest>();
         await _payments.DeleteTemplateAsync(session, request.Id, ctx.Ip);
+        return null;
+    }
+
+    private async Task<object?> ListSchedulesAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        return await _payments.ListSchedulesAsync(session);
+    }
+
+    private async Task<object?> SaveScheduleAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        return await _payments.SaveScheduleAsync(session, ctx.Payload<AutoPaymentRequest>(), ctx.Ip);
+    }
+
+    private async Task<object?> DeleteScheduleAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        var request = ctx.Payload<IdRequest>();
+        await _payments.DeleteScheduleAsync(session, request.Id, ctx.Ip);
         return null;
     }
 }

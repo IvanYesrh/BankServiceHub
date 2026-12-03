@@ -29,4 +29,7 @@ public class Payee
     public DateTime CreatedAt { get; set; }
 
     public List<PaymentTemplate> Templates { get; set; } = [];
+
+    /// <summary>Автоплатежи в пользу этого поставщика (расширение S16i).</summary>
+    public List<AutoPayment> AutoPayments { get; set; } = [];
 }

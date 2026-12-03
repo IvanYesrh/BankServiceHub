@@ -1,0 +1,52 @@
+@startuml activity-auto-payment
+title Алгоритм автоплатежа по расписанию (планировщик и команда autopay, расширение S16i)
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #3F5D7D
+
+start
+
+partition "Настройка расписания (клиент)" {
+  :Клиент выполняет платёж с периодом\nиз Constants.AutoPaymentPeriods;
+  :Проверка RepeatDays: 0 или 7/14/30;
+  if (период допустим?) then (нет)
+    :Ответ VALIDATION\n«Период автоплатежа: 7, 14, 30 дней…»;
+    stop
+  endif
+  :Списание платежа и создание или обновление\nрасписания (уникально на пару\n«поставщик + лицевой счёт»):\nNextRunAt = now + PeriodDays, IsActive = true;
+}
+
+partition "Прогон планировщика (сервер)" {
+  :AutoPaymentScheduler: PeriodicTimer\n(AutoPayments:CheckIntervalSeconds);\nили команда консоли autopay [force];
+  :Выбрать включённые расписания:\nбез force — NextRunAt <= now,\nс force — все IsActive;
+  while (есть расписание?) is (да)
+    partition "Один автоплатёж (транзакция)" {
+      :Прочитать расписание, поставщика,\nсчёт и клиента;
+      if (клиент проверен банком?) then (нет)
+        :Причина «Клиент не прошёл проверку банком»;
+      elseif (счёт принадлежит клиенту?) then (нет)
+        :Причина «Счёт не принадлежит клиенту»;
+      elseif (счёт в BYN?) then (нет)
+        :Причина «Только счёт в BYN»;
+      elseif (остаток хватает?) then (нет)
+        :Причина «Недостаточно средств»;
+      elseif (суточный лимит не превышен?) then (нет)
+        :Причина «Превышен суточный лимит»;
+      else (да)
+        :Списать сумму, создать операцию\nтипа «Платёж» (PayeeId, PayerAccount),\nLastResult = «Успешно»,\nNextRunAt = now + PeriodDays;
+      endif
+
+      if (причина отказа есть?) then (да)
+        :LastResult = причина (до 100 символов),\nNextRunAt = now + RetryHours (24 ч),\nденьги не списываются;
+      endif
+
+      :Commit транзакции;
+      :Аудит AUTO_PAYMENT (Success/Failure),\nуведомление Payment или System,\npush balance.changed;
+    }
+  endwhile (нет)
+}
+
+stop
+
+@enduml

@@ -1,6 +1,6 @@
 ﻿# Описание ключевых классов
 
-Документ описывает пятнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f), платежи в пользу поставщиков услуг (`PaymentService`, расширение S16h) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает шестнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f), платежи в пользу поставщиков услуг (`PaymentService`, расширение S16h), автоплатежи по расписанию (`AutoPaymentScheduler`, расширение S16i) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -527,6 +527,15 @@
 | `ToDto(...)` | `TransactionDto` | `private static`: операция → DTO с направлением `Out`, остатком и реквизитами поставщика |
 | `LoadAccountAsync(...)` | `Task<PayeeInfo?>` | `private static`: минимальные сведения о счёте списания |
 | `RequireClientId(Session session)` | `int` | `private static`: у сотрудников нет профиля клиента — `FORBIDDEN` |
+| `ListSchedulesAsync(Session session)` | `Task<List<AutoPaymentDto>>` | автоплатежи клиента по возрастанию ближайшего списания (S16i) |
+| `SaveScheduleAsync(Session session, AutoPaymentRequest request, string ip)` | `Task<AutoPaymentDto>` | создаёт расписание по шаблону или паре «поставщик + лицевой счёт», включает, выключает и меняет период; аудит `AUTO_PAYMENT_EDIT` |
+| `DeleteScheduleAsync(Session session, int scheduleId, string ip)` | `Task` | удаляет свой автоплатёж (чужой — `NOT_FOUND`), аудит `AUTO_PAYMENT_EDIT` |
+| `RunDueAsync(bool force, CancellationToken ct)` | `Task<AutoPaymentRunResult>` | прогон: по сроку или все включённые (`force`), возвращает обработано/выполнено/отклонено/сумму |
+| `ChargeScheduleAsync(int scheduleId, CancellationToken ct)` | `Task<AutoPaymentOutcome>` | `private`: один автоплатёж в транзакции — проверки, списание, операция, сдвиг срока |
+| `PublishScheduleAsync(...)` | `Task` | `private`: аудит `AUTO_PAYMENT`, уведомление `Payment`/`System` и push `balance.changed`; сбой не отменяет списание |
+| `ToScheduleDto(AutoPayment a)` | `AutoPaymentDto` | `private static`: расписание → DTO с номером счёта и названием поставщика |
+| `ValidateRepeat(int repeatDays)` | `string?` | `private static`: 0 или период из `Constants.AutoPaymentPeriods` |
+| `UpsertScheduleAsync(...)` | `Task` | `private static`: одно расписание на пару «поставщик + лицевой счёт» — создаёт или обновляет |
 
 **Правила платежа:**
 
@@ -535,9 +544,41 @@
 - комиссия за платёж не взимается: у операции нет записи `Commission`;
 - при `SaveTemplate = true` шаблон создаётся или обновляется в той же транзакции, что и платёж; без флага шаблон не перезаписывается;
 - отказ по остатку или лимиту сохраняется как отклонённая операция с причиной, аудит пишется с результатом `Failure`;
-- после коммита клиент получает уведомление «Платёж выполнен», при подключённом «SMS-информировании» — SMS, а все открытые окна клиента обновляют остаток по push `balance.changed`.
+- после коммита клиент получает уведомление «Платёж выполнен», при подключённом «SMS-информировании» — SMS, а все открытые окна клиента обновляют остаток по push `balance.changed`;
+- при `RepeatDays > 0` в той же транзакции создаётся или обновляется автоплатёж (S16i): период из `Constants.AutoPaymentPeriods`, ближайшее списание — через период от платежа.
+
+**Автоплатёж (`RunDueAsync`):** планировщик берёт включённые расписания с `NextRunAt <= now` (при `force` — все включённые) и обрабатывает каждое в отдельной транзакции. Проверки повторяют обычный платёж: клиент `Verified`, счёт принадлежит клиенту и в BYN, остатка хватает, суточный лимит (`TransferService.SpentTodayAsync`) не превышен. Успех — операция типа `Payment` с назначением «Автоплатёж: …», `LastResult = "Успешно"` и `NextRunAt = now + PeriodDays`; отказ — деньги не списываются, `LastResult` содержит причину (до 100 символов), `NextRunAt = now + RetryHours`. После коммита пишется аудит `AUTO_PAYMENT` (успех — `Success`, отказ — `Failure`), уведомление `Payment` или `System` и push `balance.changed`; инициатор операции — пользователь клиента, IP в аудите — `system`.
 
 **Сущности:** `Payee` (таблица `Payees`: `Id`, `Code`, `Name`, `Category`, `Description`, `IsActive`, `CreatedAt`; уникальны код и название) и `PaymentTemplate` (таблица `PaymentTemplates`: `Id`, `ClientId`, `PayeeId`, `PayerAccount`, `Amount`, `CreatedAt`, `UpdatedAt`; уникальный индекс `(ClientId, PayeeId, PayerAccount)`). Группа обработчиков — `Handlers/PaymentHandlers.cs`, действия `payments.*` доступны только роли `Customer`.
+## 16. AutoPaymentScheduler — планировщик автоплатежей (S16i)
+
+**Файл:** `src/BankHub.Server/Services/AutoPaymentScheduler.cs`, пространство имён `BankHub.Server.Services`, `public sealed class`.
+
+**Назначение:** фоновая служба, которая периодически выполняет автоплатежи клиентов. Устроена так же, как `BillingScheduler` (S16b), но запускается отдельной задачей и работает с собственным интервалом из секции `AutoPayments` конфигурации: расписание клиента — это обычный платёж поставщику, поэтому вся бизнес-логика живёт в `PaymentService`, а планировщик отвечает только за ритм и устойчивость к сбоям.
+
+**Поля:**
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `_s` | `private readonly ServerServices` | общие службы: настройки и фабрика `BankDbContext` |
+
+**Конструктор:** `AutoPaymentScheduler(ServerServices services)`.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `RunAsync(CancellationToken ct)` | `Task` | цикл `PeriodicTimer` с интервалом `AutoPayments:CheckIntervalSeconds` (не меньше 10 с), на каждом такте — `PaymentService.RunDueAsync(false, ct)` |
+
+**Поведение:**
+
+- первый прогон выполняется сразу после старта, дальше — по таймеру; при `OperationCanceledException` цикл завершается и пишет в лог «Планировщик автоплатежей остановлен»;
+- исключение отдельного прогона логируется (`Log.Error`) и не останавливает сервер — следующий такт продолжает работу;
+- повтор после неудачи задаёт не планировщик, а `PaymentService`: `NextRunAt = now + RetryHours` (по умолчанию 24 ч);
+- ручной прогон доступен командой консоли `autopay [force]`, которая вызывает тот же `RunDueAsync` и печатает сводку.
+
+**Связанные типы:** сущность `AutoPayment` (таблица `AutoPayments`: `Id`, `ClientId`, `AccountId`, `PayeeId`, `PayerAccount`, `Amount`, `PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`, `CreatedAt`; уникальный индекс `(ClientId, PayeeId, PayerAccount)`, индекс `(IsActive, NextRunAt)`), DTO `AutoPaymentDto` и запрос `AutoPaymentRequest` в `Shared/Dto/Payments.cs`, на клиенте — `AutoPaymentRowViewModel` и блок «Автоплатежи» страницы `PaymentsView`.
+
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -553,7 +594,8 @@
 | `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
 | `NotificationService` | Server / бизнес-логика | `TransferService`, `BillingService`, `ApplicationHandlers` (уведомления и SMS) |
 | `OtpService` | Server / бизнес-логика | `TransferService` (подтверждение перевода от порога суммы) |
-| `PaymentService` | Server / бизнес-логика | `PaymentHandlers` (`payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete`) |
+| `PaymentService` | Server / бизнес-логика | `PaymentHandlers` (`payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete`, `payments.schedules`, `payments.scheduleSave`, `payments.scheduleDelete`), `AutoPaymentScheduler`, `ServerConsole` (команда `autopay`) |
+| `AutoPaymentScheduler` | Server / фоновая служба | `Program` (запуск рядом с `BillingScheduler`), `PaymentService.RunDueAsync` |
 | `StatementDocuments` | Client / документы | `AccountsViewModel` («Экспорт CSV»), `StatementDialogViewModel` (CSV и HTML выписки) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

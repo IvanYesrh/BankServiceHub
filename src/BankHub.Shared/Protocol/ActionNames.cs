@@ -1,6 +1,6 @@
 ﻿namespace BankHub.Shared.Protocol;
 
-/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 45 действий.</summary>
+/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 48 действий.</summary>
 public static class ActionNames
 {
     public const string SysPing = "sys.ping";
@@ -51,6 +51,15 @@ public static class ActionNames
 
     /// <summary>Удаление шаблона платежа (расширение S16h).</summary>
     public const string PaymentsTemplateDelete = "payments.templateDelete";
+
+    /// <summary>Автоплатежи клиента по расписанию (расширение S16i).</summary>
+    public const string PaymentsSchedules = "payments.schedules";
+
+    /// <summary>Создание или изменение автоплатежа: период и активность (расширение S16i).</summary>
+    public const string PaymentsScheduleSave = "payments.scheduleSave";
+
+    /// <summary>Удаление автоплатежа (расширение S16i).</summary>
+    public const string PaymentsScheduleDelete = "payments.scheduleDelete";
 
     public const string OperationsList = "operations.list";
 

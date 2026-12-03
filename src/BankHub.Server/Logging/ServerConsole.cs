@@ -4,7 +4,7 @@ using BankHub.Server.Services;
 
 namespace BankHub.Server.Logging;
 
-/// <summary>Консоль управления сервером: команды help, sessions, kick, stats, charge, stop.</summary>
+/// <summary>Консоль управления сервером: команды help, sessions, kick, stats, charge, autopay, stop.</summary>
 public sealed class ServerConsole
 {
     private readonly ServerServices _services;
@@ -78,6 +78,9 @@ public sealed class ServerConsole
                 case "charge":
                     await ChargeAsync(argument);
                     return false;
+                case "autopay":
+                    await AutoPayAsync(argument);
+                    return false;
                 case "stop":
                     Log.Info("Команда stop: остановка сервера");
                     _requestStop();
@@ -102,6 +105,7 @@ public sealed class ServerConsole
         Console.WriteLine("  kick <login>    завершить сессию пользователя и закрыть соединение");
         Console.WriteLine("  stats           статистика сервера");
         Console.WriteLine("  charge [force]  начисления за сервисы: по сроку или принудительно (force)");
+        Console.WriteLine("  autopay [force] автоплатежи поставщикам: по сроку или принудительно (force)");
         Console.WriteLine("  stop            остановить сервер");
     }
 
@@ -117,6 +121,20 @@ public sealed class ServerConsole
               + $"приостановлено {run.Suspended}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN"
             : $"Начисления по сроку: обработано {run.Processed}, списано {run.Charged}, "
               + $"приостановлено {run.Suspended}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN");
+    }
+
+    // Прогон автоплатежей вручную: без force — только те, у которых наступил срок
+    private async Task AutoPayAsync(string argument)
+    {
+        var force = argument.Trim().Equals("force", StringComparison.OrdinalIgnoreCase);
+        var payments = new PaymentService(_services);
+        var run = await payments.RunDueAsync(force);
+
+        Console.WriteLine(force
+            ? $"Автоплатежи (принудительно): обработано {run.Processed}, выполнено {run.Executed}, "
+              + $"отклонено {run.Failed}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN"
+            : $"Автоплатежи по сроку: обработано {run.Processed}, выполнено {run.Executed}, "
+              + $"отклонено {run.Failed}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN");
     }
 
     private void PrintSessions()

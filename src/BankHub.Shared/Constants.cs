@@ -36,4 +36,10 @@ public static class Constants
 
     /// <summary>Максимальная длина лицевого счёта плательщика у поставщика (расширение S16h).</summary>
     public const int PayerAccountMaxLength = 30;
+
+    /// <summary>Допустимые периоды автоплатежа в днях (расширение S16i).</summary>
+    public static readonly int[] AutoPaymentPeriods = [7, 14, 30];
+
+    /// <summary>Через сколько часов планировщик повторяет автоплатёж после неудачи (расширение S16i).</summary>
+    public const int AutoPaymentRetryHours = 24;
 }

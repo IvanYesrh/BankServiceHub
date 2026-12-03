@@ -50,6 +50,13 @@ public static class AuditActions
 
     /// <summary>Удаление шаблона платежа (расширение S16h).</summary>
     public const string PaymentTemplateDelete = "PAYMENT_TEMPLATE_DELETE";
+
+    /// <summary>Автоплатёж, выполненный планировщиком (расширение S16i); отказ — результат Failure.</summary>
+    public const string AutoPayment = "AUTO_PAYMENT";
+
+    /// <summary>Создание, изменение или удаление расписания автоплатежа (расширение S16i).</summary>
+    public const string AutoPaymentEdit = "AUTO_PAYMENT_EDIT";
+
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";
     public const string UserBlock = "USER_BLOCK";

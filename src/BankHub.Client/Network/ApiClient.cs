@@ -131,6 +131,16 @@ public sealed class ApiClient
     /// <summary>payments.templateDelete: удаление шаблона платежа (расширение S16h).</summary>
     public Task PaymentsTemplateDeleteAsync(IdRequest request) => ExecuteAsync(ActionNames.PaymentsTemplateDelete, request);
 
+    /// <summary>payments.schedules: автоплатежи клиента по расписанию (расширение S16i).</summary>
+    public Task<List<AutoPaymentDto>> PaymentsSchedulesAsync() => CallAsync<List<AutoPaymentDto>>(ActionNames.PaymentsSchedules, null);
+
+    /// <summary>payments.scheduleSave: создание, включение, выключение и период автоплатежа (расширение S16i).</summary>
+    public Task<AutoPaymentDto> PaymentsScheduleSaveAsync(AutoPaymentRequest request) =>
+        CallAsync<AutoPaymentDto>(ActionNames.PaymentsScheduleSave, request);
+
+    /// <summary>payments.scheduleDelete: удаление автоплатежа (расширение S16i).</summary>
+    public Task PaymentsScheduleDeleteAsync(IdRequest request) => ExecuteAsync(ActionNames.PaymentsScheduleDelete, request);
+
     /// <summary>operations.list: журнал операций (оператор).</summary>
     public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);
 

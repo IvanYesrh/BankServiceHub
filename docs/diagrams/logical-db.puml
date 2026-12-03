@@ -164,6 +164,9 @@ Users ||--|| Clients
 Users ||--o{ OtpCode
 Payee ||--o{ PaymentTemplate
 Clients ||--o{ PaymentTemplate
+Payee ||--o{ AutoPayment
+Clients ||--o{ AutoPayment
+Accounts ||--o{ AutoPayment
 Payee ||--o{ Transactions
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
@@ -266,6 +269,33 @@ note bottom of PaymentTemplate
   (уникальный индекс);
   Amount — сумма последнего
   платежа, подставляется в форму.
+end note
+
+entity "AutoPayment" as AutoPayment {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * AccountId : int <<FK>>
+  * PayeeId : int <<FK>>
+  * PayerAccount : строка(30)
+  * Amount : decimal(18,2)
+  * PeriodDays : int
+  * NextRunAt : datetime
+  LastRunAt : datetime?
+  LastResult : строка(100)?
+  * IsActive : bool
+  * CreatedAt : datetime
+}
+
+note bottom of AutoPayment
+  Расширение S16i:
+  расписание повторяющегося
+  платежа (7, 14 или 30 дней);
+  уникально на пару
+  «поставщик + лицевой счёт»,
+  индекс (IsActive, NextRunAt) —
+  выборка планировщиком;
+  LastResult — причина отказа.
 end note
 
 note right of ServiceCharge

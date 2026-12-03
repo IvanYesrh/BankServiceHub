@@ -120,6 +120,16 @@
                     Content="Сохранить как шаблон"
                     IsChecked="{Binding SaveTemplate, Mode=TwoWay}" />
 
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Повторять платёж" Margin="0,12,0,0" />
+          <ComboBox Style="{StaticResource AppComboBox}"
+                    ItemsSource="{Binding RepeatFilters}"
+                    SelectedIndex="{Binding RepeatIndex, Mode=TwoWay}" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,4,0,0"
+                     TextWrapping="Wrap"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="{Binding RepeatHintText}" />
+
           <Button Style="{StaticResource PrimaryButton}"
                   Height="44"
                   Margin="0,16,0,0"
@@ -220,6 +230,95 @@
                    Foreground="{StaticResource TextSecondaryBrush}"
                    Text="Шаблонов пока нет: поставьте галочку «Сохранить как шаблон» при оплате, и платёж появится здесь."
                    Visibility="{Binding HasTemplates, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Автоплатежи по расписанию (расширение S16i) -->
+    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Автоплатежи" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="Сервер сам списывает сумму в выбранном периоде и присылает уведомление. При нехватке средств платёж отклоняется, а повтор назначается через сутки." />
+
+        <ItemsControl ItemsSource="{Binding AutoPayments}" Margin="0,8,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="{StaticResource SurfaceAltBrush}"
+                      CornerRadius="8"
+                      Padding="12"
+                      Margin="0,0,0,8">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding PayeeName}" />
+                    <TextBlock Style="{StaticResource Caption}"
+                               Margin="0,2,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding PayerAccount}" />
+                    <TextBlock Style="{StaticResource Caption}"
+                               Foreground="{StaticResource TextSecondaryBrush}">
+                      <TextBlock.Text>
+                        <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                          <Binding Path="AmountText" Mode="OneWay" />
+                          <Binding Path="PeriodText" Mode="OneWay" />
+                          <Binding Path="AccountText" Mode="OneWay" />
+                        </MultiBinding>
+                      </TextBlock.Text>
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource Caption}"
+                               Margin="0,4,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding NextRunText}" />
+                    <TextBlock Style="{StaticResource Caption}"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding LastRunText}" />
+                  </StackPanel>
+
+                  <TextBlock Grid.Column="1"
+                             Style="{StaticResource Caption}"
+                             VerticalAlignment="Center"
+                             Margin="8,0,0,0"
+                             Text="{Binding StatusText}" />
+
+                  <Button Grid.Column="2"
+                          Style="{StaticResource SecondaryButton}"
+                          Height="36"
+                          MinWidth="110"
+                          Margin="8,0,0,0"
+                          VerticalAlignment="Center"
+                          Content="{Binding ToggleText}"
+                          Command="{Binding ToggleCommand}" />
+
+                  <Button Grid.Column="3"
+                          Style="{StaticResource SecondaryButton}"
+                          Height="36"
+                          MinWidth="100"
+                          Margin="8,0,0,0"
+                          VerticalAlignment="Center"
+                          Content="Удалить"
+                          Command="{Binding DataContext.DeleteAutoPaymentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="Автоплатежей пока нет: выберите период в поле «Повторять платёж», и выполненный платёж станет регулярным."
+                   Visibility="{Binding HasAutoPayments, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
       </StackPanel>
     </Border>
   </StackPanel>

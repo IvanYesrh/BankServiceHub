@@ -33,6 +33,9 @@ public sealed class ServerSettings
     /// <summary>Одноразовые коды подтверждения операций (расширение S16f).</summary>
     public OtpSection Otp { get; set; } = new();
 
+    /// <summary>Автоплатежи по расписанию (расширение S16i).</summary>
+    public AutoPaymentSection AutoPayments { get; set; } = new();
+
     /// <summary>Загружает настройки из JSON-файла.</summary>
     /// <param name="path">Путь к appsettings.json.</param>
     public static ServerSettings Load(string path)
@@ -117,4 +120,14 @@ public sealed class LimitsSection
     public decimal DefaultDailyLimitByn { get; set; } = 5000m;
     public decimal DefaultDailyLimitForeign { get; set; } = 2000m;
     public int MaxAccountsPerClient { get; set; } = 5;
+}
+
+/// <summary>Секция «AutoPayments»: интервал планировщика автоплатежей и повтор после неудачи (расширение S16i).</summary>
+public sealed class AutoPaymentSection
+{
+    /// <summary>Как часто планировщик проверяет сроки автоплатежей, секунды.</summary>
+    public int CheckIntervalSeconds { get; set; } = 300;
+
+    /// <summary>Через сколько часов повторить автоплатёж после неудачи (нехватка средств, лимит).</summary>
+    public int RetryHours { get; set; } = 24;
 }
