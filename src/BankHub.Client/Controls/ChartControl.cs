@@ -390,12 +390,16 @@ public sealed class ChartControl : FrameworkElement
         }
     }
 
+    // Масштаб текста берётся из DPI окна: без него подписи рисуются нечётко при масштабировании экрана
+    private double PixelsPerDip => VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
     private void DrawSeriesLegend(DrawingContext dc, List<ChartSeries> series, double x, double y)
     {
         foreach (var item in series)
         {
             dc.DrawRectangle(item.Color, null, new Rect(x, y + 4, 10, 10));
-            var text = new FormattedText(item.Name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Font, 11, LabelBrush);
+            var text = new FormattedText(item.Name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Font, 11,
+                LabelBrush, PixelsPerDip);
             dc.DrawText(text, new Point(x + 15, y));
             x += 15 + text.Width + 18;
         }
@@ -520,7 +524,7 @@ public sealed class ChartControl : FrameworkElement
         return new Point(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle));
     }
 
-    private static void DrawText(DrawingContext dc, string text, double x, double y, double size, Brush brush,
+    private void DrawText(DrawingContext dc, string text, double x, double y, double size, Brush brush,
         bool alignRight = false, bool center = false)
     {
         if (string.IsNullOrEmpty(text))
@@ -528,7 +532,8 @@ public sealed class ChartControl : FrameworkElement
             return;
         }
 
-        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Font, size, brush);
+        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Font, size, brush,
+            PixelsPerDip);
         if (alignRight)
         {
             x -= formatted.Width;

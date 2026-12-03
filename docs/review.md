@@ -151,7 +151,7 @@
 
 ### 9.3. Что осталось проверить человеку
 
-1. `dotnet build BankServiceHub.slnx` — 0 ошибок. Внимание: WPF-клиент собирается только на Windows, поэтому сборку клиента нужно выполнять на Windows с .NET 10 SDK.
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. **Выполнено 03.12.2026**: 0 ошибок; предупреждения CS0618 в `ChartControl` устранены. WPF-клиент собирается только на Windows с .NET 10 SDK.
 2. `dotnet run --project src/BankHub.Server -- --recreate-db` — база пересоздаётся, сидер отрабатывает, сервер пишет баннер и число действий (57).
 3. `smoke` в ProtocolTester — все 57 действий и 14 проверок доступа, код выхода 0.
 4. Прогон тест-кейсов TC1–TC38 из `docs/test-cases.md` и протокол тестирования.
