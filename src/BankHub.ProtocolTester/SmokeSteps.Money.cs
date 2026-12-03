@@ -81,14 +81,26 @@ internal sealed partial class SmokeSteps
             return $"по счёту {page.TotalCount}, по всем счетам {all.TotalCount}";
         });
 
+        // S16e: выписка — документ с остатками на начало и конец и оборотами за период
         await _report.StepAsync(ActionNames.AccountsStatement, RoleCustomer, async () =>
         {
             SmokeReport.Need(_transferDone, "выполненный перевод");
             var query = new StatementQuery { AccountId = _accountA, From = Today().AddDays(-1), To = Today() };
-            var list = await _client.CallAsync<List<TransactionDto>>(ActionNames.AccountsStatement, query);
-            SmokeReport.Check(list.Count >= 2, $"строк {list.Count}, ожидалось 2+");
-            SmokeReport.Check(list.Zip(list.Skip(1), (x, y) => x.CreatedAt <= y.CreatedAt).All(ok => ok), "выписка не по возрастанию даты");
-            return $"строк в выписке: {list.Count}";
+            var statement = await _client.CallAsync<StatementDto>(ActionNames.AccountsStatement, query);
+            SmokeReport.Check(statement.Items.Count >= 2, $"строк {statement.Items.Count}, ожидалось 2+");
+            SmokeReport.Check(statement.Items.Zip(statement.Items.Skip(1), (x, y) => x.CreatedAt <= y.CreatedAt).All(ok => ok),
+                "выписка не по возрастанию даты");
+            SmokeReport.Check(statement.AccountNumber == _numberA && statement.Currency == "BYN",
+                $"счёт в выписке {statement.AccountNumber} ({statement.Currency})");
+            SmokeReport.Check(statement.Count == statement.Items.Count, $"Count {statement.Count}, строк {statement.Items.Count}");
+            // Пополнение 100,00 и перевод между своими счетами 40,00: 0,00 + 100,00 − 40,00 = 60,00
+            SmokeReport.Check(statement.OpeningBalance == 0m, $"остаток на начало {statement.OpeningBalance}, ожидалось 0");
+            SmokeReport.Check(statement.IncomeSum == 100m, $"приход {statement.IncomeSum}, ожидалось 100");
+            SmokeReport.Check(statement.OutcomeSum == 40m, $"расход {statement.OutcomeSum}, ожидалось 40");
+            SmokeReport.Check(statement.ClosingBalance == 60m, $"остаток на конец {statement.ClosingBalance}, ожидалось 60");
+            SmokeReport.Check(statement.OpeningBalance + statement.IncomeSum - statement.OutcomeSum == statement.ClosingBalance,
+                "остатки и обороты выписки не сходятся");
+            return $"0,00 → 60,00 BYN, приход 100,00, расход 40,00, строк {statement.Count}";
         });
 
         await _report.StepAsync(ActionNames.OperationsList, RoleOperator, async () =>

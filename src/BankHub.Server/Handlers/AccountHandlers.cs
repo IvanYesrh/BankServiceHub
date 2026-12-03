@@ -121,6 +121,7 @@ public sealed class AccountHandlers : IHandlerGroup
         };
     }
 
+    // Расширение S16e: выписка как документ — операции периода, остатки на начало и конец и обороты за период
     private async Task<object?> StatementAsync(RequestContext ctx)
     {
         var session = ctx.RequireSession();
@@ -130,6 +131,36 @@ public sealed class AccountHandlers : IHandlerGroup
 
         await using var db = _s.NewDb();
         await EnsureOwnAccountAsync(db, request.AccountId, clientId);
+
+        var account = await db.Accounts.AsNoTracking()
+            .FirstAsync(a => a.Id == request.AccountId);
+
+        var start = TransactionMapper.DayStartUtc(request.From);
+        var end = request.To.Date == DateTime.MaxValue.Date
+            ? DateTime.MaxValue
+            : TransactionMapper.DayStartUtc(request.To.AddDays(1));
+
+        // Обороты и остатки считают только успешные операции: отклонённые баланс не меняют
+        var executed = db.Transactions.AsNoTracking()
+            .Where(t => t.Status == TransactionStatus.Success
+                        && (t.FromAccountId == request.AccountId || t.ToAccountId == request.AccountId));
+
+        var inPeriod = await executed
+            .Where(t => t.CreatedAt >= start && t.CreatedAt < end)
+            .Select(t => new { t.Amount, IsIncoming = t.ToAccountId == request.AccountId })
+            .ToListAsync();
+        var afterPeriod = await executed
+            .Where(t => t.CreatedAt >= end)
+            .Select(t => new { t.Amount, IsIncoming = t.ToAccountId == request.AccountId })
+            .ToListAsync();
+
+        var income = inPeriod.Where(m => m.IsIncoming).Sum(m => m.Amount);
+        var outcome = inPeriod.Where(m => !m.IsIncoming).Sum(m => m.Amount);
+
+        // Текущий остаток включает операции после периода, поэтому остаток на конец восстанавливается от него
+        var afterNet = afterPeriod.Sum(m => m.IsIncoming ? m.Amount : -m.Amount);
+        var closing = account.Balance - afterNet;
+        var opening = closing - (income - outcome);
 
         var operations = ForAccount(TransactionMapper.WithDetails(db), request.AccountId);
         operations = TransactionMapper.ApplyFilters(operations, request.From, request.To, null, null);
@@ -145,7 +176,22 @@ public sealed class AccountHandlers : IHandlerGroup
             throw new ApiException(ErrorCodes.Validation, "Слишком много операций за период, сократите период");
         }
 
-        return rows.Select(t => TransactionMapper.ToDto(t, clientId, session.UserId, request.AccountId)).ToList();
+        // В список попадают и отклонённые операции: они видны в документе, но не входят в обороты
+        var items = rows.Select(t => TransactionMapper.ToDto(t, clientId, session.UserId, request.AccountId)).ToList();
+        return new StatementDto
+        {
+            AccountId = account.Id,
+            AccountNumber = account.Number,
+            Currency = account.Currency,
+            From = request.From.Date,
+            To = request.To.Date,
+            OpeningBalance = opening,
+            ClosingBalance = closing,
+            IncomeSum = income,
+            OutcomeSum = outcome,
+            Count = items.Count,
+            Items = items
+        };
     }
 
     private async Task<object?> DepositAsync(RequestContext ctx)

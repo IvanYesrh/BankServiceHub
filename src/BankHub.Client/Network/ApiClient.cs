@@ -66,7 +66,7 @@ public sealed class ApiClient
     public Task<PagedResult<TransactionDto>> AccountsTransactionsAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.AccountsTransactions, query);
 
     /// <summary>accounts.statement: выписка по счёту за период.</summary>
-    public Task<List<TransactionDto>> AccountsStatementAsync(StatementQuery query) => CallAsync<List<TransactionDto>>(ActionNames.AccountsStatement, query);
+    public Task<StatementDto> AccountsStatementAsync(StatementQuery query) => CallAsync<StatementDto>(ActionNames.AccountsStatement, query);
 
     /// <summary>transfers.execute: перевод.</summary>
     public Task<TransactionDto> TransfersExecuteAsync(TransferRequest request) => CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);

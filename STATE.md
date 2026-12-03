@@ -50,13 +50,14 @@
 | S12e | готов | AccountsViewModel.Export.cs (третья часть страницы «Счета и операции») + кнопка «Экспорт CSV» в AccountsView.xaml — выписка accounts.statement в CSV (UTF-8 с BOM, «;», ru-RU); сборка проверена заказчиком (0 ошибок). P1 закрыт |
 | S13 | готов | ReportsView.xaml(.cs) + ReportsViewModel + CurrencySumRowViewModel, пункт меню «Отчёты» (`IconChart`) четвёртым у Operator, DataTemplate — конец экранов; сборка проверена заказчиком (0 ошибок) |
 | S14a | готов | README.md (развёртывание, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации), docs/test-cases.md (TC1–TC28 с шагами и статусом «Не выполнен»), docs/db-description.md (9 таблиц, связи, ключи, денормализация, соответствие п. 5.1); проверяет человек |
-| S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов: 16 страниц, 9 диалогов, 3 окна, и 3 контрола; тексты сообщений); проверяет человек |
+| S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (29 экранов: 16 страниц, 10 диалогов, 3 окна, и 3 контрола; тексты сообщений); проверяет человек |
 | S14c | готов | 17 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login/transfer/application, er-conceptual, logical-db, physical-db, classes-server, classes-client, deployment, sequence-request-response, flow-login/transfer/application; структурная проверка 0 замечаний, рендер проверяет человек |
 | S15 | выдан | docs/review.md: методика, объём, соответствие п. 16.4, полнота по ТЗ, автопроверки, расхождения (устранены .whl, BOM, пометка README), отклонения, ограничения, чек-лист приёмки из 8 пунктов; ожидает прогона человеком |
 | S16a | готов | Тарифы: абонентская плата за подключение сервиса — `TransactionType.ServiceFee`, `NotificationType.ServiceFee`, `AuditActions.ServiceFee`, `ApplicationDto.Fee`, `BillingService`; списание в транзакции решения по заявке, уведомление и push баланса после коммита; сборка проверена заказчиком (0 ошибок) |
 | S16b | готов | Ежемесячные начисления: `ClientService.LastChargedAt`/`NextChargeAt`, таблица `ServiceCharges`, `ClientServiceStatus.Suspended`, `AuditActions.ServiceCharge`, `BillingScheduler` (фоновая проверка), команда консоли `charge [force]`, возобновление после пополнения, отчёт «Доходы от услуг»; схема БД меняется → нужен `--recreate-db`; сборка проверена заказчиком (0 ошибок, TC30 не прогонялся) |
 | S16c | готов | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, секция `Commission` (`Percent`/`MinAmount`/`MaxAmount`), правила комиссии в `sys.ping`, расчёт до отправки и в подтверждении, отдельная операция списания, комиссии в `reports.operations`; схема БД не меняется; сборка проверена заказчиком |
-| S16d | выдан | Канал SMS: `NotificationChannel` (`InApp`/`Sms`), столбец `Notifications.Channel` с индексом `(UserId, Channel, CreatedAt)` и фильтром по каналу в `notifications.*`, `NotificationService.TrySendSmsAsync` (только при активном «SMS-информировании»), страница «СМС-центр», метка канала в «Уведомлениях»; схема БД меняется → нужен `--recreate-db`; сборку и TC32 проверяет человек |
+| S16d | готов | Канал SMS: `NotificationChannel` (`InApp`/`Sms`), столбец `Notifications.Channel` с индексом `(UserId, Channel, CreatedAt)` и фильтром по каналу в `notifications.*`, `NotificationService.TrySendSmsAsync` (только при активном «SMS-информировании»), страница «СМС-центр», метка канала в «Уведомлениях»; схема БД меняется → нужен `--recreate-db`; сборка проверена заказчиком |
+| S16e | выдан | Выписка как документ: `StatementDto` (остатки на начало и конец, обороты, число операций) как результат `accounts.statement`, диалог «Выписка по счёту» с периодом и итогами, экспорт в CSV и HTML (`StatementDocuments`); схема БД не меняется; сборку и TC33 проверяет человек |
 
 ## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
 
@@ -75,15 +76,15 @@
 | S16a | Тарифы: абонентская плата за первый месяц при подключении сервиса — тип операции `ServiceFee`, тип уведомления `ServiceFee`, код аудита `SERVICE_FEE`, `ApplicationDto.Fee`, `BillingService`, списание в транзакции решения, откат при нехватке средств, отображение платы в карточке заявки и в фильтрах операций | — | готов |
 | S16b | Ежемесячные начисления: поля `ClientService.LastChargedAt` и `NextChargeAt`, таблица `ServiceCharges` (период, сумма, статус), фоновый планировщик сервера, списание раз в месяц, статус `ClientServiceStatus.Suspended` при нехватке средств, отчёт «Доходы от услуг» | S16a | готов |
 | S16c | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, ставка и границы в настройках, отдельная операция списания, предупреждение с расчётом на экране «Перевод» | S16a | готов |
-| S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | выдан |
-| S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | не начат |
+| S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | готов |
+| S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | выдан |
 | S16f | Одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки | S16d | не начат |
 | S16g | Проверка клиента (KYC): `Client.Status` (`Pending`/`Verified`), регистрация в статусе «на проверке», ограничение операций до проверки, очередь «Клиенты на проверке», действие `clients.verify` (первое расширение протокола) | — | не начат |
 | S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | не начат |
 | S16i | Автоплатежи: расписание (шаблон, период, следующая дата), исполнение планировщиком S16b, история исполнений | S16b, S16h | не начат |
 | S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
 
-Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b и S16c собраны заказчиком без замечаний, S16d (канал SMS) выдан; следующий по предложению — S16e (выписка как документ).
+Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c и S16d собраны заказчиком без замечаний, S16e (выписка как документ) выдан; следующий по предложению — S16f (одноразовые коды).
 
 ### S16a. Тарифы: плата за подключение сервиса
 
@@ -225,6 +226,41 @@
 4. Пополнение счёта оператором добавляет в журнал запись «Пополнение счёта»; счётчик непрочитанных учитывает только уведомления приложения; «Отметить все прочитанными» журнал не меняет.
 5. Отключить услугу: подпись меняется на «не подключена», прежние записи остаются, новые SMS не появляются.
 6. `smoke` — код выхода 0 (появился блок SMS), `load 100 30` — без ошибок.
+
+### S16e. Выписка как документ
+
+Состав (выполнено):
+
+- `Shared/Dto/Accounts.cs`: новый `StatementDto` — счёт, валюта, период, `OpeningBalance`, `ClosingBalance`, `IncomeSum`, `OutcomeSum`, `Count`, `Items` (операции по возрастанию даты).
+- `Server/Handlers/AccountHandlers.cs`: `accounts.statement` возвращает `StatementDto`; остатки восстанавливаются от текущего баланса (`ClosingBalance = Balance − движения после периода`, `OpeningBalance = ClosingBalance − приход + расход`), обороты считаются только по успешным операциям, список операций по-прежнему ограничен 1000 строк.
+- `Client/Network/ApiClient.cs`: `AccountsStatementAsync` → `Task<StatementDto>`.
+- `Client/Infrastructure/StatementDocuments.cs`: `BuildCsv` (8 колонок п. 10.4 ТЗ), `BuildHtml` (документ с шапкой, плитками остатков и оборотов, таблицей операций и примечанием), `AccountText`, `PeriodText`, `FileName`.
+- `Client/ViewModels/Dialogs/StatementDialogViewModel.cs` + `Views/Dialogs/StatementDialogView.xaml(.cs)`: диалог «Выписка по счёту» — период (по умолчанию из фильтров истории или последние 30 дней), «Сформировать», итоги, таблица, «Экспорт CSV», «Экспорт HTML», ошибки периода и сохранения файла.
+- `Client/ViewModels/Pages/AccountsViewModel.Statement.cs`: кнопка «Выписка» на странице «Счета и операции» (требует выбранный счёт, период передаёт из фильтров).
+- `Client/ViewModels/Pages/AccountsViewModel.Export.cs`: прежняя кнопка «Экспорт CSV» использует `StatementDocuments.BuildCsv(statement.Items)` — формат файла не изменился.
+- `Client/ViewModels/Pages/TransactionRowViewModel.cs`: свойство `StatusText` для колонки «Статус» в выписке.
+- Клиент: `DataTemplate` для диалога, кнопка «Выписка» в панели фильтров.
+- `ProtocolTester`: шаг `accounts.statement` проверяет документ — остаток на начало 0,00, приход 100,00, расход 40,00, остаток на конец 60,00 и сходимость итогов.
+- Документы: `docs/test-cases.md` (TC33), `docs/screens.md` (кнопка и диалог, раздел 9, кадр 5), `docs/traceability-matrix.md`, `docs/class-descriptions.md` (раздел 13 «StatementDocuments»), `docs/diagrams/classes-client.puml`, `README.md`, `docs/coursework-fit.md`.
+
+Правила, которые подэтап вводит:
+
+- выписка — это документ, а не список строк: у неё всегда есть остаток на начало, обороты и остаток на конец, поэтому `accounts.statement` с S16e возвращает `StatementDto` (первое изменение формы ответа существующего действия; новых действий по-прежнему нет — 40);
+- остатки считаются от текущего баланса обратным ходом, поэтому итоги сходятся при любом периоде, а при `To = сегодня` остаток на конец равен балансу счёта;
+- обороты и остатки — только по успешным операциям; отклонённые строки остаются в таблице (серые, зачёркнутые), но баланс не меняют;
+- период обязателен, не более 366 дней, `To` не раньше `From`, строк не более 1000 — правила сервера продублированы в диалоге, чтобы ошибка была видна до запроса;
+- CSV остаётся машинным форматом п. 10.4 ТЗ (8 колонок без шапки-описания), HTML — документ для чтения и печати (шапка, итоги, таблица, встроенные стили, без внешних файлов);
+- обе кнопки экспорта работают по уже сформированной выписке: повторный запрос к серверу не нужен, сохранение подтверждается строкой в диалоге.
+
+Что проверяет человек по S16e:
+
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. Схема БД не меняется, `--recreate-db` нужен только если он не делался после S16d.
+2. «Счета и операции» → выбрать BYN-счёт → «Выписка»: диалог с маской номера, полями «С»/«По» и подсказкой о правилах периода.
+3. «Сформировать»: остаток на начало, приход, расход, остаток на конец; остаток на конец = начало + приход − расход и (при «По» = сегодня) равен балансу счёта; таблица операций по возрастанию даты.
+4. Период без операций: приход и расход 0,00, остатки равны, таблица пуста.
+5. Ошибки: «С» позже «По», пустая дата, период больше 366 дней — подписи и плашка с текстом сервера.
+6. «Экспорт CSV» и «Экспорт HTML»: файлы сохраняются, CSV открывается в Excel как раньше, HTML открывается в браузере и печатается; старая кнопка «Экспорт CSV» на странице работает как прежде.
+7. `smoke` — код выхода 0 (шаг выписки проверяет остатки и обороты), `load 100 30` — без ошибок.
 
 ## Выданные файлы
 
@@ -464,6 +500,11 @@
 - src/BankHub.Client/Views/Pages/SmsCenterView.xaml (S16d)
 - src/BankHub.Client/Views/Pages/SmsCenterView.xaml.cs (S16d)
 - src/BankHub.ProtocolTester/SmokeSteps.Sms.cs (S16d; блок smoke-проверок канала SMS)
+- src/BankHub.Client/Infrastructure/StatementDocuments.cs (S16e; CSV и HTML выписки)
+- src/BankHub.Client/ViewModels/Dialogs/StatementDialogViewModel.cs (S16e; диалог «Выписка по счёту»)
+- src/BankHub.Client/Views/Dialogs/StatementDialogView.xaml (S16e)
+- src/BankHub.Client/Views/Dialogs/StatementDialogView.xaml.cs (S16e)
+- src/BankHub.Client/ViewModels/Pages/AccountsViewModel.Statement.cs (S16e; кнопка «Выписка»)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml (S13)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml.cs (S13)
 - README.md (S14a; развёртывание по п. 15 ТЗ, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации)
@@ -471,7 +512,7 @@
 - docs/db-description.md (S14a; описание схемы БД, связей, ключей и денормализации)
 - docs/traceability-matrix.md (S14b; 29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий, 5 push-событий, НФТ, пробелы покрытия)
 - docs/class-descriptions.md (S14b; 9 классов сетевого ядра: поля, свойства, конструкторы, методы)
-- docs/screens.md (S14b; 28 экранов: 16 страниц, 9 диалогов, 3 окна, и 3 контрола; 16 кадров для руководства; в S16d добавлена страница «СМС-центр»)
+- docs/screens.md (S14b; 29 экранов: 16 страниц, 10 диалогов, 3 окна, и 3 контрола; 16 кадров для руководства; в S16d добавлена страница «СМС-центр», в S16e — диалог «Выписка по счёту»)
 - docs/diagrams/context.puml (S14c; контекст: три роли, WPF-клиент, TCP-сервер, ProtocolTester, Shared, БД)
 - docs/diagrams/usecase-customer.puml (S14c; ВИ-1…ВИ-18, ВИ-39)
 - docs/diagrams/usecase-operator.puml (S14c; ВИ-2…ВИ-4, ВИ-19…ВИ-30, ВИ-39)
@@ -483,7 +524,7 @@
 - docs/diagrams/logical-db.puml (S14c; логическая модель: атрибуты, типы, PK/FK/UNIQUE, M:N через ClientServices)
 - docs/diagrams/physical-db.puml (S14c; физическая модель: типы SQL Server, CHECK, индексы, правила удаления)
 - docs/diagrams/classes-server.puml (S14c; 45 объявлений: сеть, обработчики, сервисы, данные, конфигурация)
-- docs/diagrams/classes-client.puml (S14c; 50 объявлений: App/AppState, сеть, инфраструктура MVVM, страницы, строки и диалоги; в S16d добавлены SmsCenterViewModel, SmsRowViewModel и NotificationRowViewModel)
+- docs/diagrams/classes-client.puml (S14c; 52 объявления: App/AppState, сеть, инфраструктура MVVM, страницы, строки и диалоги; в S16d добавлены SmsCenterViewModel, SmsRowViewModel и NotificationRowViewModel, в S16e — StatementDialogViewModel и StatementDocuments)
 - docs/diagrams/deployment.puml (S14c; узлы клиента, сервера и СУБД, TCP 5050, брандмауэр)
 - docs/diagrams/sequence-request-response.puml (S14c; вход, запрос с токеном, push вне запроса, завершение сессии)
 - docs/diagrams/flow-login.puml (S14c; блок-схема входа с циклом повтора)
@@ -499,7 +540,7 @@ Shared (типы без сигнатур): Enums.cs — Role, UserStatus, Applic
 Shared/Dto (только имена типов, свойства — по п. 6.3 ТЗ без изменений):
 - Common.cs: PageRequest (+ `void Normalize()`), PagedResult<T>, IdRequest, PingResult (+ `decimal CommissionPercent`, `CommissionMin`, `CommissionMax` — правила комиссии из настроек сервера, S16c)
 - Auth.cs: LoginRequest, LoginResult, RegisterRequest, ChangePasswordRequest, UserDto, ClientDto, UpdateProfileRequest
-- Accounts.cs: AccountDto, TransactionDto (+ `decimal Commission` — комиссия за перевод, S16c), TransactionsQuery, StatementQuery, TransferRequest, DepositRequest, SetLimitRequest
+- Accounts.cs: AccountDto, TransactionDto (+ `decimal Commission` — комиссия за перевод, S16c), TransactionsQuery, StatementQuery, StatementDto (остатки, обороты и операции выписки, S16e), TransferRequest, DepositRequest, SetLimitRequest
 - Services.cs: ServiceDto, ServiceEditRequest, ServicesQuery, ClientServiceDto (+ `DateTime? LastChargedAt`, `DateTime? NextChargeAt` — S16b)
 - Applications.cs: ApplicationDto (+ `decimal Fee` — плата за первый месяц в BYN, 0 для бесплатных сервисов и открытия счёта, S16a), CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
 - Clients.cs: ClientsQuery, ClientListItemDto, ClientDetailDto, SetBlockedRequest
@@ -567,7 +608,7 @@ Server (S4b; namespace BankHub.Server.Services):
 - Services/TransferService (sealed partial; файлы TransferService.cs и TransferService.Helpers.cs): `TransferService(ServerServices services)`; `Task<TransactionDto> TransferAsync(Session session, TransferRequest request, string ip)` (п. 8.3); `Task<TransactionDto> DepositAsync(Session session, DepositRequest request, string ip)` (п. 8.5); бросает `ApiException` с кодами VALIDATION, FORBIDDEN, NOT_FOUND, CURRENCY_MISMATCH, INSUFFICIENT_FUNDS, LIMIT_EXCEEDED, CONFLICT; internal (не public) для следующих групп обработчиков: `static Task<decimal> SpentTodayAsync(BankDbContext db, int accountId)` (сумма успешных исходящих переводов со счёта с `DateTime.Today.ToUniversalTime()`; для `accounts.my`), `static string MaskName(string fullName)` («Иванов Иван Иванович» → «Иванов И.И.»; для маскирования чужих имён в `accounts.transactions` и `accounts.statement`)
 
 Server (S4c; namespace BankHub.Server.Handlers):
-- Handlers/AccountHandlers (sealed, IHandlerGroup; эталон обработчика сервера): `AccountHandlers(ServerServices s)`; регистрирует `accounts.my`, `accounts.transactions`, `accounts.statement` (Customer), `accounts.deposit`, `accounts.setLimit` (Operator); `internal static AccountDto ToAccountDto(Account account, decimal spentToday)` (будет использоваться в `clients.get`, S5b)
+- Handlers/AccountHandlers (sealed, IHandlerGroup; эталон обработчика сервера): `AccountHandlers(ServerServices s)`; регистрирует `accounts.my`, `accounts.transactions`, `accounts.statement` (Customer; с S16e возвращает `StatementDto` с остатками на начало и конец и оборотами периода), `accounts.deposit`, `accounts.setLimit` (Operator); `internal static AccountDto ToAccountDto(Account account, decimal spentToday)` (будет использоваться в `clients.get`, S5b)
 - Handlers/TransferHandlers (sealed, IHandlerGroup): `TransferHandlers(ServerServices s)`; регистрирует `transfers.execute` (Customer) → `TransactionDto`
 - Handlers/TransactionMapper (internal static): `IQueryable<BankTransaction> WithDetails(BankDbContext db)` (AsNoTracking + счета, владельцы, инициатор); `IQueryable<BankTransaction> ApplyFilters(IQueryable<BankTransaction> query, DateTime? from, DateTime? to, TransactionType? type, TransactionStatus? status)`; `DateTime DayStartUtc(DateTime date)`; `TransactionDto ToDto(BankTransaction t, int? viewerClientId, int viewerUserId, int? accountId)` — `viewerClientId = null` означает полные имена (для `operations.list`, S5b); `accountId` заполняет Direction и BalanceAfter
 
@@ -661,8 +702,11 @@ Client (S9b; главная клиента; ViewModels — namespace BankHub.Cli
 
 Client (S9c; «Счета и операции»; ViewModels — namespace BankHub.Client.ViewModels.Pages, View — BankHub.Client.Views.Pages):
 - AccountsViewModel (sealed partial : PageViewModel; файлы AccountsViewModel.cs и AccountsViewModel.History.cs): `const string MenuTitle` = «Счета и операции» (по нему главная находит пункт меню); `ObservableCollection<AccountDto> Accounts`, `ObservableCollection<TransactionRowViewModel> Operations`, `PagerViewModel Pager` (размер 20); `AccountDto? SelectedAccount` (смена выбора сбрасывает пагинатор и перезагружает историю); `bool HasAccounts`/`HasSelectedAccount`/`HasOperations`; карточка счёта: `NumberText` (AccountNumberFormatter), `CurrencyText`, `BalanceText`, `SpentText` («Потрачено сегодня X из Y»), `double LimitPercent`, `int LimitLevel` (0 — обычный, 1 — больше 80 %, 2 — исчерпан); `ICommand CopyNumberCommand` (в буфер обмена + тост «Номер скопирован»), `ApplyFiltersCommand`, `ResetFiltersCommand`; `static void RequestAccount(int accountId)` — передача счёта, выбранного на главной; `LoadAsync()` — `accounts.my` + первая страница истории, подписка на `balance.changed`; `OnLeave()` — отписка. Фильтры (часть 2): `DateTime? FromDate`/`ToDate`, `int TypeIndex` (0 Все, 1 Перевод, 2 Пополнение), `int StatusIndex` (0 Все, 1 Успешно, 2 Отклонена); проверка «С» ≤ «По»; история — `accounts.transactions` с `AccountId`, поэтому сервер заполняет `Direction` и `BalanceAfter`
-  - AccountsViewModel.Export.cs (S12e): `ICommand ExportCommand` («Экспорт CSV», команда создаётся при первом обращении), `ExportAsync()` — период из `FromDate`/`ToDate` (без дат — последние 30 дней), `FileDialogService.PickSavePath`, `accounts.statement`, запись `File.WriteAllTextAsync` в UTF-8 с BOM; `BuildCsv` — колонки `Дата;Тип;Контрагент;Назначение;Сумма;Валюта;Остаток;Статус`, числа `0.00` в ru-RU, экранирование `;`, кавычек и переводов строк; тосты «Выписка сохранена» / «Не удалось сохранить файл» / текст сервера при превышении лимита
-- TransactionRowViewModel (sealed; элемент DataGrid): `static TransactionRowViewModel From(TransactionDto transaction)`; `TransactionType Type`, `TransactionStatus Status`, `string DateText`, `TypeText`, `DescriptionText` («→ Получатель · …0003», «← Отправитель», «Пополнение счёта»), `PurposeText` (назначение, серым), `AmountText` («+ 1 234,50 BYN» / «− 250,00 BYN»), `bool IsIncome`, `bool IsRejected`, `string BalanceAfterText`
+  - AccountsViewModel.Export.cs (S12e; в S16e переведён на `StatementDocuments.BuildCsv(statement.Items)`): `ICommand ExportCommand` («Экспорт CSV», команда создаётся при первом обращении), `ExportAsync()` — период из `FromDate`/`ToDate` (без дат — последние 30 дней), `FileDialogService.PickSavePath`, `accounts.statement`, запись `File.WriteAllTextAsync` в UTF-8 с BOM; тосты «Выписка сохранена» / «Не удалось сохранить файл» / текст сервера при превышении лимита
+  - AccountsViewModel.Statement.cs (S16e): `ICommand StatementCommand` («Выписка»), `OpenStatementAsync()` — требует выбранный счёт, открывает `StatementDialogViewModel(account, FromDate, ToDate)` через `DialogService.ShowAsync`
+  - StatementDialogViewModel (sealed : DialogViewModel, S16e): `StatementDialogViewModel(AccountDto account, DateTime? from, DateTime? to)`; `Title` = «Выписка по счёту», `ConfirmText` = «Сформировать», `CancelText` = «Закрыть»; `AccountText`, `From`/`To`, `PeriodError`/`HasPeriodError`, `FileError`/`HasFileError`, `Message`/`HasMessage`, `HasStatement`/`HasNoStatement`, `ObservableCollection<TransactionRowViewModel> Rows`, `HasRows`, `OpeningText`/`IncomeText`/`OutcomeText`/`ClosingText`/`SummaryText`, `ICommand ExportCsvCommand`/`ExportHtmlCommand`; `ConfirmAsync()` проверяет период, вызывает `accounts.statement`, заполняет итоги и всегда возвращает false (окно остаётся открытым); экспорт работает по уже полученной выписке и пишет файл в UTF-8 с BOM
+  - StatementDocuments (static, S16e, Infrastructure): `BuildCsv(IReadOnlyList<TransactionDto>)` — 8 колонок п. 10.4 ТЗ, `BuildHtml(StatementDto)` — самодостаточный документ со встроенными стилями (шапка, плитки остатков и оборотов, таблица операций), `AccountText(number, currency)`, `PeriodText(from, to)`, `FileName(statement, extension)`, константа `DocumentTitle`
+- TransactionRowViewModel (sealed; элемент DataGrid): `static TransactionRowViewModel From(TransactionDto transaction)`; `TransactionType Type`, `TransactionStatus Status`, `string DateText`, `TypeText`, `DescriptionText` («→ Получатель · …0003», «← Отправитель», «Пополнение счёта»), `PurposeText` (назначение, серым), `AmountText` («+ 1 234,50 BYN» / «− 250,00 BYN»), `bool IsIncome`, `bool IsRejected`, `string BalanceAfterText`, `string StatusText` (S16e: «Успешно»/«Отклонена» для выписки)
 - AccountsView (public partial : UserControl; `x:Class` = `BankHub.Client.Views.Pages.AccountsView`): DataContext — `AccountsViewModel`; слева 340 — `ListBox` компактных карточек счетов (валютa, номер, баланс; выбранная — `PrimaryLightBrush` + рамка `PrimaryBrush`, шаблон `AccountListItemStyle` в ресурсах страницы); справа — карточка выбранного счёта (номер + «Копировать», бейдж валюты, баланс `Display`, «Потрачено сегодня …» и `ProgressBar` с цветом по `LimitLevel`), карточка «История операций» (DatePicker «С»/«По», ComboBox «Тип»/«Статус», кнопки «Применить»/«Сбросить», `DataGrid` (`AppDataGrid`) с колонками Дата, Тип, Описание, Сумма, Остаток, Статус), пустое состояние и `PagerControl`. Код формы — только `InitializeComponent()`
 
 Client (S9d; «Перевод»; ViewModels — namespace BankHub.Client.ViewModels.Pages, View — BankHub.Client.Views.Pages):
@@ -752,7 +796,7 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 Документация S14b (P2, тексты без кода):
 - `docs/traceability-matrix.md` — 6 разделов: пожелания Ж-1…Ж-29, матрица «Ж → Ф → ФТ → ВИ → действия → ТК», обратная трассировка ВИ-1…ВИ-39 с подэтапами, покрытие 40 действий и 5 push-событий, НФТ п. 12, пробелы покрытия
 - `docs/class-descriptions.md` — Frame, FrameCodec, Session, SessionManager, ClientConnection, Dispatcher, TransferService, NetworkClient, ApiClient: назначение, таблицы членов, исключения, особенности, сводка «класс → слой → где используется»
-- `docs/screens.md` — схема навигации, таблица экранов (16 страниц, 9 диалогов, 3 окна и 3 контрола), разбор по экранам (элементы, действия, сообщения), диалоги, потеря соединения, тексты ошибок по кодам, 16 кадров для руководства
+- `docs/screens.md` — схема навигации, таблица экранов (16 страниц, 10 диалогов, 3 окна и 3 контрола), разбор по экранам (элементы, действия, сообщения), диалоги, потеря соединения, тексты ошибок по кодам, 16 кадров для руководства
 
 Диаграммы S14c (P2; частично, выдаются порциями):
 - `context.puml` — контекстная диаграмма (актёры, компоненты, БД, примечания о TLS и push)
@@ -864,7 +908,7 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - `DepositAsync`: примечание проверяется `Validators.Purpose` (≤ 140, как столбец Purpose); пустое заменяется на «Пополнение счёта». Роль Operator проверяет Dispatcher, сервис её повторно не проверяет.
 - `accounts.transactions` / `accounts.statement`: фильтры `From`/`To` берутся по календарной дате (`.Date`), время игнорируется; границы суток — по локальному времени сервера (как суточный лимит), `To` включительно. Клиент (S9c) должен передавать дату как `new DateTime(год, месяц, день)` без часового пояса: сериализатор считает Unspecified временем UTC и не меняет дату, а Local сместил бы её в UTC.
 - `accounts.transactions`: сортировка по `CreatedAt` и `Id` по убыванию; без `AccountId` — операции по всем своим счетам (Direction и BalanceAfter = null); с `AccountId` — только по этому счёту (Direction «Out» для исходящих, «In» для входящих, BalanceAfter — остаток этого счёта после операции). Размер страницы ограничен `Normalize()` (1…200). `AccountNumber` для клиента игнорируется.
-- `accounts.statement`: период обязателен (`From`, `To` не default), `To` не раньше `From`, не более 366 календарных дней (VALIDATION «Период выписки не более 366 дней»); строк не более 1000, иначе VALIDATION «Слишком много операций за период, сократите период»; сортировка по возрастанию даты; Direction и BalanceAfter заполнены всегда (счёт обязателен).
+- `accounts.statement`: с S16e отвечает `StatementDto` — `Items` (операции по возрастанию даты) плюс `OpeningBalance`, `ClosingBalance`, `IncomeSum`, `OutcomeSum`, `Count`, номер счёта и валюта; обороты и остатки считаются только по успешным операциям. Период обязателен (`From`, `To` не default), `To` не раньше `From`, не более 366 календарных дней (VALIDATION «Период выписки не более 366 дней»); строк не более 1000, иначе VALIDATION «Слишком много операций за период, сократите период»; Direction и BalanceAfter заполнены всегда (счёт обязателен).
 - Видимость операций клиенту: исходящие со своих счетов (в том числе отклонённые) и только успешные входящие. Отклонённый перевод другого клиента в адрес своего счёта получателю не показывается.
 - Маскирование: номера счетов в операциях не скрываются; имя владельца чужого счёта и имя инициатора, если это не сам клиент, выдаются как «Фамилия И.О.» (`TransferService.MaskName`). Для оператора имена полные.
 - Чужой или несуществующий счёт в `accounts.transactions` / `accounts.statement`: NOT_FOUND «Счёт не найден» / FORBIDDEN «Счёт не принадлежит вам». Аудит ACCESS_DENIED при этом не пишется (его пишет только Dispatcher при неподходящей роли).
@@ -1122,6 +1166,12 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S16d: телефон в записи SMS не сохраняется, а подставляется из `Clients.Phone` при выдаче журнала: справочник номеров один, денормализации нет. Побочный эффект (после смены номера старые записи выглядят с новым номером) зафиксирован в «Известных проблемах».
 - S16d: отправка SMS не получила отдельного кода аудита. Она не является самостоятельным действием пользователя и всегда сопровождает уже аудируемую операцию (`TRANSFER`, `DEPOSIT`, `SERVICE_FEE`, `SERVICE_CHARGE`), поэтому число кодов остаётся 30, а факт SMS виден в журнале «СМС-центра».
 - S16d: SMS отправляются только для движений по счёту (`TransferIn`, `Deposit`, `ServiceFee`) — так решает правило «SMS-информирование о каждом движении средств» из описания услуги; решения по заявкам и системные сообщения остаются в приложении.
+- S16e: `accounts.statement` меняет форму ответа (`List<TransactionDto>` → `StatementDto`) вместо нового действия: выписка и раньше была этим действием, а правило расширения требует новых действий только при необходимости. Это первое изменение контракта существующего действия — клиент и сервер обновляются вместе, число действий остаётся 40.
+- S16e: остаток на начало и на конец восстанавливаются обратным ходом от текущего баланса (`ClosingBalance = Balance − движения после периода`). Исторический остаток уже хранится в каждой операции (`FromBalanceAfter`/`ToBalanceAfter`), но не даёт остатка на границе произвольного периода; обратный расчёт работает для любого периода и не требует новых столбцов.
+- S16e: обороты считаются только по успешным операциям, отклонённые строки остаются в документе. Это соответствует банковской практике: отклонённая операция не влияет на остаток, но клиент вправе видеть, что она была.
+- S16e: HTML собирается на клиенте (`StatementDocuments`), сервер отдаёт только данные. Сервер не зависит от представления, документ можно менять без обновления протокола; CSV и HTML строит один класс, чтобы форматы не расходились.
+- S16e: CSV остаётся машинным форматом из п. 10.4 ТЗ (8 колонок без шапки-описания), а шапка, итоги и примечания есть только в HTML. Строки описания в CSV сломали бы разбор файла в Excel «как таблицы».
+- S16e: кнопка «Сформировать» окно не закрывает (`ConfirmAsync` возвращает false) — диалог служит рабочим экраном выписки, а не формой подтверждения; закрывают его «Закрыть» и Esc.
 - S16b: расширение сверх ТЗ v1.5 — ежемесячные начисления за сервисы. Схема БД меняется (новая таблица `ServiceCharges`, столбцы `LastChargedAt`/`NextChargeAt`), поэтому после обновления обязателен запуск с `--recreate-db`; миграций в проекте нет (`EnsureCreatedAsync`). Новых действий протокола нет: сроки проверяет планировщик сервера, ручной прогон — команда консоли `charge`, отчёт «Доходы от услуг» встроен в существующий `reports.operations` (`Services` и `FeesCount`/`FeesSum`). Счётчик «40 действий» и таблица п. 7 ТЗ не меняются.
 - S16b: статус подключения «приостановлен» введён вместо удаления подключения при неоплате: клиент видит задолженность и дату следующей попытки, история подключения сохраняется, отключить сервис можно и из этого статуса. Повторная заявка на приостановленный сервис отклоняется, чтобы долг не рос вторым подключением.
 - S16b: начисление выполняется отдельной транзакцией на каждое подключение (а не одной общей): сбой по одному клиенту не блокирует остальные, а параллельный прогон (планировщик и ручная команда `charge`) разрешается `DbUpdateConcurrencyException`, которая трактуется как «пропустить это подключение».
@@ -1298,15 +1348,20 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S16d: доставка SMS имитируется мгновенной (статус всегда «Доставлено»), истории статусов и повторной отправки нет; телефон в записи не хранится — журнал показывает текущий номер из профиля, поэтому после смены номера старые записи выглядят так, будто SMS уходили на новый номер.
 - S16d: SMS-записи не аудируются отдельным кодом (сопровождают уже аудируемую операцию), поэтому число кодов аудита осталось 30.
 - S16d: исходящий перевод SMS не сопровождает: сервер по п. 10.4 ТЗ не создаёт уведомление отправителю (он видит результат операции на экране), поэтому SMS приходят на входящие переводы, пополнения и списания платы.
+- S16e: сборка и TC33 в среде генерации не проверялись (.NET SDK нет). Схема БД не меняется, поэтому `--recreate-db` для S16e не требуется (но нужен, если он не делался после S16d).
+- S16e: `accounts.statement` теперь возвращает `StatementDto` — клиент и сервер должны быть одной версии; старый клиент на новом сервере не разберёт ответ. Совместимость через новое действие не вводилась осознанно (см. «Решения»).
+- S16e: остатки считаются от текущего баланса, поэтому ручная правка баланса в БД без операций сделает остаток на начало «плавающим» — в учебной системе баланс всегда создаётся операциями.
+- S16e: в HTML нет банковской печати и подписей ответственных лиц — учебный документ содержит шапку счёта, период, итоги и примечание.
+- S16e: диалог выписки ограничен 1000 строками (правило сервера) и не умеет листать документ постранично; для больших периодов предлагается сократить период, как и в п. 10.4 ТЗ.
 - S16a: сборка и сценарий TC29 в среде генерации не проверялись (.NET SDK нет). Проверить человеку пункты «Что проверяет человек по S16a» в разделе «Расширение S16».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении), S16b (ежемесячные начисления, задолженность, отчёт о доходах) и S16c (комиссия за перевод) собраны заказчиком без замечаний, S16d (канал SMS и «СМС-центр») выдан и ожидает проверки человеком.
+Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении), S16b (ежемесячные начисления, задолженность, отчёт о доходах), S16c (комиссия за перевод) и S16d (канал SMS и «СМС-центр») собраны заказчиком без замечаний, S16e (выписка как документ) выдан и ожидает проверки человеком.
 
 Вне подэтапов по запросу заказчика выполнена оценка пригодности проекта для курсовой записки по методичкам кафедры (папка `Методички/` ветки `arena-main`, 10 файлов: PDF 2016 г., наброски к введению и первой главе, этапы 1–2 проектирования БД, образцы описания класса и логической схемы, `ПЗ_Пример.docx`, бланк задания) — `docs/coursework-fit.md`. Вывод: приложение как объект описания готово (техническая часть ~85–90 %), текст записки — нет (документальная часть ~40–50 %). Отсутствуют: обзор аналогов, экономическое обоснование, ER-модель в нотации Чена, протокол прогона TC1–TC28, скриншоты, листинги, вёрстка по ГОСТ. Требования расходятся: PDF 2016 г. — три главы без экономики, наброски кафедры и `ПЗ_Пример.docx` — четыре главы с экономикой; в оценке принят второй вариант, он соответствует п. 1 ТЗ. Код и ТЗ не менялись.
 
-По расширению S16 следующий по предложению подэтап — S16e (выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период). Его состав подтверждает заказчик: порядок S16e–S16j в разделе «Расширение S16» — предложение. S16f (одноразовые коды) опирается на S16d: код выдаётся записью в «СМС-центре».
+По расширению S16 следующий по предложению подэтап — S16f (одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки). Его состав подтверждает заказчик: порядок S16f–S16j в разделе «Расширение S16» — предложение. S16f опирается на S16d: код выдаётся записью канала SMS, поэтому клиент видит его в «СМС-центре» рядом с остальными сообщениями.
 
-Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ), TC29 (S16a), TC30 (S16b), TC31 (S16c) и TC32 (S16d) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.
+Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ), TC29 (S16a), TC30 (S16b), TC31 (S16c), TC32 (S16d) и TC33 (S16e) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.

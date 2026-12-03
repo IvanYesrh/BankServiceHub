@@ -1,0 +1,156 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.StatementDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога «Выписка по счёту» (расширение S16e): период, итоги, операции и экспорт -->
+  <StackPanel Width="690">
+
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="8"
+            Padding="16"
+            Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Счёт" />
+        <TextBlock Style="{StaticResource Subtitle}"
+                   TextWrapping="Wrap"
+                   Text="{Binding AccountText}" />
+      </StackPanel>
+    </Border>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="150" />
+        <ColumnDefinition Width="150" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <StackPanel Grid.Column="0" Margin="0,0,8,0">
+        <TextBlock Style="{StaticResource FieldLabel}" Text="С" />
+        <DatePicker Style="{StaticResource AppDatePicker}"
+                    SelectedDate="{Binding From, Mode=TwoWay}" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Margin="8,0,8,0">
+        <TextBlock Style="{StaticResource FieldLabel}" Text="По" />
+        <DatePicker Style="{StaticResource AppDatePicker}"
+                    SelectedDate="{Binding To, Mode=TwoWay}" />
+      </StackPanel>
+
+      <TextBlock Grid.Column="2"
+                 Style="{StaticResource Caption}"
+                 VerticalAlignment="Bottom"
+                 Margin="8,0,0,10"
+                 TextWrapping="Wrap"
+                 Foreground="{StaticResource MutedBrush}"
+                 Text="Период не более 366 дней, до 1000 операций. Обороты считаются по успешным операциям." />
+    </Grid>
+
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PeriodError}" />
+
+    <!-- Итоги выписки: остатки на границах периода и обороты -->
+    <Border Style="{StaticResource Card}"
+            Margin="0,16,0,0"
+            Padding="16"
+            Visibility="{Binding HasStatement, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource Caption}"
+                   Foreground="{StaticResource MutedBrush}"
+                   Text="{Binding SummaryText}" />
+
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Остаток на начало" />
+            <TextBlock Style="{StaticResource Subtitle}" Text="{Binding OpeningText}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="8,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Приход" />
+            <TextBlock Style="{StaticResource Subtitle}"
+                       Foreground="{StaticResource SuccessBrush}"
+                       Text="{Binding IncomeText}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Margin="8,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Расход" />
+            <TextBlock Style="{StaticResource Subtitle}" Text="{Binding OutcomeText}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="3" Margin="8,0,0,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Остаток на конец" />
+            <TextBlock Style="{StaticResource Subtitle}" Text="{Binding ClosingText}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,16,0,0"
+               TextWrapping="Wrap"
+               Foreground="{StaticResource MutedBrush}"
+               Text="Выберите период и нажмите «Сформировать» — появится документ с остатками, оборотами и операциями."
+               Visibility="{Binding HasNoStatement, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
+    <DataGrid Style="{StaticResource AppDataGrid}"
+              Margin="0,16,0,0"
+              Height="220"
+              ItemsSource="{Binding Rows}"
+              Visibility="{Binding HasStatement, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Дата" Width="110" Binding="{Binding DateText}" />
+        <DataGridTextColumn Header="Тип" Width="90" Binding="{Binding TypeText}" />
+        <DataGridTemplateColumn Header="Описание" Width="*" MinWidth="150">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource Body}"
+                           TextTrimming="CharacterEllipsis"
+                           Text="{Binding DescriptionText}" />
+                <TextBlock Style="{StaticResource Caption}"
+                           Foreground="{StaticResource MutedBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           Text="{Binding PurposeText}" />
+              </StackPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Сумма" Width="130" Binding="{Binding AmountText}" />
+        <DataGridTextColumn Header="Остаток" Width="120" Binding="{Binding BalanceAfterText}" />
+        <DataGridTextColumn Header="Статус" Width="90" Binding="{Binding StatusText}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+      <Button Style="{StaticResource SecondaryButton}"
+              Height="36"
+              Padding="16,0"
+              Content="Экспорт CSV"
+              Command="{Binding ExportCsvCommand}"
+              IsEnabled="{Binding HasStatement}" />
+      <Button Style="{StaticResource SecondaryButton}"
+              Height="36"
+              Padding="16,0"
+              Margin="8,0,0,0"
+              Content="Экспорт HTML"
+              Command="{Binding ExportHtmlCommand}"
+              IsEnabled="{Binding HasStatement}" />
+    </StackPanel>
+
+    <TextBlock Style="{StaticResource ErrorText}"
+               Text="{Binding FileError}"
+               Visibility="{Binding HasFileError, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,8,0,0"
+               Foreground="{StaticResource SuccessBrush}"
+               Text="{Binding Message}"
+               Visibility="{Binding HasMessage, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+  </StackPanel>
+</UserControl>

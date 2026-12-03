@@ -63,6 +63,10 @@
     <dlgviews:ConnectServiceDialogView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type dlgvm:StatementDialogViewModel}">
+    <dlgviews:StatementDialogView />
+  </DataTemplate>
+
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
   <DataTemplate DataType="{x:Type pagevm:DashboardViewModel}">
     <pageviews:DashboardView />

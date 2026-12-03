@@ -65,6 +65,9 @@ public sealed class TransactionRowViewModel
     /// <summary>Остаток по счёту после операции; «—», если сервер его не прислал.</summary>
     public string BalanceAfterText { get; }
 
+    /// <summary>Статус по-русски: «Успешно» или «Отклонена» (колонка выписки, расширение S16e).</summary>
+    public string StatusText => EnumRuConverter.Translate(Status);
+
     /// <summary>Создаёт строку по операции из accounts.transactions (запрос всегда по счёту).</summary>
     public static TransactionRowViewModel From(TransactionDto transaction)
     {

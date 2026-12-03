@@ -171,13 +171,15 @@ package "Страницы администратора" {
 
 package "Строки таблиц и диалоги" {
   class ApplicationRowViewModel
-  class TransactionRowViewModel
   class ClientRowViewModel
   class UserRowViewModel
   class ServiceRowViewModel
   class OperationJournalRowViewModel
   class CountRowViewModel
   class CurrencySumRowViewModel
+  class TransactionRowViewModel {
+    + StatusText : string
+  }
   class NotificationRowViewModel {
     + Channel : NotificationChannel
     + ChannelText : string
@@ -189,6 +191,22 @@ package "Строки таблиц и диалоги" {
     + EventText : string
     + Message : string
     + StatusText : string
+  }
+  class StatementDocuments <<static>> {
+    + {static} BuildCsv(rows) : string
+    + {static} BuildHtml(statement) : string
+    + {static} AccountText(number, currency) : string
+    + {static} FileName(statement, extension) : string
+  }
+  class StatementDialogViewModel {
+    + AccountText : string
+    + From : DateTime?
+    + To : DateTime?
+    + HasStatement : bool
+    + OpeningText : string
+    + ClosingText : string
+    + ExportCsvCommand : ICommand
+    + ExportHtmlCommand : ICommand
   }
   class ConnectServiceDialogViewModel
   class OpenAccountDialogViewModel
@@ -249,6 +267,10 @@ UsersViewModel --> ApiClient
 ServicesAdminViewModel --> ApiClient
 AuditViewModel --> ApiClient
 AccountsViewModel --> PagerViewModel
+AccountsViewModel --> StatementDialogViewModel
+AccountsViewModel --> StatementDocuments
+StatementDialogViewModel --> StatementDocuments
+StatementDialogViewModel --> TransactionRowViewModel
 MyApplicationsViewModel --> PagerViewModel
 NotificationsViewModel --> PagerViewModel
 OperationsViewModel --> PagerViewModel

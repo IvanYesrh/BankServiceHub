@@ -60,6 +60,41 @@ public class StatementQuery
     public DateTime To { get; set; }
 }
 
+/// <summary>
+/// Выписка по счёту как документ (расширение S16e): операции периода, остаток на начало и на конец,
+/// обороты за период. Возвращается действием accounts.statement.
+/// </summary>
+public class StatementDto
+{
+    public int AccountId { get; set; }
+    public string AccountNumber { get; set; } = string.Empty;
+    public string Currency { get; set; } = string.Empty;
+
+    /// <summary>Первый день периода (как передан в запросе).</summary>
+    public DateTime From { get; set; }
+
+    /// <summary>Последний день периода включительно (как передан в запросе).</summary>
+    public DateTime To { get; set; }
+
+    /// <summary>Остаток на начало периода.</summary>
+    public decimal OpeningBalance { get; set; }
+
+    /// <summary>Остаток на конец периода: OpeningBalance + IncomeSum − OutcomeSum.</summary>
+    public decimal ClosingBalance { get; set; }
+
+    /// <summary>Оборот по приходу (поступления на счёт) за период — только успешные операции.</summary>
+    public decimal IncomeSum { get; set; }
+
+    /// <summary>Оборот по расходу (списания со счёта) за период — только успешные операции.</summary>
+    public decimal OutcomeSum { get; set; }
+
+    /// <summary>Число операций в выписке (включая отклонённые: они не влияют на обороты и остатки).</summary>
+    public int Count { get; set; }
+
+    /// <summary>Операции периода по возрастанию даты.</summary>
+    public List<TransactionDto> Items { get; set; } = new();
+}
+
 /// <summary>Запрос перевода.</summary>
 public class TransferRequest
 {

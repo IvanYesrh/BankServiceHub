@@ -199,6 +199,13 @@
                     Margin="8,0,0,0"
                     Content="Сбросить"
                     Command="{Binding ResetFiltersCommand}" />
+            <!-- Выписка как документ (S16e): остатки, обороты и экспорт CSV/HTML за период -->
+            <Button Style="{StaticResource SecondaryButton}"
+                    Height="40"
+                    MinWidth="120"
+                    Margin="8,0,0,0"
+                    Content="Выписка"
+                    Command="{Binding StatementCommand}" />
             <Button Style="{StaticResource SecondaryButton}"
                     Height="40"
                     MinWidth="140"
