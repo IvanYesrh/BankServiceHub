@@ -190,6 +190,8 @@ public class BankDbContext : DbContext
             e.HasOne(x => x.Payee).WithMany()
                 .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.PayeeId, x.CreatedAt });
+            // Идемпотентность (S17): один ключ запроса — одна операция клиента; NULL-ключи в индекс не входят
+            e.HasIndex(x => new { x.InitiatedByUserId, x.RequestKey }).IsUnique().HasFilter("[RequestKey] IS NOT NULL");
         });
 
         modelBuilder.Entity<Notification>(e =>

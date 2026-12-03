@@ -25,6 +25,13 @@ public class OtpCode
     /// <summary>Сумма операции, для которой выдан код: код нельзя применить к другой сумме.</summary>
     public decimal Amount { get; set; }
 
+    /// <summary>
+    /// Получатель операции, для которой выдан код (счёт получателя, поставщик и лицевой счёт, карта):
+    /// код нельзя применить к переводу или платежу в пользу другого получателя (расширение S17).
+    /// </summary>
+    [MaxLength(64)]
+    public string Target { get; set; } = string.Empty;
+
     /// <summary>Число неверных вводов кода.</summary>
     public int Attempts { get; set; }
 

@@ -162,8 +162,8 @@ public sealed class OperationsViewModel : PageViewModel
         {
             Page = Pager.Page,
             PageSize = Pager.PageSize,
-            From = _fromDate,
-            To = _toDate,
+            From = _fromDate is { } from ? CalendarDate.Normalize(from) : null,
+            To = _toDate is { } to ? CalendarDate.Normalize(to) : null,
             Type = SelectedType,
             Status = SelectedStatus,
             AccountNumber = string.IsNullOrWhiteSpace(_accountNumber) ? null : _accountNumber.Trim()

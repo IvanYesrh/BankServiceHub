@@ -34,8 +34,9 @@ public sealed partial class TransferViewModel : PageViewModel
     private decimal _commissionMin;
     private decimal _commissionMax;
 
-    // Порог подтверждения кодом из sys.ping (S16f); 0 — подтверждение не требуется
-    private decimal _otpThreshold;
+    // Пороги подтверждения кодом из sys.ping (S16f): для BYN и для иностранной валюты (S17); 0 — код не нужен
+    private decimal _otpThresholdByn;
+    private decimal _otpThresholdForeign;
 
     // Статус проверки клиента из profile.get (S16g); до проверки переводы недоступны
     private ClientStatus _verification = ClientStatus.Verified;
@@ -132,10 +133,26 @@ public sealed partial class TransferViewModel : PageViewModel
     /// Подсказка о подтверждении кодом (S16f): «Переводы от 1 000,00 BYN подтверждаются кодом
     /// из «СМС-центра»»; при нулевом пороге — что код не нужен.
     /// </summary>
-    public string OtpHintText => _otpThreshold <= 0m
-        ? "Переводы выполняются без кода подтверждения."
-        : $"Переводы от {MoneyConverter.Format(_otpThreshold, _selectedAccount?.Currency ?? "BYN")} "
-          + "подтверждаются одноразовым кодом из «СМС-центра».";
+    public string OtpHintText
+    {
+        get
+        {
+            var currency = _selectedAccount?.Currency ?? "BYN";
+            var threshold = OtpThresholdFor(currency);
+            return threshold <= 0m
+                ? "Переводы выполняются без кода подтверждения."
+                : $"Переводы от {MoneyConverter.Format(threshold, currency)} "
+                  + "подтверждаются одноразовым кодом из «СМС-центра».";
+        }
+    }
+
+    // Порог подтверждения для валюты счёта: в BYN и в иностранной валюте он разный (расширение S17)
+    private decimal OtpThresholdFor(string currency)
+    {
+        return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase)
+            ? _otpThresholdByn
+            : _otpThresholdForeign;
+    }
 
     /// <summary>Правило комиссии из настроек сервера (S16c): «Комиссия 1 % от суммы, но не менее 0,50…».</summary>
     public string CommissionHintText =>
@@ -353,7 +370,8 @@ public sealed partial class TransferViewModel : PageViewModel
             _commissionPercent = ping.CommissionPercent;
             _commissionMin = ping.CommissionMin;
             _commissionMax = ping.CommissionMax;
-            _otpThreshold = ping.OtpThreshold;
+            _otpThresholdByn = ping.OtpThreshold;
+            _otpThresholdForeign = ping.OtpForeignThreshold;
         }
         catch (ApiException)
         {
@@ -361,7 +379,8 @@ public sealed partial class TransferViewModel : PageViewModel
             _commissionPercent = 0m;
             _commissionMin = 0m;
             _commissionMax = 0m;
-            _otpThreshold = 0m;
+            _otpThresholdByn = 0m;
+            _otpThresholdForeign = 0m;
         }
 
         OnPropertyChanged(nameof(CommissionHintText));

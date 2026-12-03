@@ -110,8 +110,17 @@ public sealed class CommissionSection
 /// </summary>
 public sealed class OtpSection
 {
-    /// <summary>Порог суммы перевода в валюте счёта.</summary>
+    /// <summary>Порог суммы операции в BYN.</summary>
     public decimal Threshold { get; set; } = 1000m;
+
+    /// <summary>Порог суммы операции в иностранной валюте (USD, EUR): расширение S17.</summary>
+    public decimal ForeignThreshold { get; set; } = 300m;
+
+    /// <summary>Порог подтверждения для валюты счёта; 0 — операции выполняются без кода.</summary>
+    public decimal For(string currency)
+    {
+        return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase) ? Threshold : ForeignThreshold;
+    }
 }
 
 /// <summary>Секция «Limits»: суточные лимиты и число счетов.</summary>

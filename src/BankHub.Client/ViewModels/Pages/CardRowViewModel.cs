@@ -58,6 +58,12 @@ public sealed class CardRowViewModel
     /// <summary>Карта истекла: менять статус нельзя.</summary>
     public bool IsExpired => Item.Status == CardStatus.Expired;
 
+    /// <summary>Реквизиты можно показать: у карты не истёк срок (расширение S17).</summary>
+    public bool CanReveal => !IsExpired;
+
+    /// <summary>Оплата с карты доступна: карта действует и привязана к счёту в BYN (расширение S17).</summary>
+    public bool CanPay => IsActive && Item.Currency == "BYN";
+
     /// <summary>Подпись состояния для бейджа: «Действует» / «Заблокирована» / «Истекла».</summary>
     public string StateText => IsExpired ? "Истекла" : IsBlocked ? "Заблокирована" : "Действует";
 }

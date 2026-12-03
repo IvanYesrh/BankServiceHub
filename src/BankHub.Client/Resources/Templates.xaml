@@ -86,6 +86,20 @@
     <dlgviews:OtpDialogView />
   </DataTemplate>
 
+  <!-- Оплата с виртуальной карты (S17) -->
+  <DataTemplate DataType="{x:Type dlgvm:CardPayDialogViewModel}">
+    <dlgviews:CardPayDialogView />
+  </DataTemplate>
+
+  <!-- Аналитика (S17): страницы клиента и банка -->
+  <DataTemplate DataType="{x:Type pagevm:AnalyticsViewModel}">
+    <pageviews:AnalyticsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type pagevm:BankAnalyticsViewModel}">
+    <pageviews:BankAnalyticsView />
+  </DataTemplate>
+
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
   <DataTemplate DataType="{x:Type pagevm:DashboardViewModel}">
     <pageviews:DashboardView />

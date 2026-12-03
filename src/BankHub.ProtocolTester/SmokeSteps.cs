@@ -60,10 +60,13 @@ internal sealed partial class SmokeSteps
         await AuthAsync();
         await ClientBasicsAsync();
         await ApplicationsAsync();
+        await ApplicationLifecycleAsync();
         await ClientAfterApprovalAsync();
         await ClientsAsync();
         await VerificationAsync();
         await MoneyAsync();
+        await IdempotencyAsync();
+        await ConnectPaidServicesAsync();
         await PaymentsAsync();
         await SchedulesAsync();
         await CardsAsync();
@@ -72,6 +75,7 @@ internal sealed partial class SmokeSteps
         await OtpAsync();
         await DisconnectAsync();
         await ReportsAsync();
+        await AnalyticsAsync();
         await CatalogAsync();
         await UsersAsync();
         await ClientSessionAsync();

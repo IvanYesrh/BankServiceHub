@@ -28,7 +28,10 @@ public enum ApplicationStatus
     New = 1,
     InReview = 2,
     Approved = 3,
-    Rejected = 4
+    Rejected = 4,
+
+    /// <summary>Отозвана клиентом до решения банка (расширение S17).</summary>
+    Cancelled = 5
 }
 
 /// <summary>

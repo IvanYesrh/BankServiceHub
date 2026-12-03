@@ -7,7 +7,7 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Client.Network;
 
 /// <summary>
-/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 45 действий протокола.
+/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 57 действий протокола.
 /// Токен берётся из AppState.Token (кроме анонимных действий), при ok=false бросается ApiException.
 /// Push-кадры превращаются в типизированные события (в UI-потоке).
 /// </summary>
@@ -107,6 +107,12 @@ public sealed class ApiClient
     /// <summary>applications.decide: одобрить или отклонить заявку (оператор).</summary>
     public Task<ApplicationDto> ApplicationsDecideAsync(DecideApplicationRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsDecide, request);
 
+    /// <summary>applications.release: вернуть заявку из работы в очередь (оператор, расширение S17).</summary>
+    public Task<ApplicationDto> ApplicationsReleaseAsync(IdRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsRelease, request);
+
+    /// <summary>applications.cancel: отозвать свою заявку, пока она не взята в работу (расширение S17).</summary>
+    public Task<ApplicationDto> ApplicationsCancelAsync(CancelApplicationRequest request) => CallAsync<ApplicationDto>(ActionNames.ApplicationsCancel, request);
+
     /// <summary>clients.search: поиск клиентов (оператор).</summary>
     public Task<PagedResult<ClientListItemDto>> ClientsSearchAsync(ClientsQuery query) => CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch, query);
 
@@ -144,9 +150,15 @@ public sealed class ApiClient
     /// <summary>cards.my: виртуальные карты клиента (расширение S16j).</summary>
     public Task<List<CardDto>> CardsMyAsync() => CallAsync<List<CardDto>>(ActionNames.CardsMy, null);
 
-    /// <summary>cards.issue: выпуск виртуальной карты на счёт клиента (расширение S16j).</summary>
-    public Task<CardDto> CardsIssueAsync(IssueCardRequest request) =>
-        CallAsync<CardDto>(ActionNames.CardsIssue, request);
+    /// <summary>cards.issue: выпуск виртуальной карты на счёт клиента; CVV приходит только в этом ответе.</summary>
+    public Task<IssueCardResult> CardsIssueAsync(IssueCardRequest request) =>
+        CallAsync<IssueCardResult>(ActionNames.CardsIssue, request);
+
+    /// <summary>cards.reveal: полные реквизиты своей карты (расширение S17).</summary>
+    public Task<CardRevealDto> CardsRevealAsync(IdRequest request) => CallAsync<CardRevealDto>(ActionNames.CardsReveal, request);
+
+    /// <summary>cards.pay: оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
+    public Task<TransactionDto> CardsPayAsync(CardPayRequest request) => CallAsync<TransactionDto>(ActionNames.CardsPay, request);
 
     /// <summary>cards.setBlocked: блокировка или разблокировка карты (расширение S16j).</summary>
     public Task<CardDto> CardsSetBlockedAsync(CardBlockRequest request) =>
@@ -194,6 +206,14 @@ public sealed class ApiClient
     /// <summary>audit.list: журнал аудита (администратор).</summary>
     public Task<PagedResult<AuditLogDto>> AuditListAsync(AuditQuery query) => CallAsync<PagedResult<AuditLogDto>>(ActionNames.AuditList, query);
 
+    /// <summary>analytics.personal: доходы, расходы и их динамика по счёту клиента (расширение S17).</summary>
+    public Task<PersonalAnalyticsDto> AnalyticsPersonalAsync(AnalyticsRequest request) =>
+        CallAsync<PersonalAnalyticsDto>(ActionNames.AnalyticsPersonal, request);
+
+    /// <summary>analytics.bank: показатели работы банка с клиентами и сервисами (расширение S17).</summary>
+    public Task<BankAnalyticsDto> AnalyticsBankAsync(AnalyticsRequest request) =>
+        CallAsync<BankAnalyticsDto>(ActionNames.AnalyticsBank, request);
+
     private async Task<T> CallAsync<T>(string action, object? payload, bool anonymous = false)
     {
         var frame = await RequestAsync(action, payload, anonymous);
@@ -230,7 +250,16 @@ public sealed class ApiClient
         var frame = await _network.SendAsync(action, payload, token);
         if (frame.Ok != true)
         {
-            throw new ApiException(frame.ErrorCode ?? ErrorCodes.InternalError, frame.Message ?? "Ошибка сервера");
+            var code = frame.ErrorCode ?? ErrorCodes.InternalError;
+            var message = frame.Message ?? "Ошибка сервера";
+
+            // Неактивный сервис: подсказываем, где его подключить (при входе подсказка не нужна)
+            if (code == ErrorCodes.ServiceNotActive && action != ActionNames.AuthLogin)
+            {
+                message += " Подключить услугу можно на странице «Сервисы».";
+            }
+
+            throw new ApiException(code, message);
         }
 
         return frame;

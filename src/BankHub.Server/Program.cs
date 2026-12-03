@@ -37,6 +37,16 @@ try
     }
 
     await db.Database.EnsureCreatedAsync();
+
+    // База могла остаться от прежней версии: миграций нет, поэтому сверяем поля, добавленные в S17
+    var outdated = await SchemaGuard.FindMissingAsync(db);
+    if (outdated.Count > 0)
+    {
+        Log.Error($"Схема базы данных устарела: нет полей {string.Join(", ", outdated)}. "
+                  + "Запустите сервер с ключом --recreate-db: база будет пересоздана и заполнена демо-данными.");
+        return 1;
+    }
+
     await DbSeeder.SeedAsync(db);
     Log.Info("База данных готова");
 }

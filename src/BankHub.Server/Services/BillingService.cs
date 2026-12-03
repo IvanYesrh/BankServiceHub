@@ -101,6 +101,31 @@ public sealed class BillingService
     }
 
     /// <summary>
+    /// Активно ли у клиента подключение сервиса с указанным названием (расширение S17).
+    /// Приостановленный за неуплату и отключённый сервис активным не считаются.
+    /// </summary>
+    public Task<bool> IsServiceActiveAsync(BankDbContext db, int clientId, string serviceName, CancellationToken ct = default)
+    {
+        return db.ClientServices
+            .AsNoTracking()
+            .AnyAsync(cs => cs.ClientId == clientId
+                            && cs.Status == ClientServiceStatus.Active
+                            && cs.Service.Name == serviceName, ct);
+    }
+
+    /// <summary>
+    /// Требует активного подключения сервиса; иначе клиент получает понятную ошибку с кодом SERVICE_NOT_ACTIVE.
+    /// </summary>
+    public async Task RequireServiceAsync(BankDbContext db, int clientId, string serviceName, CancellationToken ct = default)
+    {
+        if (!await IsServiceActiveAsync(db, clientId, serviceName, ct))
+        {
+            throw new ApiException(ErrorCodes.ServiceNotActive,
+                $"Функция доступна при подключённом сервисе «{serviceName}». Подключите его в разделе «Сервисы».");
+        }
+    }
+
+    /// <summary>
     /// Действия после коммита решения: аудит, уведомление клиенту и push balance.changed.
     /// Сбой любого из них не должен превращать принятое решение в ошибку.
     /// </summary>
@@ -119,8 +144,7 @@ public sealed class BillingService
                 $"Списано {Money(transaction.Amount)} {transaction.Currency} за первый месяц. "
                 + $"Остаток на счёте {charge.AccountNumber}: {Money(charge.BalanceAfter)} {transaction.Currency}");
 
-            await _s.Sessions.SendToUserAsync(clientUserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = charge.AccountId, Balance = charge.BalanceAfter });
+            await _s.Notifications.SendBalanceChangedAsync(clientUserId, charge.AccountId, charge.BalanceAfter);
         }
         catch (Exception ex)
         {
@@ -338,8 +362,7 @@ public sealed class BillingService
             await _s.Notifications.NotifyAsync(clientUserId, NotificationType.ServiceFee, "Плата за услугу",
                 $"Списано {Money(fee)} {BaseCurrency} за сервис «{serviceName}». "
                 + $"Остаток на счёте {accountNumber}: {Money(balance)} {BaseCurrency}");
-            await _s.Sessions.SendToUserAsync(clientUserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = accountId, Balance = balance });
+            await _s.Notifications.SendBalanceChangedAsync(clientUserId, accountId, balance);
         }
         catch (Exception ex)
         {
