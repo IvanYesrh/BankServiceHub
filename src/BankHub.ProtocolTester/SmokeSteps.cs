@@ -211,8 +211,10 @@ internal sealed partial class SmokeSteps
             var list = await _client.CallAsync<List<ServiceDto>>(ActionNames.ServicesList, new ServicesQuery());
             var internet = list.FirstOrDefault(s => s.Name == "Интернет-банкинг");
             SmokeReport.Check(internet is { IsConnected: true }, "«Интернет-банкинг» должен быть подключён после регистрации");
-            var candidate = list.FirstOrDefault(s => !s.IsConnected && !s.HasPendingApplication);
-            SmokeReport.Check(candidate is not null, "нет сервиса для заявки на подключение");
+            // Берётся бесплатный сервис: с S16a одобрение платного требует средств на счёте,
+            // а временный клиент smoke пополняет счёт позже
+            var candidate = list.FirstOrDefault(s => !s.IsConnected && !s.HasPendingApplication && s.MonthlyFee == 0m);
+            SmokeReport.Check(candidate is not null, "нет бесплатного сервиса для заявки на подключение");
             _serviceId = candidate!.Id;
             _serviceName = candidate.Name;
             return $"в каталоге {list.Count}, для заявки выбран «{_serviceName}»";

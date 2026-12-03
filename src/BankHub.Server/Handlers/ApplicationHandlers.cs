@@ -21,11 +21,13 @@ public sealed partial class ApplicationHandlers : IHandlerGroup
     private const string AccountsLimitMessage = "Достигнут лимит счетов";
 
     private readonly ServerServices _s;
+    private readonly BillingService _billing;
 
     /// <summary>Создаёт группу обработчиков.</summary>
     public ApplicationHandlers(ServerServices s)
     {
         _s = s;
+        _billing = new BillingService(s);
     }
 
     /// <summary>Регистрирует действия группы.</summary>
@@ -67,7 +69,8 @@ public sealed partial class ApplicationHandlers : IHandlerGroup
             OperatorComment = application.OperatorComment,
             CreatedAt = application.CreatedAt,
             UpdatedAt = application.UpdatedAt,
-            DecidedAt = application.DecidedAt
+            DecidedAt = application.DecidedAt,
+            Fee = application.Type == ApplicationType.ConnectService ? application.Service?.MonthlyFee ?? 0m : 0m
         };
     }
 

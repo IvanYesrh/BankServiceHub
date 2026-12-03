@@ -20,6 +20,9 @@ public static class AuditActions
     public const string ServiceCreate = "SERVICE_CREATE";
     public const string ServiceUpdate = "SERVICE_UPDATE";
     public const string ServiceDisconnect = "SERVICE_DISCONNECT";
+
+    /// <summary>Списание абонентской платы за подключение сервиса (расширение S16a).</summary>
+    public const string ServiceFee = "SERVICE_FEE";
     public const string ApplicationCreate = "APPLICATION_CREATE";
     public const string ApplicationReview = "APPLICATION_REVIEW";
     public const string ApplicationApprove = "APPLICATION_APPROVE";

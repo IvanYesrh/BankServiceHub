@@ -75,6 +75,7 @@ public sealed class NotificationRowViewModel : ViewModelBase
             NotificationType.ApplicationStatus => "IconDocument",
             NotificationType.TransferIn => "IconSend",
             NotificationType.Deposit => "IconBank",
+            NotificationType.ServiceFee => "IconBank",
             _ => "IconBell"
         };
 

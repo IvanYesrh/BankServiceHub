@@ -171,6 +171,7 @@
                 <ComboBoxItem Content="Все" />
                 <ComboBoxItem Content="Перевод" />
                 <ComboBoxItem Content="Пополнение" />
+                <ComboBoxItem Content="Плата за услугу" />
               </ComboBox>
             </StackPanel>
 

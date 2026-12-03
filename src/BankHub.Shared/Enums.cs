@@ -38,11 +38,15 @@ public enum ClientServiceStatus
     Disconnected = 2
 }
 
-/// <summary>Тип банковской операции.</summary>
+/// <summary>
+/// Тип банковской операции. ServiceFee — расширение S16a: абонентская плата за онлайн-сервис,
+/// списывается со счёта клиента при подключении сервиса.
+/// </summary>
 public enum TransactionType
 {
     Transfer = 1,
-    Deposit = 2
+    Deposit = 2,
+    ServiceFee = 3
 }
 
 /// <summary>Статус банковской операции.</summary>
@@ -65,5 +69,6 @@ public enum NotificationType
     ApplicationStatus = 1,
     TransferIn = 2,
     Deposit = 3,
-    System = 4
+    System = 4,
+    ServiceFee = 5
 }

@@ -53,6 +53,63 @@
 | S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов, 9 диалогов, тексты сообщений); проверяет человек |
 | S14c | готов | 17 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login/transfer/application, er-conceptual, logical-db, physical-db, classes-server, classes-client, deployment, sequence-request-response, flow-login/transfer/application; структурная проверка 0 замечаний, рендер проверяет человек |
 | S15 | выдан | docs/review.md: методика, объём, соответствие п. 16.4, полнота по ТЗ, автопроверки, расхождения (устранены .whl, BOM, пометка README), отклонения, ограничения, чек-лист приёмки из 8 пунктов; ожидает прогона человеком |
+| S16a | выдан | Тарифы: абонентская плата за подключение сервиса — `TransactionType.ServiceFee`, `NotificationType.ServiceFee`, `AuditActions.ServiceFee`, `ApplicationDto.Fee`, `BillingService`; списание в транзакции решения по заявке, уведомление и push баланса после коммита; сборку и сценарий проверяет человек |
+
+## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
+
+Основание — разбор `docs/coursework-fit.md` (раздел 11): раскрытие предметной области ДБО оценено в 6,0 из 10, слабые места — неисполняемые услуги, отсутствие тарификации, платежей третьим лицам, комиссий, одноразовых кодов, проверки клиента и выписки-документа. Решение заказчика: **ТЗ остаётся версии 1.5**, доработка выполняется как расширение S16 и фиксируется в этом файле.
+
+Правила расширения:
+
+- ТЗ v1.5 не редактируется; всё новое помечается «расширение S16» и не выдаётся за требование ТЗ.
+- Новые действия протокола добавляются только там, где без них нельзя; каждое увеличивает счётчик действий (40 + N) и требует правки `docs/traceability-matrix.md`, `docs/screens.md`, `docs/test-cases.md` и smoke-сценария.
+- Новые значения перечислений расширяют столбцы `int` без изменения схемы; новые таблицы и столбцы требуют запуска с `--recreate-db` и обновления `docs/db-description.md`.
+- Документы `docs/*` обновляются в том же подэтапе. `docs/review.md` остаётся снимком состояния на S15 и не переписывается.
+- Каждый подэтап завершается как обычно: компилируемое состояние → обновление `STATE.md` и затронутых документов → коммит и push → отчёт с перечнем проверок для человека.
+
+| Подэтап | Состав | Зависит от | Статус |
+| --- | --- | --- | --- |
+| S16a | Тарифы: абонентская плата за первый месяц при подключении сервиса — тип операции `ServiceFee`, тип уведомления `ServiceFee`, код аудита `SERVICE_FEE`, `ApplicationDto.Fee`, `BillingService`, списание в транзакции решения, откат при нехватке средств, отображение платы в карточке заявки и в фильтрах операций | — | выдан |
+| S16b | Ежемесячные начисления: поля `ClientService.LastChargedAt` и `NextChargeAt`, таблица `ServiceCharges` (период, сумма, статус), фоновый планировщик сервера, списание раз в месяц, статус `ClientServiceStatus.Suspended` при нехватке средств, отчёт «Доходы от услуг» | S16a | не начат |
+| S16c | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, ставка и границы в настройках, отдельная операция списания, предупреждение с расчётом на экране «Перевод» | S16a | не начат |
+| S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | не начат |
+| S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | не начат |
+| S16f | Одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки | S16d | не начат |
+| S16g | Проверка клиента (KYC): `Client.Status` (`Pending`/`Verified`), регистрация в статусе «на проверке», ограничение операций до проверки, очередь «Клиенты на проверке», действие `clients.verify` (первое расширение протокола) | — | не начат |
+| S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | не начат |
+| S16i | Автоплатежи: расписание (шаблон, период, следующая дата), исполнение планировщиком S16b, история исполнений | S16b, S16h | не начат |
+| S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
+
+Порядок S16b–S16j — предложение, а не утверждённый план: после S16a заказчик подтверждает следующий подэтап.
+
+### S16a. Тарифы: плата за подключение сервиса
+
+Состав (выполнено):
+
+- `Shared/Enums.cs`: `TransactionType.ServiceFee = 3`, `NotificationType.ServiceFee = 5`.
+- `Shared/Protocol/AuditActions.cs`: `SERVICE_FEE`.
+- `Shared/Dto/Applications.cs`: `ApplicationDto.Fee` — плата за первый месяц, 0 для бесплатных сервисов и открытия счёта.
+- `Server/Services/BillingService.cs`: `ChargeOnConnectAsync` (списание в открытой транзакции решения с BYN-счёта с наибольшим остатком; `Conflict`, если счёта нет; `InsufficientFunds` с суммой платы и остатком), `PublishChargeAsync` (аудит, уведомление, push `balance.changed`).
+- `Server/Handlers/ApplicationHandlers*.cs`: вызов биллинга в `ApplyApprovalAsync` до `SaveChanges`, публикация после коммита, `DbUpdateConcurrencyException` → `Conflict` «Счёт клиента изменён параллельно, повторите решение», плата в `ToDto`.
+- Клиент: подпись типа «Плата за услугу» (`EnumRuConverter`), четвёртый пункт фильтра в истории операций и журнале операций, описание строки «Плата за услугу», контрагент «Банк» в CSV, плата в карточке заявки оператора (`«SMS-информирование» · 2,50 BYN/мес`), иконка `IconBank` у уведомления, код `SERVICE_FEE` в фильтре журнала аудита.
+- Документы: `docs/test-cases.md` (TC29), `docs/screens.md` (фильтры, карточка заявки, типы уведомлений), `docs/db-description.md` (значение `Type = 3`), `docs/traceability-matrix.md` (раздел «Расширения S16»), `docs/class-descriptions.md` (BillingService), `docs/diagrams/classes-server.puml` и `docs/diagrams/activity-application.puml`, `README.md`.
+- `ProtocolTester`: smoke выбирает для заявки бесплатный сервис (одобрение платного требует средств, а временный клиент пополняет счёт позже).
+
+Правила, которые подэтап вводит:
+
+- плата списывается один раз — за первый месяц, в момент одобрения заявки на подключение; у бесплатных сервисов (`MonthlyFee = 0`) списания нет;
+- при нехватке средств решение не применяется целиком: заявка остаётся в прежнем статусе, подключение не создаётся, оператор видит текст с платой и остатком;
+- операция сохраняется с типом `ServiceFee`, назначением «Плата за подключение сервиса «X» (первый месяц)» и остатком после операции;
+- после коммита клиент получает уведомление «Плата за услугу» и push об изменении баланса; сбой этих действий не отменяет решение.
+
+Что проверяет человек по S16a:
+
+1. Сборка (`dotnet build BankServiceHub.slnx`) — новых действий и таблиц нет, схема БД не меняется, `--recreate-db` не обязателен.
+2. Клиент `ivanov` (2500,00 BYN) подаёт заявку на «SMS-информирование» (2,50 BYN/мес), оператор одобряет → баланс 2497,50, в истории операций строка «Плата за услугу», уведомление «Плата за услугу».
+3. Тот же сценарий при балансе меньше платы (например, после перевода) → ошибка «Недостаточно средств для оплаты подключения…», заявка остаётся в работе, подключение не появляется.
+4. Бесплатный сервис («Электронные выписки») подключается без списания.
+5. Карточка заявки оператора показывает плату; фильтр «Плата за услугу» в истории и журнале работает.
+6. `smoke` проходит 40 действий, `load 100 30` — без ошибок.
 
 ## Выданные файлы
 
@@ -125,6 +182,7 @@
 - src/BankHub.Server/Handlers/ProfileHandlers.cs (S4a)
 - src/BankHub.Server/Services/TransferService.cs (S4b)
 - src/BankHub.Server/Services/TransferService.Helpers.cs (S4b; вторая часть partial)
+- src/BankHub.Server/Services/BillingService.cs (S16a; расширение: абонентская плата за подключение сервиса)
 - src/BankHub.Server/Handlers/AccountHandlers.cs (S4c; эталон обработчика сервера)
 - src/BankHub.Server/Handlers/TransactionMapper.cs (S4c; internal static, общий для accounts.* и operations.list)
 - src/BankHub.Server/Handlers/TransferHandlers.cs (S4c)
@@ -313,14 +371,14 @@
 
 ## Индекс публичного API
 
-Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus, TransactionType, TransactionStatus, AuditResult, NotificationType; Constants.cs — Constants (все значения по п. 6.2); ActionNames (40 const string), EventNames (5), ErrorCodes (15), AuditActions (28) — имена по п. 6.6.
+Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus, TransactionType (Transfer, Deposit + ServiceFee из S16a), TransactionStatus, AuditResult, NotificationType (ApplicationStatus, TransferIn, Deposit, System + ServiceFee из S16a); Constants.cs — Constants (все значения по п. 6.2); ActionNames (40 const string), EventNames (5), ErrorCodes (15), AuditActions (29: 28 по п. 6.6 + SERVICE_FEE из S16a) — имена по п. 6.6.
 
 Shared/Dto (только имена типов, свойства — по п. 6.3 ТЗ без изменений):
 - Common.cs: PageRequest (+ `void Normalize()`), PagedResult<T>, IdRequest, PingResult
 - Auth.cs: LoginRequest, LoginResult, RegisterRequest, ChangePasswordRequest, UserDto, ClientDto, UpdateProfileRequest
 - Accounts.cs: AccountDto, TransactionDto, TransactionsQuery, StatementQuery, TransferRequest, DepositRequest, SetLimitRequest
 - Services.cs: ServiceDto, ServiceEditRequest, ServicesQuery, ClientServiceDto
-- Applications.cs: ApplicationDto, CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
+- Applications.cs: ApplicationDto (+ `decimal Fee` — плата за первый месяц в BYN, 0 для бесплатных сервисов и открытия счёта, S16a), CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
 - Clients.cs: ClientsQuery, ClientListItemDto, ClientDetailDto, SetBlockedRequest
 - Notifications.cs: NotificationDto, NotificationsQuery, SessionTerminatedEvent, BalanceChangedEvent, ApplicationChangedEvent
 - Reports.cs: PeriodRequest, NamedCount, DayValue, ApplicationsReportDto, CurrencySum, OperationsReportDto, AdminStatsDto
@@ -363,6 +421,7 @@ Server (S3a):
 Server (S3b):
 - Services/AuditService.Context.cs (вторая часть `sealed partial class AuditService`): `Task WriteAsync(RequestContext ctx, string action, string? entity = null, string? entityId = null, string? details = null, AuditResult result = AuditResult.Success)` — UserId и Login берутся из `ctx.Session` (для анонимных запросов null), IP — из `ctx.Ip`
 - Services/NotificationService (sealed): `NotificationService(DbContextOptions<BankDbContext> dbOptions, SessionManager sessions)`; `Task<NotificationDto> NotifyAsync(int userId, NotificationType type, string title, string message)` — сохраняет уведомление своим контекстом, затем push notification.new владельцу (если он в сети); заголовок усекается до 100, текст до 400 символов
+- Services/BillingService (sealed, расширение S16a): `BillingService(ServerServices services)`; `Task<FeeCharge?> ChargeOnConnectAsync(BankDbContext db, Application application, Service service, int operatorUserId, DateTime now)` — списание платы за первый месяц в открытой транзакции решения, `ApiException(Conflict)` при отсутствии счёта в BYN, `ApiException(InsufficientFunds)` при нехватке средств; `Task PublishChargeAsync(Session session, string ip, int clientUserId, FeeCharge charge)` — аудит `SERVICE_FEE`, уведомление `ServiceFee` и push `balance.changed`; вложенная запись `FeeCharge(BankTransaction Transaction, int AccountId, string AccountNumber, decimal BalanceAfter)`
 - Net/ServerServices (sealed): required init `ServerSettings Settings`, `SessionManager Sessions`, `AuditService Audit`, `NotificationService Notifications`, `ServerStats Stats`, `DbContextOptions<BankDbContext> DbOptions`; `BankDbContext NewDb()`
 - Net/RequestContext (sealed): required init `Frame Request`, `ClientConnection Connection`, `ServerServices Services`; init `Session? Session`; `string Ip`; `T Payload<T>() where T : class, new()` (нет payload → `new T()`; JsonException → `ApiException(BadRequest, "Некорректные данные запроса")`); `Session RequireSession()` (нет сессии → `ApiException(Unauthorized, "Требуется вход в систему")`)
 - Net/IHandlerGroup (interface): `void Register(Dispatcher d)`
@@ -925,6 +984,7 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S3c: `ServerConsole.RunAsync` читает `Console.ReadLine` в фоновой задаче: чтение не отменяется, при остановке сервера ожидание прерывается, а висящее чтение завершается вместе с процессом. Если поток ввода закрыт (`ReadLine` вернул null), консоль останавливается, сервер продолжает работать.
 - S3d: вместо одного файла `Program.cs` выдано три (`Program.cs`, `TesterConnection.cs`, `LoadTest.cs`): по п. 11.1 ТЗ файл не длиннее ~300 строк, а на S6c в `Program.cs` добавится команда `smoke`. Типы ProtocolTester объявлены `internal` (утилита не библиотека; контракт раздела 9.3 задаёт только команды). Пространство имён по ТЗ: `BankHub.ProtocolTester`.
 - S3d: команды строго по п. 9.3 (`smoke` появится в S6c). Выход — команда `exit` или конец ввода (Ctrl+Z, Enter).
+- S16a: расширение сверх ТЗ v1.5 — плата за подключение сервиса. ТЗ не редактировалось: новые значения `TransactionType.ServiceFee`, `NotificationType.ServiceFee`, код аудита `SERVICE_FEE`, поле `ApplicationDto.Fee` и `BillingService` описаны только в разделе «Расширение S16» и в `docs/coursework-fit.md`. Новых действий протокола нет, поэтому счётчик «40 действий» и таблица п. 7 не меняются; схема БД не меняется. Годовой/ежемесячной тарификации нет — она в S16b.
 - STATE.md создан по ТЗ v1.3; приведён к v1.5: нумерация подэтапов S4–S10 по таблице 16.1 ТЗ v1.5, добавлен раздел «Накопленный опыт». Код S0 от этого не меняется.
 - S4b: `TransferService` разделён на `partial` — `TransferService.cs` (операции и отклонение) и `TransferService.Helpers.cs` (вспомогательные методы, DTO-маппинг, `AccountInfo`): единый файл получался около 370 строк при пределе ~300 (п. 11.1 ТЗ); прецедент — `AuditService` (S3a/S3b). Публичный API совпадает с контрактом 9.1.
 - S4b: сверх контракта 9.1 добавлены два `internal static` члена (`SpentTodayAsync`, `MaskName`) — они понадобятся в S4c (`accounts.my`, маскирование имён в операциях). Публичный API не расширен.
@@ -1079,29 +1139,16 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S15: код не менялся, кроме исправлений по ревью — удалены случайно закоммиченные `.whl` (S14c), `*.whl` добавлен в `.gitignore`, 33 клиентских `.cs` приведены к UTF-8 BOM (содержимое не изменялось), обновлена пометка о документации в `README.md`. Проверки ревью: XAML 39/39 разбираются, ключей `StaticResource` без определения нет, 40 действий совпадают с таблицей п. 7 по правам, заглушек нет, `.cs` 177/177 с BOM, диаграммы 17/17 структурно корректны. Проверить человеку пункты 1–8 раздела 7 `docs/review.md`: сборка, `--recreate-db`, `smoke`, TC1–TC28, `load 100 30`, рендер диаграмм, 16 скриншотов, сценарий демонстрации.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
 - Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
+- S16a: плата списывается только за первый месяц в момент одобрения заявки; повторные (ежемесячные) начисления, задолженность и приостановка сервиса не реализованы — это S16b. Отчёты оператора (`reports.operations`) по-прежнему считают только переводы и пополнения: строки «Плата за услугу» в суммы по валютам не входят, это войдёт в S16b вместе с отчётом о доходах от услуг.
+- S16a: сборка и сценарий TC29 в среде генерации не проверялись (.NET SDK нет). Проверить человеку пункты «Что проверяет человек по S16a» в разделе «Расширение S16».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Все подэтапы S0–S15 выданы. Дальнейшая генерация кода и документов не требуется.
+Подэтапы S0–S15 выданы; расширение S16 начато: S16a (тарифы при подключении) выдан, ожидает проверки человеком.
 
 Вне подэтапов по запросу заказчика выполнена оценка пригодности проекта для курсовой записки по методичкам кафедры (папка `Методички/` ветки `arena-main`, 10 файлов: PDF 2016 г., наброски к введению и первой главе, этапы 1–2 проектирования БД, образцы описания класса и логической схемы, `ПЗ_Пример.docx`, бланк задания) — `docs/coursework-fit.md`. Вывод: приложение как объект описания готово (техническая часть ~85–90 %), текст записки — нет (документальная часть ~40–50 %). Отсутствуют: обзор аналогов, экономическое обоснование, ER-модель в нотации Чена, протокол прогона TC1–TC28, скриншоты, листинги, вёрстка по ГОСТ. Требования расходятся: PDF 2016 г. — три главы без экономики, наброски кафедры и `ПЗ_Пример.docx` — четыре главы с экономикой; в оценке принят второй вариант, он соответствует п. 1 ТЗ. Код и ТЗ не менялись.
 
-Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 и заполнение статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.
+По расширению S16 следующий подэтап — S16b (ежемесячные начисления, таблица `ServiceCharges`, фоновый планировщик, задолженность), но его состав подтверждает заказчик: порядок S16b–S16j в разделе «Расширение S16» — предложение.
 
-### Отложено до возвращения заказчика: доработка предметной области
-
-По итогам разбора (раздел 11 `docs/coursework-fit.md`) раскрытие предметной области оценено в 6,0 из 10. Заказчик решил отложить доработку и разбить её на подэтапы позже, в формате S0–S15. **Ни один подэтап не выдан и не согласован; ТЗ v1.5 не менялось.**
-
-Кандидаты в подэтапы (порядок — по эффекту на балл, не утверждён):
-
-- S16a — тарификация: списание `Services.MonthlyFee`, тип операции «плата за услугу», задолженность;
-- S16b — комиссия за перевод (процент + минимум/максимум) отдельной строкой операции;
-- S16c — канал SMS: пометка уведомлений при подключённом «SMS-информировании», журнал отправлений;
-- S16d — выписка как документ: остатки на начало и конец периода, обороты, экспорт;
-- S16e — одноразовые коды на перевод выше порога (имитация второго фактора);
-- S16f — KYC: статус «на проверке», очередь оператора, активация после проверки паспорта;
-- S16g — платежи третьим лицам по справочнику поставщиков (имитация ЕРИП), шаблоны;
-- S16h — автоплатежи по расписанию (фоновый планировщик сервера) и виртуальная карта.
-
-Перед стартом требуется решение заказчика: расширять ТЗ до v1.6 (новые действия протокола, таблицы, тест-кейсы) или ограничиться разделами «перспективы развития» в записке. Оценка объёма: 3 000–4 300 строк C#, ~1 500 строк XAML, 6–8 подэтапов.
+Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ) и TC29 (расширение S16a) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.

@@ -105,7 +105,7 @@
 | Атрибут | Тип данных | Описание |
 | --- | --- | --- |
 | Id | int, PK, IDENTITY | идентификатор операции |
-| Type | int, NOT NULL | тип: 1 — перевод, 2 — пополнение |
+| Type | int, NOT NULL | тип: 1 — перевод, 2 — пополнение, 3 — плата за услугу (расширение S16a) |
 | FromAccountId | int, NULL, FK → Accounts.Id | счёт отправителя (у пополнения NULL) |
 | ToAccountId | int, NULL, FK → Accounts.Id | счёт получателя |
 | Amount | decimal(18,2), NOT NULL, CHECK > 0 | сумма |
@@ -119,6 +119,8 @@
 | CreatedAt | datetime2, NOT NULL | дата и время операции |
 
 Индексы `(FromAccountId, CreatedAt)` и `(ToAccountId, CreatedAt)` — выписка и история по счёту. Отклонённые операции сохраняются наравне с успешными.
+
+Плата за услугу (`Type = 3`, расширение S16a) — списание абонентской платы за первый месяц при подключении платного сервиса: `FromAccountId` — счёт списания в BYN, `ToAccountId` пуст, `InitiatedByUserId` — оператор, одобривший заявку. Схема таблицы при этом не меняется.
 
 ## 8. Notifications — уведомления пользователей
 

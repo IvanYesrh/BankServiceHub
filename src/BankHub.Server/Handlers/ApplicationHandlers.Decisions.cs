@@ -47,7 +47,8 @@ public sealed partial class ApplicationHandlers
 
     private async Task<object?> DecideAsync(RequestContext ctx)
     {
-        var operatorId = ctx.RequireSession().UserId;
+        var session = ctx.RequireSession();
+        var operatorId = session.UserId;
         var request = ctx.Payload<DecideApplicationRequest>();
         var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
         ThrowFirst(request.Approve ? null : Validators.Reason(comment), Validators.Comment(comment));
@@ -60,6 +61,7 @@ public sealed partial class ApplicationHandlers
         var target = request.Approve ? ApplicationStatus.Approved : ApplicationStatus.Rejected;
         var now = DateTime.UtcNow;
 
+        BillingService.FeeCharge? charge = null;
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
             // Заявка захватывается условным UPDATE внутри транзакции (п. 3.6): параллельное решение
@@ -81,7 +83,7 @@ public sealed partial class ApplicationHandlers
 
             if (request.Approve)
             {
-                await ApplyApprovalAsync(db, application, now);
+                charge = await ApplyApprovalAsync(db, application, now, operatorId);
             }
 
             await tx.CommitAsync();
@@ -89,6 +91,13 @@ public sealed partial class ApplicationHandlers
 
         var decided = await WithDetails(db).FirstAsync(a => a.Id == application.Id);
         await PublishDecisionAsync(ctx, decided);
+
+        // Списание абонентской платы (S16a) публикуется после коммита: аудит, уведомление, push баланса
+        if (charge is not null)
+        {
+            await _billing.PublishChargeAsync(session, ctx.Ip, decided.Client.UserId, charge);
+        }
+
         return ToDto(decided);
     }
 
@@ -107,13 +116,18 @@ public sealed partial class ApplicationHandlers
         }
     }
 
-    // Одобрение: создаёт подключение сервиса или счёт; повторно проверяет уникальность и лимит счетов
-    private async Task ApplyApprovalAsync(BankDbContext db, Application application, DateTime now)
+    // Одобрение: создаёт подключение сервиса (со списанием платы за первый месяц, S16a) или счёт;
+    // повторно проверяет уникальность подключения и лимит счетов
+    private async Task<BillingService.FeeCharge?> ApplyApprovalAsync(
+        BankDbContext db, Application application, DateTime now, int operatorUserId)
     {
+        BillingService.FeeCharge? charge = null;
         if (application.Type == ApplicationType.ConnectService)
         {
             var serviceId = application.ServiceId
                             ?? throw new ApiException(ErrorCodes.Conflict, "В заявке не указан сервис");
+            var service = application.Service
+                          ?? throw new ApiException(ErrorCodes.Conflict, "В заявке не указан сервис");
             var connected = await db.ClientServices.AnyAsync(cs =>
                 cs.ClientId == application.ClientId
                 && cs.ServiceId == serviceId
@@ -130,6 +144,9 @@ public sealed partial class ApplicationHandlers
                 Status = ClientServiceStatus.Active,
                 ConnectedAt = now
             });
+
+            // Плата за первый месяц списывается до SaveChanges: нехватка средств отменяет всё решение
+            charge = await _billing.ChargeOnConnectAsync(db, application, service, operatorUserId, now);
         }
         else
         {
@@ -153,7 +170,17 @@ public sealed partial class ApplicationHandlers
             });
         }
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Остаток счёта изменён параллельно: решение не применено, оператор повторяет попытку
+            throw new ApiException(ErrorCodes.Conflict, "Счёт клиента изменён параллельно, повторите решение");
+        }
+
+        return charge;
     }
 
     // Действия после коммита: сбой любого из них не должен превращать принятое решение в ошибку

@@ -28,7 +28,9 @@ public sealed class QueueItemViewModel : ViewModelBase
         CanDecide = IsNew || IsInReviewMine;
         ObjectText = application.Type == ApplicationType.OpenAccount
             ? string.IsNullOrEmpty(application.Currency) ? Empty : $"Счёт в {application.Currency}"
-            : TextOrEmpty(application.ServiceName);
+            : application.Fee > 0m
+                ? $"{TextOrEmpty(application.ServiceName)} · {MoneyConverter.Format(application.Fee, "BYN")}/мес"
+                : TextOrEmpty(application.ServiceName);
     }
 
     /// <summary>Заявка целиком: из неё берутся статус для бейджа и остальные поля.</summary>
@@ -49,7 +51,7 @@ public sealed class QueueItemViewModel : ViewModelBase
     /// <summary>Тип заявки по-русски: «Подключение сервиса» или «Открытие счёта».</summary>
     public string TypeText => EnumRuConverter.Translate(Application.Type);
 
-    /// <summary>Объект заявки: название сервиса или «Счёт в {валюта}».</summary>
+    /// <summary>Объект заявки: название сервиса (с платой за месяц, если она есть) или «Счёт в {валюта}».</summary>
     public string ObjectText { get; }
 
     /// <summary>Дата и время подачи в локальном времени.</summary>

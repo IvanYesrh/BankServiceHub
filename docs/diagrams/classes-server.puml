@@ -152,6 +152,10 @@ package "BankHub.Server.Services" {
     + TransferAsync(session, request, ip) : Task<TransactionDto>
     + DepositAsync(session, request, ip) : Task<TransactionDto>
   }
+  class BillingService {
+    + ChargeOnConnectAsync(db, application, service, operatorUserId, now) : Task<FeeCharge?>
+    + PublishChargeAsync(session, ip, clientUserId, charge)
+  }
   class AuditService {
     + WriteAsync(userId, login, action, entity, entityId, details, result, ip)
   }
@@ -226,6 +230,7 @@ UserHandlers ..|> IHandlerGroup
 AuditHandlers ..|> IHandlerGroup
 AccountHandlers --> TransferService
 TransferHandlers --> TransferService
+ApplicationHandlers --> BillingService
 TransferService --> BankDbContext
 TransferService --> AuditService
 TransferService --> NotificationService

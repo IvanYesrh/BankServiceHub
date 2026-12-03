@@ -18,6 +18,9 @@ public class ApplicationDto
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? DecidedAt { get; set; }
+
+    /// <summary>Плата за первый месяц по заявке на подключение сервиса, BYN; 0 — сервис бесплатный (S16a).</summary>
+    public decimal Fee { get; set; }
 }
 
 /// <summary>Запрос создания заявки.</summary>

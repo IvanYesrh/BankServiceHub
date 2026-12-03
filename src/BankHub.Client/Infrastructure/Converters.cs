@@ -184,6 +184,7 @@ public sealed class EnumRuConverter : IValueConverter
             ApplicationType.OpenAccount => "Открытие счёта",
             TransactionType.Transfer => "Перевод",
             TransactionType.Deposit => "Пополнение",
+            TransactionType.ServiceFee => "Плата за услугу",
             TransactionStatus.Success => "Успешно",
             TransactionStatus.Rejected => "Отклонена",
             UserStatus.Active => "Активен",

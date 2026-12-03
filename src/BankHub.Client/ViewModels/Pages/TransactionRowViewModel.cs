@@ -73,11 +73,14 @@ public sealed class TransactionRowViewModel
         var isIncome = transaction.Direction == DirectionIn;
         var isOutgoing = transaction.Direction == DirectionOut;
 
-        var description = transaction.Type == TransactionType.Deposit
-            ? "Пополнение счёта"
-            : isOutgoing
+        var description = transaction.Type switch
+        {
+            TransactionType.Deposit => "Пополнение счёта",
+            TransactionType.ServiceFee => "Плата за услугу",
+            _ => isOutgoing
                 ? $"→ {transaction.ToClientName ?? "—"} · …{Tail(transaction.ToAccountNumber)}"
-                : $"← {transaction.FromClientName ?? "—"}";
+                : $"← {transaction.FromClientName ?? "—"}"
+        };
 
         var amount = $"{(isIncome ? "+" : "−")} {MoneyConverter.Format(transaction.Amount, transaction.Currency)}";
         var balanceAfter = transaction.BalanceAfter is { } balance
