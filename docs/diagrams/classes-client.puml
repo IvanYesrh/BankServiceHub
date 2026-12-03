@@ -137,6 +137,7 @@ package "Страницы клиента" {
   class AccountsViewModel
   class TransferViewModel {
     + CommissionHintText : string
+    + OtpHintText : string
     + HasCommission : bool
     + CommissionText : string
     + TotalText : string
@@ -197,6 +198,13 @@ package "Строки таблиц и диалоги" {
     + {static} BuildHtml(statement) : string
     + {static} AccountText(number, currency) : string
     + {static} FileName(statement, extension) : string
+  }
+  class OtpDialogViewModel {
+    + SummaryText : string
+    + Code : string
+    + CodeError : string?
+    + Result : TransactionDto?
+    + ConfirmAsync() : Task<bool>
   }
   class StatementDialogViewModel {
     + AccountText : string
@@ -271,6 +279,9 @@ AccountsViewModel --> StatementDialogViewModel
 AccountsViewModel --> StatementDocuments
 StatementDialogViewModel --> StatementDocuments
 StatementDialogViewModel --> TransactionRowViewModel
+TransferViewModel --> OtpDialogViewModel
+TransferViewModel --> DialogService
+OtpDialogViewModel --> ApiClient
 MyApplicationsViewModel --> PagerViewModel
 NotificationsViewModel --> PagerViewModel
 OperationsViewModel --> PagerViewModel

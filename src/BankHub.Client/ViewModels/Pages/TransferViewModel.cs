@@ -33,6 +33,9 @@ public sealed partial class TransferViewModel : PageViewModel
     private decimal _commissionPercent;
     private decimal _commissionMin;
     private decimal _commissionMax;
+
+    // Порог подтверждения кодом из sys.ping (S16f); 0 — подтверждение не требуется
+    private decimal _otpThreshold;
     private string _commissionText = string.Empty;
     private string _totalText = string.Empty;
     private bool _hasCommission;
@@ -121,6 +124,15 @@ public sealed partial class TransferViewModel : PageViewModel
 
     /// <summary>Есть ли счета той же валюты для перевода между своими (иначе показывается подсказка).</summary>
     public bool HasTargetAccounts => TargetAccounts.Count > 0;
+
+    /// <summary>
+    /// Подсказка о подтверждении кодом (S16f): «Переводы от 1 000,00 BYN подтверждаются кодом
+    /// из «СМС-центра»»; при нулевом пороге — что код не нужен.
+    /// </summary>
+    public string OtpHintText => _otpThreshold <= 0m
+        ? "Переводы выполняются без кода подтверждения."
+        : $"Переводы от {MoneyConverter.Format(_otpThreshold, _selectedAccount?.Currency ?? "BYN")} "
+          + "подтверждаются одноразовым кодом из «СМС-центра».";
 
     /// <summary>Правило комиссии из настроек сервера (S16c): «Комиссия 1 % от суммы, но не менее 0,50…».</summary>
     public string CommissionHintText =>
@@ -298,6 +310,7 @@ public sealed partial class TransferViewModel : PageViewModel
         OnPropertyChanged(nameof(CurrencyText));
         OnPropertyChanged(nameof(AvailableText));
         OnPropertyChanged(nameof(CanSubmit));
+        OnPropertyChanged(nameof(OtpHintText));
     }
 
     // Правила комиссии приходят в sys.ping: клиент считает ту же комиссию, что спишет сервер
@@ -309,6 +322,7 @@ public sealed partial class TransferViewModel : PageViewModel
             _commissionPercent = ping.CommissionPercent;
             _commissionMin = ping.CommissionMin;
             _commissionMax = ping.CommissionMax;
+            _otpThreshold = ping.OtpThreshold;
         }
         catch (ApiException)
         {
@@ -316,9 +330,11 @@ public sealed partial class TransferViewModel : PageViewModel
             _commissionPercent = 0m;
             _commissionMin = 0m;
             _commissionMax = 0m;
+            _otpThreshold = 0m;
         }
 
         OnPropertyChanged(nameof(CommissionHintText));
+        OnPropertyChanged(nameof(OtpHintText));
         RefreshCommissionPreview();
     }
 

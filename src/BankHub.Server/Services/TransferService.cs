@@ -23,12 +23,14 @@ public sealed partial class TransferService
 
     private readonly ServerServices _s;
     private readonly BillingService _billing;
+    private readonly OtpService _otp;
 
     /// <summary>Создаёт сервис операций.</summary>
     public TransferService(ServerServices services)
     {
         _s = services;
         _billing = new BillingService(services);
+        _otp = new OtpService(services);
     }
 
     /// <summary>
@@ -86,6 +88,22 @@ public sealed partial class TransferService
             ? CommissionCalculator.Calculate(amount, rules.Percent, rules.MinAmount, rules.MaxAmount)
             : 0m;
         var totalDebit = CommissionCalculator.TotalDebit(amount, commission);
+
+        // Подтверждение кодом (S16f): до проверок остатка, чтобы отказ не создавал отклонённую операцию
+        var otpThreshold = _s.Settings.Otp.Threshold;
+        if (otpThreshold > 0m && amount >= otpThreshold)
+        {
+            var otpDetails = $"{Money(amount)} {fromInfo.Currency}: {fromInfo.Number} → {toInfo.Number}";
+            if (string.IsNullOrWhiteSpace(request.Code))
+            {
+                await _otp.IssueAsync(session, amount, otpDetails, ip);
+                throw new ApiException(ErrorCodes.OtpRequired,
+                    $"Перевод на сумму от {Money(otpThreshold)} {fromInfo.Currency} подтверждается одноразовым кодом "
+                    + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
+            }
+
+            await _otp.VerifyAsync(session, amount, request.Code.Trim(), otpDetails, ip);
+        }
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {

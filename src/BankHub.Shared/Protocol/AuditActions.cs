@@ -26,6 +26,15 @@ public static class AuditActions
 
     /// <summary>Ежемесячное начисление за сервис или приостановка обслуживания (расширение S16b).</summary>
     public const string ServiceCharge = "SERVICE_CHARGE";
+
+    /// <summary>Выдача одноразового кода подтверждения операции (расширение S16f).</summary>
+    public const string OtpIssue = "OTP_ISSUE";
+
+    /// <summary>Успешная проверка одноразового кода (расширение S16f).</summary>
+    public const string OtpSuccess = "OTP_SUCCESS";
+
+    /// <summary>Неверный или просроченный одноразовый код (расширение S16f).</summary>
+    public const string OtpFailed = "OTP_FAILED";
     public const string ApplicationCreate = "APPLICATION_CREATE";
     public const string ApplicationReview = "APPLICATION_REVIEW";
     public const string ApplicationApprove = "APPLICATION_APPROVE";

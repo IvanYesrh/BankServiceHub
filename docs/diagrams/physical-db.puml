@@ -142,7 +142,21 @@ entity "ServiceCharges" as ServiceCharges {
   * CreatedAt : datetime2 NOT NULL
 }
 
+entity "OtpCodes" as OtpCodes {
+  * Id : int IDENTITY <<PK>>
+  --
+  * UserId : int NOT NULL <<FK>>
+  * Code : nvarchar(6) NOT NULL
+  * Purpose : nvarchar(16) NOT NULL
+  * Amount : decimal(18,2) NOT NULL
+  * Attempts : int NOT NULL DEFAULT 0
+  * IsUsed : bit NOT NULL DEFAULT 0
+  * CreatedAt : datetime2 NOT NULL
+  * ExpiresAt : datetime2 NOT NULL
+}
+
 Users ||--|| Clients
+Users ||--o{ OtpCodes
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
 Clients ||--o{ ClientServices
@@ -176,6 +190,13 @@ note right of ClientServices
   UX (ClientId, ServiceId)
   WHERE Status = 1
   IX (Status, NextChargeAt)
+end note
+
+note right of OtpCodes
+  CHECK (Attempts >= 0)
+  IX (UserId, IsUsed)
+  IX (UserId, CreatedAt)
+  FK → Users (Restrict)
 end note
 
 note right of ServiceCharges

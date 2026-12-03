@@ -30,6 +30,9 @@ public sealed class ServerSettings
     /// <summary>Комиссия за перевод другому клиенту (расширение S16c).</summary>
     public CommissionSection Commission { get; set; } = new();
 
+    /// <summary>Одноразовые коды подтверждения операций (расширение S16f).</summary>
+    public OtpSection Otp { get; set; } = new();
+
     /// <summary>Загружает настройки из JSON-файла.</summary>
     /// <param name="path">Путь к appsettings.json.</param>
     public static ServerSettings Load(string path)
@@ -96,6 +99,16 @@ public sealed class CommissionSection
 
     /// <summary>Максимальная комиссия в валюте перевода.</summary>
     public decimal MaxAmount { get; set; } = 50.0m;
+}
+
+/// <summary>
+/// Секция «Otp»: подтверждение перевода одноразовым кодом (расширение S16f). Код требуется,
+/// когда сумма перевода не меньше порога; 0 — переводы выполняются без кода.
+/// </summary>
+public sealed class OtpSection
+{
+    /// <summary>Порог суммы перевода в валюте счёта.</summary>
+    public decimal Threshold { get; set; } = 1000m;
 }
 
 /// <summary>Секция «Limits»: суточные лимиты и число счетов.</summary>

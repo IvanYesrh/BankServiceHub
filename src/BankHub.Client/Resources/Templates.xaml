@@ -67,6 +67,11 @@
     <dlgviews:StatementDialogView />
   </DataTemplate>
 
+  <!-- Подтверждение перевода одноразовым кодом (S16f) -->
+  <DataTemplate DataType="{x:Type dlgvm:OtpDialogViewModel}">
+    <dlgviews:OtpDialogView />
+  </DataTemplate>
+
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->
   <DataTemplate DataType="{x:Type pagevm:DashboardViewModel}">
     <pageviews:DashboardView />

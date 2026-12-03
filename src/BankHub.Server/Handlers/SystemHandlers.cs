@@ -4,7 +4,10 @@ using BankHub.Shared.Protocol;
 
 namespace BankHub.Server.Handlers;
 
-/// <summary>Служебные действия протокола: sys.ping (время сервера и правила комиссии за перевод).</summary>
+/// <summary>
+/// Служебные действия протокола: sys.ping (время сервера, правила комиссии за перевод и порог
+/// подтверждения кодом — расширения S16c и S16f).
+/// </summary>
 public sealed class SystemHandlers : IHandlerGroup
 {
     private readonly ServerServices _s;
@@ -21,7 +24,7 @@ public sealed class SystemHandlers : IHandlerGroup
         d.Register(ActionNames.SysPing, null, PingAsync);
     }
 
-    // Правила комиссии передаются клиенту, чтобы он показал сумму до отправки перевода
+    // Правила комиссии и порог кода передаются клиенту, чтобы он показал их до отправки перевода
     private Task<object?> PingAsync(RequestContext ctx)
     {
         var commission = _s.Settings.Commission;
@@ -30,7 +33,8 @@ public sealed class SystemHandlers : IHandlerGroup
             Time = DateTime.UtcNow,
             CommissionPercent = commission.Percent,
             CommissionMin = commission.MinAmount,
-            CommissionMax = commission.MaxAmount
+            CommissionMax = commission.MaxAmount,
+            OtpThreshold = _s.Settings.Otp.Threshold
         });
     }
 }

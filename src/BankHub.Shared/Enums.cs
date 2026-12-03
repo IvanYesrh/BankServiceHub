@@ -93,5 +93,8 @@ public enum NotificationType
     TransferIn = 2,
     Deposit = 3,
     System = 4,
-    ServiceFee = 5
+    ServiceFee = 5,
+
+    /// <summary>Код подтверждения операции (расширение S16f); приходит только каналом Sms.</summary>
+    Otp = 6
 }

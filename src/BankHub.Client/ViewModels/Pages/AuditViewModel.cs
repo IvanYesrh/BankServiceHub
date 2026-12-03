@@ -50,6 +50,9 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.UserUpdate, "Изменение сотрудника"),
         (AuditActions.UserBlock, "Блокировка сотрудника"),
         (AuditActions.UserUnblock, "Разблокировка сотрудника"),
+        (AuditActions.OtpIssue, "Выдача кода подтверждения"),
+        (AuditActions.OtpSuccess, "Код подтверждения принят"),
+        (AuditActions.OtpFailed, "Неверный код подтверждения"),
         (AuditActions.AccessDenied, "Отказ в доступе")
     ];
 

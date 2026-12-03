@@ -40,6 +40,8 @@ public class BankDbContext : DbContext
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(e =>
@@ -131,6 +133,19 @@ public class BankDbContext : DbContext
             e.Property(x => x.IsRead).HasDefaultValue(false);
             e.Property(x => x.Channel).HasDefaultValue(NotificationChannel.InApp);
             e.HasOne(x => x.User).WithMany(u => u.Notifications)
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OtpCode>(e =>
+        {
+            e.ToTable("OtpCodes", t => t.HasCheckConstraint("CK_OtpCodes_Attempts", "[Attempts] >= 0"));
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Attempts).HasDefaultValue(0);
+            e.Property(x => x.IsUsed).HasDefaultValue(false);
+            // Действующий код ищется по пользователю и признаку использования, журнал — по дате
+            e.HasIndex(x => new { x.UserId, x.IsUsed });
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasOne(x => x.User).WithMany()
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
 

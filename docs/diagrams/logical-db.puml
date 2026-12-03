@@ -142,7 +142,21 @@ entity "ServiceCharge" as ServiceCharge {
   * CreatedAt : datetime
 }
 
+entity "OtpCode" as OtpCode {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>>
+  * Code : строка(6)
+  * Purpose : строка(16)
+  * Amount : decimal(18,2)
+  * Attempts : int
+  * IsUsed : bool
+  * CreatedAt : datetime
+  * ExpiresAt : datetime
+}
+
 Users ||--|| Clients
+Users ||--o{ OtpCode
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
 Clients ||--o{ ClientServices
@@ -186,6 +200,15 @@ note bottom of AuditLogs
   Login — снимок логина,
   внешний ключ UserId
   допускает NULL (SetNull).
+end note
+
+note right of OtpCode
+  Расширение S16f:
+  одноразовый код
+  подтверждения перевода,
+  живёт 5 минут, используется
+  один раз, блокируется после
+  трёх неверных вводов.
 end note
 
 note right of ServiceCharge

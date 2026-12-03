@@ -57,4 +57,10 @@ public class PingResult
 
     /// <summary>Максимальная комиссия в валюте перевода.</summary>
     public decimal CommissionMax { get; set; }
+
+    /// <summary>
+    /// Порог суммы перевода, от которого требуется одноразовый код (расширение S16f);
+    /// 0 — подтверждение кодом не требуется.
+    /// </summary>
+    public decimal OtpThreshold { get; set; }
 }

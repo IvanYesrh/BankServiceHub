@@ -102,6 +102,12 @@ public class TransferRequest
     public string ToAccountNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string? Purpose { get; set; }
+
+    /// <summary>
+    /// Одноразовый код подтверждения (расширение S16f). Обязателен, если сумма перевода не меньше
+    /// порога из настроек сервера; при пустом коде сервер выдаёт новый код и отвечает OTP_REQUIRED.
+    /// </summary>
+    public string? Code { get; set; }
 }
 
 /// <summary>Запрос пополнения счёта оператором.</summary>

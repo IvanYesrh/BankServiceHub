@@ -16,6 +16,15 @@ public static class Constants
     public const int RequestTimeoutSeconds = 10;
     public const int ConnectTimeoutSeconds = 5;
 
+    /// <summary>Длина одноразового кода подтверждения операции (расширение S16f).</summary>
+    public const int OtpCodeLength = 6;
+
+    /// <summary>Срок действия одноразового кода, минуты (расширение S16f).</summary>
+    public const int OtpTtlMinutes = 5;
+
+    /// <summary>Число неверных вводов кода, после которых код блокируется (расширение S16f).</summary>
+    public const int OtpMaxAttempts = 3;
+
     /// <summary>Допустимые коды валют счетов.</summary>
     public static readonly string[] Currencies = ["BYN", "USD", "EUR"];
 

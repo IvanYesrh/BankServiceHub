@@ -11,7 +11,7 @@
 - все внешние ключи — `OnDelete(DeleteBehavior.Restrict)`, кроме `AuditLogs.UserId` (`SetNull`); физическое удаление в приложении не используется;
 - итоговая характеристика схемы — 3НФ с обоснованной денормализацией.
 
-Итого: 10 таблиц, около 90 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b; столбец `Notifications.Channel` добавлен расширением S16d).
+Итого: 11 таблиц, около 100 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b и `OtpCodes` из расширения S16f; столбец `Notifications.Channel` добавлен расширением S16d).
 
 ## 1. Users — пользователи системы
 
@@ -152,7 +152,7 @@
 | Id | bigint, PK, IDENTITY | идентификатор записи |
 | UserId | int, NULL, FK → Users.Id (SetNull) | пользователь, если он известен |
 | Login | nvarchar(20), NULL | логин на момент события (снимок) |
-| Action | nvarchar(40), NOT NULL | код действия из `AuditActions` (30 значений) |
+| Action | nvarchar(40), NOT NULL | код действия из `AuditActions` (33 значения) |
 | Entity | nvarchar(30), NULL | имя сущности, к которой относится действие |
 | EntityId | nvarchar(30), NULL | идентификатор сущности |
 | Details | nvarchar(500), NULL | подробности (сумма, причина, объект) |
@@ -183,6 +183,24 @@
 
 Первое начисление за платный сервис создаётся вместе с платой за подключение (S16a), дальше — по одной записи на каждую попытку планировщика.
 
+## 11. OtpCodes — одноразовые коды подтверждения операций (расширение S16f)
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор кода |
+| UserId | int, NOT NULL, FK → Users.Id | пользователь, которому выдан код |
+| Code | nvarchar(6), NOT NULL | код из шести цифр (строка, чтобы сохранялись ведущие нули) |
+| Purpose | nvarchar(16), NOT NULL | назначение: `TRANSFER` — подтверждение перевода |
+| Amount | decimal(18,2), NOT NULL | сумма операции, к которой привязан код |
+| Attempts | int, NOT NULL, default 0, CHECK ≥ 0 | число неверных вводов |
+| IsUsed | bit, NOT NULL, default false | код использован, просрочен или заблокирован |
+| CreatedAt | datetime2, NOT NULL | дата и время выдачи |
+| ExpiresAt | datetime2, NOT NULL | момент, после которого код недействителен |
+
+Индексы `(UserId, IsUsed)` — поиск действующего кода при проверке, `(UserId, CreatedAt)` — история кодов пользователя. Действующим считается последний выданный неиспользованный код: при выдаче нового прежние помечаются использованными, поэтому старый код не сработает. Срок действия задаётся `Constants.OtpTtlMinutes`, число попыток — `Constants.OtpMaxAttempts`; блокировка после исчерпания попыток тоже выражается признаком `IsUsed`.
+
+Сам код в открытом виде хранится сознательно: система учебная, коды живут минуты и одноразовые. В промышленной системе вместо кода хранился бы его хеш.
+
 ## Связи
 
 | Связь | Тип | Реализация | Правило удаления |
@@ -197,6 +215,7 @@
 | Users — Transactions | 1:N | `Transactions.InitiatedByUserId` | Restrict |
 | Users — Notifications | 1:N | `Notifications.UserId` | Restrict |
 | Users — AuditLogs | 1:N | `AuditLogs.UserId` | SetNull |
+| Users — OtpCodes | 1:N | `OtpCodes.UserId` | Restrict |
 | ClientServices — ServiceCharges | 1:N | `ServiceCharges.ClientServiceId` | Restrict |
 | Transactions — ServiceCharges | 1:N | `ServiceCharges.TransactionId` (NULL у неудачных попыток) | SetNull |
 
@@ -214,6 +233,7 @@
 | Notifications | Id | простой, искусственный | — |
 | AuditLogs | Id | простой, искусственный (bigint) | — |
 | ServiceCharges | Id | простой, искусственный | — |
+| OtpCodes | Id | простой, искусственный | — |
 
 Составных первичных ключей нет: связь M:N реализована сущностью `ClientServices` с собственным ключом, потому что подключение имеет атрибуты (статус, даты) и историю.
 

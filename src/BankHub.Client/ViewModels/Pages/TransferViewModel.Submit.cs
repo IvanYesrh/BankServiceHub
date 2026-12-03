@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using BankHub.Client.Infrastructure;
+using BankHub.Client.ViewModels.Dialogs;
 using BankHub.Shared.Dto;
 using BankHub.Shared.Protocol;
 using BankHub.Shared.Validation;
@@ -30,8 +31,11 @@ public sealed partial class TransferViewModel
         IsBusy = true;
         try
         {
-            var result = await AppState.Api.TransfersExecuteAsync(request);
-            ShowSuccess(result);
+            var result = await SubmitAsync(request, summary);
+            if (result is not null)
+            {
+                ShowSuccess(result);
+            }
         }
         catch (ApiException ex)
         {
@@ -41,6 +45,32 @@ public sealed partial class TransferViewModel
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    // S16f: от порога суммы сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код
+    // в «СМС-центр». Код вводится в диалоге, который сам повторяет перевод с кодом.
+    private async Task<TransactionDto?> SubmitAsync(TransferRequest request, string summary)
+    {
+        try
+        {
+            return await AppState.Api.TransfersExecuteAsync(request);
+        }
+        catch (ApiException ex) when (ex.Code == ErrorCodes.OtpRequired)
+        {
+            var dialog = new OtpDialogViewModel(request, summary);
+            if (await DialogService.Instance.ShowAsync(dialog))
+            {
+                return dialog.Result;
+            }
+
+            // Диалог закрыт отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
+            if (dialog.FailureMessage is { } failure)
+            {
+                FormError = failure;
+            }
+
+            return null;
         }
     }
 

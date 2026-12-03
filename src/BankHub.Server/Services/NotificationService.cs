@@ -28,6 +28,9 @@ public sealed class NotificationService
     /// <summary>Длина одного SMS (символов) — текст усекается, чтобы запись не превышала лимит.</summary>
     private const int SmsMaxLength = 160;
 
+    /// <summary>Заголовок записи с кодом подтверждения операции (расширение S16f).</summary>
+    private const string OtpTitle = "Код подтверждения";
+
     private readonly DbContextOptions<BankDbContext> _dbOptions;
     private readonly SessionManager _sessions;
 
@@ -126,6 +129,36 @@ public sealed class NotificationService
         {
             // Сбой SMS не должен ломать уведомление в приложении и саму операцию
             Log.Warn($"Не удалось зафиксировать SMS для пользователя {userId}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Пишет сообщение в журнал «СМС-центр» независимо от подключения услуги «SMS-информирование»
+    /// (расширение S16f): без кода подтверждения операцию выполнить нельзя, поэтому код доставляется всегда.
+    /// </summary>
+    public async Task<bool> SendSecuritySmsAsync(int userId, string message, DateTime createdAt)
+    {
+        try
+        {
+            await using var db = new BankDbContext(_dbOptions);
+            db.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                Type = NotificationType.Otp,
+                Title = Truncate(OtpTitle, 100),
+                Message = Truncate(SmsPrefix + message, SmsMaxLength),
+                IsRead = true,
+                Channel = NotificationChannel.Sms,
+                CreatedAt = createdAt
+            });
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Отсутствие записи не отменяет выдачу кода: клиент увидит ошибку и запросит код повторно
+            Log.Warn($"Не удалось записать код подтверждения для пользователя {userId}: {ex.Message}");
             return false;
         }
     }

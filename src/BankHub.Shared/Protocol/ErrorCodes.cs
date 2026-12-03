@@ -15,6 +15,9 @@ public static class ErrorCodes
     public const string InsufficientFunds = "INSUFFICIENT_FUNDS";
     public const string LimitExceeded = "LIMIT_EXCEEDED";
     public const string CurrencyMismatch = "CURRENCY_MISMATCH";
+
+    /// <summary>Операция требует одноразового кода подтверждения (расширение S16f).</summary>
+    public const string OtpRequired = "OTP_REQUIRED";
     public const string InternalError = "INTERNAL_ERROR";
     public const string NetworkTimeout = "NETWORK_TIMEOUT";
     public const string NetworkError = "NETWORK_ERROR";
