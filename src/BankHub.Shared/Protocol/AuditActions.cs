@@ -44,6 +44,12 @@ public static class AuditActions
 
     /// <summary>Проверка клиента оператором (расширение S16g).</summary>
     public const string ClientVerify = "CLIENT_VERIFY";
+
+    /// <summary>Платёж в пользу поставщика услуг (расширение S16h).</summary>
+    public const string Payment = "PAYMENT";
+
+    /// <summary>Удаление шаблона платежа (расширение S16h).</summary>
+    public const string PaymentTemplateDelete = "PAYMENT_TEMPLATE_DELETE";
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";
     public const string UserBlock = "USER_BLOCK";

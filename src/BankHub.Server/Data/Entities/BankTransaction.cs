@@ -37,6 +37,13 @@ public class BankTransaction
 
     public int InitiatedByUserId { get; set; }
 
+    /// <summary>Поставщик услуг — только у платежей (расширение S16h).</summary>
+    public int? PayeeId { get; set; }
+
+    /// <summary>Лицевой счёт плательщика у поставщика — только у платежей (расширение S16h).</summary>
+    [MaxLength(30)]
+    public string? PayerAccount { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public Account? FromAccount { get; set; }
@@ -44,4 +51,6 @@ public class BankTransaction
     public Account? ToAccount { get; set; }
 
     public User InitiatedByUser { get; set; } = null!;
+
+    public Payee? Payee { get; set; }
 }

@@ -145,6 +145,24 @@ public static class Validators
             : "Некорректный номер счёта";
     }
 
+    /// <summary>
+    /// Лицевой счёт у поставщика услуг (расширение S16h): 1–30 символов — буквы, цифры, пробел,
+    /// дефис, плюс, точка и косая черта (в лицевых счетах встречаются номера договоров и телефонов).
+    /// </summary>
+    public static string? PayerAccount(string? value)
+    {
+        if (value is null)
+        {
+            return "Укажите лицевой счёт";
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length is >= 1 and <= Constants.PayerAccountMaxLength
+               && trimmed.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or ' ' or '+' or '.' or '/')
+            ? null
+            : $"Лицевой счёт: до {Constants.PayerAccountMaxLength} символов, буквы, цифры, пробел, дефис, плюс, точка или косая черта";
+    }
+
     /// <summary>Валюта: одна из Constants.Currencies.</summary>
     public static string? Currency(string? value)
     {

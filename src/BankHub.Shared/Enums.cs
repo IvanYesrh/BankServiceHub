@@ -59,7 +59,10 @@ public enum TransactionType
     Transfer = 1,
     Deposit = 2,
     ServiceFee = 3,
-    Commission = 4
+    Commission = 4,
+
+    /// <summary>Платёж в пользу поставщика услуг (расширение S16h).</summary>
+    Payment = 5
 }
 
 /// <summary>Статус банковской операции.</summary>
@@ -96,7 +99,10 @@ public enum NotificationType
     ServiceFee = 5,
 
     /// <summary>Код подтверждения операции (расширение S16f); приходит только каналом Sms.</summary>
-    Otp = 6
+    Otp = 6,
+
+    /// <summary>Платёж в пользу поставщика услуг выполнен (расширение S16h).</summary>
+    Payment = 7
 }
 
 /// <summary>

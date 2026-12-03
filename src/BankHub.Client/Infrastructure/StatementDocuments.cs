@@ -157,9 +157,18 @@ public static class StatementDocuments
         return $"statement_{statement.AccountNumber}_{statement.To:yyyyMMdd}.{extension}";
     }
 
-    // Контрагент: у перевода — вторая сторона (по Direction), у пополнения, платы за услугу и комиссии — банк
+    // Контрагент: у перевода — вторая сторона (по Direction), у пополнения, платы за услугу и комиссии — банк,
+    // у платежа (S16h) — поставщик услуг с лицевым счётом плательщика
     private static string Counterparty(TransactionDto row)
     {
+        if (row.Type is TransactionType.Payment)
+        {
+            var payee = string.IsNullOrWhiteSpace(row.PayeeName) ? "Поставщик услуг" : row.PayeeName.Trim();
+            return string.IsNullOrWhiteSpace(row.PayerAccount)
+                ? payee
+                : $"{payee} (лицевой счёт {row.PayerAccount.Trim()})";
+        }
+
         if (row.Type is TransactionType.Deposit or TransactionType.ServiceFee or TransactionType.Commission)
         {
             return "Банк";

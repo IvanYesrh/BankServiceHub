@@ -145,6 +145,7 @@ package "BankHub.Server.Handlers" {
   class ServiceHandlers
   class ApplicationHandlers
   class ClientHandlers
+  class PaymentHandlers
   class OperationHandlers
   class NotificationHandlers
   class ReportHandlers
@@ -181,6 +182,12 @@ package "BankHub.Server.Services" {
     + IssueAsync(session, amount, details, ip) : Task
     + VerifyAsync(session, amount, code, details, ip) : Task
   }
+  class PaymentService {
+    + ListPayeesAsync(query) : Task<List<PayeeDto>>
+    + ListTemplatesAsync(session) : Task<List<PaymentTemplateDto>>
+    + DeleteTemplateAsync(session, templateId, ip) : Task
+    + ExecuteAsync(session, request, ip) : Task<TransactionDto>
+  }
   class PasswordHasher <<static>> {
     + {static} Hash(password) : string
     + {static} Verify(password, hash) : bool
@@ -201,6 +208,8 @@ package "BankHub.Server.Data" {
     + Notifications : DbSet<Notification>
     + AuditLogs : DbSet<AuditLog>
     + OtpCodes : DbSet<OtpCode>
+    + Payees : DbSet<Payee>
+    + PaymentTemplates : DbSet<PaymentTemplate>
   }
   class DbSeeder <<static>>
   class User
@@ -211,7 +220,20 @@ package "BankHub.Server.Data" {
   }
   class Account
   class Application
-  class BankTransaction
+  class BankTransaction {
+    + PayeeId : int?
+    + PayerAccount : string?
+  }
+  class Payee {
+    + Code : string
+    + Name : string
+    + Category : string
+    + IsActive : bool
+  }
+  class PaymentTemplate {
+    + PayerAccount : string
+    + Amount : decimal?
+  }
   class Notification {
     + Channel : NotificationChannel
     + IsRead : bool
@@ -290,6 +312,12 @@ BankDbContext --> Client
 BankDbContext --> Account
 BankDbContext --> Application
 BankDbContext --> BankTransaction
+BankDbContext --> Payee
+BankDbContext --> PaymentTemplate
+PaymentHandlers --> PaymentService
+PaymentService --> BankDbContext
+PaymentService --> NotificationService
+PaymentService --> AuditService
 ServerConsole --> SessionManager
 ServerConsole --> ServerStats
 

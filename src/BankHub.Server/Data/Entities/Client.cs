@@ -45,4 +45,7 @@ public class Client
     public List<Application> Applications { get; set; } = [];
 
     public List<ClientService> ClientServices { get; set; } = [];
+
+    /// <summary>Шаблоны платежей клиента (расширение S16h).</summary>
+    public List<PaymentTemplate> PaymentTemplates { get; set; } = [];
 }

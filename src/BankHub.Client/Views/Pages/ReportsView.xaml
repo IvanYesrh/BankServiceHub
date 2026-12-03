@@ -207,6 +207,8 @@
             <DataGridTextColumn Header="Сумма пополнений" Width="*" MinWidth="150" Binding="{Binding DepositsSumText}" />
             <DataGridTextColumn Header="Плат" Width="90" Binding="{Binding FeesCount}" />
             <DataGridTextColumn Header="Сумма плат" Width="*" MinWidth="140" Binding="{Binding FeesSumText}" />
+            <DataGridTextColumn Header="Платежей" Width="100" Binding="{Binding PaymentsCount}" />
+            <DataGridTextColumn Header="Сумма платежей" Width="*" MinWidth="140" Binding="{Binding PaymentsSumText}" />
           </DataGrid.Columns>
         </DataGrid>
 

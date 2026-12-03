@@ -30,4 +30,10 @@ public static class Constants
 
     /// <summary>Фиксированный список категорий сервисов.</summary>
     public static readonly string[] ServiceCategories = ["Основные", "Информирование", "Платежи", "Карты", "Поддержка"];
+
+    /// <summary>Категории поставщиков услуг для платежей (расширение S16h).</summary>
+    public static readonly string[] PayeeCategories = ["Коммунальные услуги", "Связь и интернет", "Городской транспорт", "Образование", "Прочее"];
+
+    /// <summary>Максимальная длина лицевого счёта плательщика у поставщика (расширение S16h).</summary>
+    public const int PayerAccountMaxLength = 30;
 }

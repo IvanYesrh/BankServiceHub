@@ -130,6 +130,35 @@ public static class DbSeeder
             }
         };
 
+        // Справочник поставщиков услуг для платежей (S16h): имитация ЕРИП — код услуги, название, категория
+        var payees = new[]
+        {
+            NewPayee("101", "Минскводоканал", Constants.PayeeCategories[0],
+                "Холодное водоснабжение и водоотведение по лицевому счёту", now.AddDays(-60)),
+            NewPayee("102", "Минскэнерго", Constants.PayeeCategories[0],
+                "Электроэнергия по лицевому счёту абонента", now.AddDays(-60)),
+            NewPayee("201", "А1", Constants.PayeeCategories[1],
+                "Мобильная связь и домашний интернет по номеру договора", now.AddDays(-60)),
+            NewPayee("202", "Белтелеком", Constants.PayeeCategories[1],
+                "Городской телефон, интернет byfly и телевидение", now.AddDays(-60)),
+            NewPayee("301", "Минсктранс", Constants.PayeeCategories[2],
+                "Пополнение транспортной карты по её номеру", now.AddDays(-60)),
+            NewPayee("401", "БНТУ", Constants.PayeeCategories[3],
+                "Оплата обучения по номеру студенческого билета", now.AddDays(-60)),
+            NewPayee("901", "Белгосстрах", Constants.PayeeCategories[4],
+                "Страховые взносы по номеру договора", now.AddDays(-60)),
+            NewPayee("902", "Белпочта", Constants.PayeeCategories[4],
+                "Подписка на периодические издания по индексу издания", now.AddDays(-60))
+        };
+
+        // Шаблоны платежей демо-клиентов: поставщик и лицевой счёт уже заполнены (S16h)
+        var templates = new[]
+        {
+            NewTemplate(ivanov, payees[0], "8450012345", 25.60m, now.AddDays(-10)),
+            NewTemplate(ivanov, payees[2], "+375291234567", 30.00m, now.AddDays(-8)),
+            NewTemplate(sidorova, payees[1], "70123456", 54.30m, now.AddDays(-6))
+        };
+
         var notifications = new[]
         {
             NewNotification(ivanovUser, NotificationType.System, "Добро пожаловать в BankServiceHub!",
@@ -147,6 +176,8 @@ public static class DbSeeder
         db.AddRange(connections);
         db.AddRange(applications);
         db.AddRange(transactions);
+        db.AddRange(payees);
+        db.AddRange(templates);
         db.AddRange(notifications);
 
         await db.SaveChangesAsync();
@@ -209,6 +240,26 @@ public static class DbSeeder
             "Персональный менеджер и круглосуточная линия поддержки для клиентов банка.",
             "Отсутствие просроченной задолженности")
     ];
+
+    private static Payee NewPayee(string code, string name, string category, string description, DateTime createdAt) => new()
+    {
+        Code = code,
+        Name = name,
+        Category = category,
+        Description = description,
+        IsActive = true,
+        CreatedAt = createdAt
+    };
+
+    private static PaymentTemplate NewTemplate(Client client, Payee payee, string payerAccount, decimal amount, DateTime createdAt) => new()
+    {
+        Client = client,
+        Payee = payee,
+        PayerAccount = payerAccount,
+        Amount = amount,
+        CreatedAt = createdAt,
+        UpdatedAt = createdAt
+    };
 
     private static Service NewService(string name, string category, decimal fee, bool isActive, DateTime createdAt,
         string description, string requirements) => new()

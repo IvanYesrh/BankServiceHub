@@ -1,6 +1,6 @@
 ﻿# Описание ключевых классов
 
-Документ описывает четырнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает пятнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f), платежи в пользу поставщиков услуг (`PaymentService`, расширение S16h) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -495,6 +495,49 @@
 
 **Сущность `OtpCode`** (`src/BankHub.Server/Data/Entities/OtpCode.cs`, таблица `OtpCodes`): `Id`, `UserId`, `Code`, `Purpose`, `Amount`, `Attempts`, `IsUsed`, `CreatedAt`, `ExpiresAt`; индексы `(UserId, IsUsed)` и `(UserId, CreatedAt)`, ограничение `Attempts >= 0`.
 
+## 15. PaymentService — платежи в пользу поставщиков услуг (S16h)
+
+**Файл:** `src/BankHub.Server/Services/PaymentService.cs`, пространство имён `BankHub.Server.Services`, `public sealed class`.
+
+**Назначение:** платежи внешним поставщикам услуг (ЖКХ, связь, транспорт, обучение, страхование) по справочнику в духе ЕРИП. Платёж — это списание со счёта клиента в пользу поставщика вне банка, поэтому счёт получателя не создаётся: у операции заполнены `PayeeId` и лицевой счёт плательщика `PayerAccount`. Сервис ведёт справочник и шаблоны, выполняет платёж в транзакции с повторами и рассылает уведомления после коммита.
+
+**Поля (константы):**
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `MaxAttempts` | `private const int` = 3 | число попыток при конфликте параллельного изменения счёта |
+| `PaymentCurrency` | `private const string` = `"BYN"` | платежи выполняются только со счёта в BYN |
+| `DirectionOut` | `private const string` = `"Out"` | направление операции в DTO |
+| `ConflictMessage` | `private const string` | текст ошибки `CONFLICT` после исчерпания попыток |
+| `Ru` | `private static readonly CultureInfo` | суммы в аудите и уведомлениях в русской культуре |
+
+**Конструктор:** `PaymentService(ServerServices services)` — общие службы (БД, аудит, уведомления, сессии).
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `ListPayeesAsync(PayeesQuery query)` | `Task<List<PayeeDto>>` | активные поставщики с поиском по названию и коду и фильтром по категории, сортировка по категории и названию |
+| `ListTemplatesAsync(Session session)` | `Task<List<PaymentTemplateDto>>` | шаблоны клиента сессии с названием и категорией поставщика, по убыванию даты последнего платежа |
+| `DeleteTemplateAsync(Session session, int templateId, string ip)` | `Task` | удаляет свой шаблон (чужой не отличается от несуществующего — `NOT_FOUND`), пишет аудит `PAYMENT_TEMPLATE_DELETE` |
+| `ExecuteAsync(Session session, PaymentRequest request, string ip)` | `Task<TransactionDto>` | платёж: валидация, проверка клиента (S16g), поставщика и счёта, транзакция со списанием и шаблоном, публикация событий |
+| `UpsertTemplateAsync(...)` | `Task` | `private static`: один шаблон на пару «поставщик + лицевой счёт» — создаёт или обновляет сумму и дату |
+| `RejectAsync(...)` | `Task<ApiException>` | `private`: сохраняет отклонённую операцию отдельным контекстом и пишет аудит `PAYMENT` с результатом `Failure` |
+| `PublishAsync(...)` | `Task` | `private`: после коммита пишет аудит `PAYMENT`, уведомление `NotificationType.Payment` и push `balance.changed`; сбой не отменяет платёж |
+| `ToDto(...)` | `TransactionDto` | `private static`: операция → DTO с направлением `Out`, остатком и реквизитами поставщика |
+| `LoadAccountAsync(...)` | `Task<PayeeInfo?>` | `private static`: минимальные сведения о счёте списания |
+| `RequireClientId(Session session)` | `int` | `private static`: у сотрудников нет профиля клиента — `FORBIDDEN` |
+
+**Правила платежа:**
+
+- порядок проверок: сумма, лицевой счёт и назначение (`Validators`) → статус клиента (`CLIENT_NOT_VERIFIED`) → поставщик (`NOT_FOUND`) → счёт (`NOT_FOUND`/`FORBIDDEN`) → валюта (`CURRENCY_MISMATCH`) → остаток (`INSUFFICIENT_FUNDS`) → суточный лимит (`LIMIT_EXCEEDED`);
+- суточный лимит общий с переводами: `TransferService.SpentTodayAsync` суммирует успешные операции типов `Transfer` и `Payment` за текущие сутки;
+- комиссия за платёж не взимается: у операции нет записи `Commission`;
+- при `SaveTemplate = true` шаблон создаётся или обновляется в той же транзакции, что и платёж; без флага шаблон не перезаписывается;
+- отказ по остатку или лимиту сохраняется как отклонённая операция с причиной, аудит пишется с результатом `Failure`;
+- после коммита клиент получает уведомление «Платёж выполнен», при подключённом «SMS-информировании» — SMS, а все открытые окна клиента обновляют остаток по push `balance.changed`.
+
+**Сущности:** `Payee` (таблица `Payees`: `Id`, `Code`, `Name`, `Category`, `Description`, `IsActive`, `CreatedAt`; уникальны код и название) и `PaymentTemplate` (таблица `PaymentTemplates`: `Id`, `ClientId`, `PayeeId`, `PayerAccount`, `Amount`, `CreatedAt`, `UpdatedAt`; уникальный индекс `(ClientId, PayeeId, PayerAccount)`). Группа обработчиков — `Handlers/PaymentHandlers.cs`, действия `payments.*` доступны только роли `Customer`.
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -510,6 +553,7 @@
 | `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
 | `NotificationService` | Server / бизнес-логика | `TransferService`, `BillingService`, `ApplicationHandlers` (уведомления и SMS) |
 | `OtpService` | Server / бизнес-логика | `TransferService` (подтверждение перевода от порога суммы) |
+| `PaymentService` | Server / бизнес-логика | `PaymentHandlers` (`payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete`) |
 | `StatementDocuments` | Client / документы | `AccountsViewModel` («Экспорт CSV»), `StatementDialogViewModel` (CSV и HTML выписки) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

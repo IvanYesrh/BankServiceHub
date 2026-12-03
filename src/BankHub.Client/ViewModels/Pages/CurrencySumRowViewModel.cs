@@ -21,6 +21,8 @@ public sealed class CurrencySumRowViewModel
         DepositsSumText = MoneyConverter.Format(sum.DepositsSum, sum.Currency);
         FeesCount = sum.FeesCount;
         FeesSumText = MoneyConverter.Format(sum.FeesSum, sum.Currency);
+        PaymentsCount = sum.PaymentsCount;
+        PaymentsSumText = MoneyConverter.Format(sum.PaymentsSum, sum.Currency);
     }
 
     /// <summary>Код валюты: BYN, USD или EUR.</summary>
@@ -43,4 +45,10 @@ public sealed class CurrencySumRowViewModel
 
     /// <summary>Сумма платы за услуги с валютой.</summary>
     public string FeesSumText { get; }
+
+    /// <summary>Число платежей в пользу поставщиков услуг (расширение S16h).</summary>
+    public int PaymentsCount { get; }
+
+    /// <summary>Сумма платежей с валютой.</summary>
+    public string PaymentsSumText { get; }
 }

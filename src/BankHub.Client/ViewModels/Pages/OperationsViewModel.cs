@@ -34,7 +34,7 @@ public sealed class OperationsViewModel : PageViewModel
     public OperationsViewModel()
     {
         Operations = [];
-        TypeFilters = ["Все", "Перевод", "Пополнение", "Плата за услугу", "Комиссия"];
+        TypeFilters = ["Все", "Перевод", "Пополнение", "Плата за услугу", "Комиссия", "Платёж"];
         StatusFilters = ["Все", "Успешно", "Отклонена"];
         _resetCommand = new RelayCommand(_ => ResetFilters());
         Pager = new PagerViewModel(ReloadForPagerAsync, PageSize);
@@ -260,6 +260,7 @@ public sealed class OperationsViewModel : PageViewModel
         2 => TransactionType.Deposit,
         3 => TransactionType.ServiceFee,
         4 => TransactionType.Commission,
+        5 => TransactionType.Payment,
         _ => null
     };
 

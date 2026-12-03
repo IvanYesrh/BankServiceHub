@@ -51,6 +51,7 @@ public sealed partial class AccountsViewModel
         2 => TransactionType.Deposit,
         3 => TransactionType.ServiceFee,
         4 => TransactionType.Commission,
+        5 => TransactionType.Payment,
         _ => null
     };
 

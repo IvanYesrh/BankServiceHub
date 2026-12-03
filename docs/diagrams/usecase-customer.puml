@@ -25,6 +25,10 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "ВИ-9\nПеревод между своими счетами" as UC9
     usecase "ВИ-10\nПеревод другому клиенту" as UC10
   }
+  package "Платежи (S16h)" {
+    usecase "ВИ-41\nПлатёж поставщику услуг" as UC41
+    usecase "Повторить платёж по шаблону" as UC41a
+  }
   package "Сервисы и заявки" {
     usecase "ВИ-11\nПросмотр каталога сервисов" as UC11
     usecase "ВИ-12\nПросмотр подключённых сервисов" as UC12
@@ -60,6 +64,8 @@ Customer --> UC15
 Customer --> UC16
 Customer --> UC17
 Customer --> UC18
+Customer --> UC41
+Customer --> UC41a
 Server --> UC39
 
 UC8 .> UC7 : <<include>>
@@ -67,6 +73,8 @@ UC7 .> UC6 : <<include>>
 UC14 .> UC11 : <<include>>
 UC15 .> UC16 : <<include>>
 UC18 .> UC17 : <<include>>\nnotification.new
+UC41a .> UC41 : <<include>>
+UC41 .> UC6 : <<include>>\nвыбор счёта
 
 note right of UC18
   balance.changed — при переводе
@@ -74,6 +82,16 @@ note right of UC18
   application.changed — при решении
   по заявке;
   session.terminated — завершение сессии.
+end note
+
+note right of UC41
+  Расширение S16h:
+  справочник поставщиков,
+  списание без комиссии,
+  лицевой счёт плательщика,
+  уведомление и квитанция.
+  Шаблон — один на пару
+  «поставщик + лицевой счёт».
 end note
 
 note bottom of UC16

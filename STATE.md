@@ -60,6 +60,7 @@
 | S16e | готов | Выписка как документ: `StatementDto` (остатки на начало и конец, обороты, число операций) как результат `accounts.statement`, диалог «Выписка по счёту» с периодом и итогами, экспорт в CSV и HTML (`StatementDocuments`); схема БД не меняется; сборка проверена заказчиком |
 | S16f | выдан | Одноразовые коды: таблица `OtpCodes`, `OtpService` (выдача, проверка, срок, попытки), ошибка `OTP_REQUIRED`, поле `TransferRequest.Code`, порог `Otp.Threshold` в настройках и `PingResult.OtpThreshold`, код записью SMS в «СМС-центре», диалог «Подтверждение операции»; схема БД меняется → нужен `--recreate-db`; сборку и TC34 проверяет человек |
 | S16g | выдан | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), столбцы `Clients.Verification`/`VerifiedAt`/`VerifiedByUserId`, регистрация в статусе «на проверке», отказ `CLIENT_NOT_VERIFIED` в `transfers.execute`, действие `clients.verify` (41-е, роль Operator), фильтр «На проверке» и кнопка «Проверить» на странице «Клиенты», блок проверки в профиле и плашка на «Переводе», аудит `CLIENT_VERIFY`; схема БД меняется → нужен `--recreate-db`; сборку и TC35 проверяет человек |
+| S16h | выдан | Платежи в пользу поставщиков услуг: справочник `Payees` (8 поставщиков в сидере), таблица шаблонов `PaymentTemplates`, столбцы `Transactions.PayeeId`/`PayerAccount`, `TransactionType.Payment`, `NotificationType.Payment`, аудит `PAYMENT`/`PAYMENT_TEMPLATE_DELETE`, действия `payments.payees`/`execute`/`templates`/`templateDelete` (45 действий), `PaymentService`, страница «Платежи» с фильтрами справочника, диалогами подтверждения и квитанции, шаблоны платежей, платежи в отчётах и в суточном лимите; схема БД меняется → нужен `--recreate-db`; сборку и TC36 проверяет человек |
 
 ## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
 
@@ -82,11 +83,11 @@
 | S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | готов |
 | S16f | Одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки | S16d | выдан |
 | S16g | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), регистрация в статусе «на проверке», ограничение операций до проверки, фильтр «На проверке», действие `clients.verify` (первое расширение протокола) | — | выдан |
-| S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | не начат |
+| S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | выдан |
 | S16i | Автоплатежи: расписание (шаблон, период, следующая дата), исполнение планировщиком S16b, история исполнений | S16b, S16h | не начат |
 | S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
 
-Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды) и S16g (проверка клиента, KYC) выданы; следующий по предложению — S16h (платежи третьим лицам).
+Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды), S16g (проверка клиента, KYC) и S16h (платежи поставщикам) выданы; следующий по предложению — S16i (автоплатежи по расписанию, опираются на шаблоны S16h и планировщик S16b).
 
 ### S16a. Тарифы: плата за подключение сервиса
 
@@ -344,6 +345,44 @@
 5. Повторная проверка у оператора — плашка «Клиент уже проверен»; в журнале аудита есть `CLIENT_VERIFY`.
 6. `smoke` — код выхода 0: секция проверки клиента (поиск по `Pending`, отказ `CLIENT_NOT_VERIFIED` без списания, `clients.verify`, повтор — `CONFLICT`, уведомление), проверок доступа стало 7.
 
+
+### S16h. Платежи в пользу поставщиков услуг
+
+Состав (выполнено):
+
+- `Shared/Enums.cs`: `TransactionType.Payment` = 5, `NotificationType.Payment` = 7.
+- `Shared/Protocol/ActionNames.cs`: `payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete` — действия 42–45 (всего 45). `Shared/Protocol/AuditActions.cs`: `PAYMENT` (35), `PAYMENT_TEMPLATE_DELETE` (36). `Shared/Constants.cs`: `PayeeCategories` (5 категорий) и `PayerAccountMaxLength` = 30. `Shared/Validation/Validators.cs`: `PayerAccount` (1–30 символов; буквы, цифры, пробел, дефис, плюс, точка, косая черта).
+- `Shared/Dto/Payments.cs` (новый): `PayeeDto`, `PayeesQuery`, `PaymentRequest`, `PaymentTemplateDto`. `Shared/Dto/Accounts.cs`: `TransactionDto.PayeeName`, `PayeeCategory`, `PayerAccount`. `Shared/Dto/Reports.cs`: `CurrencySum.PaymentsCount`, `PaymentsSum`.
+- `Server/Data/Entities/Payee.cs` и `PaymentTemplate.cs` (новые); `BankTransaction` — `PayeeId`, `PayerAccount`, навигация `Payee`; `Client` — навигация `PaymentTemplates`; `BankDbContext` — `DbSet<Payee>`/`DbSet<PaymentTemplate>`, уникальность `Payees.Code`/`Name`, индекс `(Category, IsActive)`, уникальный `(ClientId, PayeeId, PayerAccount)`, индекс `(Transactions.PayeeId, CreatedAt)`.
+- `Server/Data/DbSeeder.cs`: 8 поставщиков (Минскводоканал, Минскэнерго, А1, Белтелеком, Минсктранс, БНТУ, Белгосстрах, Белпочта) и 3 шаблона платежей демо-клиентов.
+- `Server/Services/PaymentService.cs` (новый) и `Server/Handlers/PaymentHandlers.cs` (новый, роль `Customer`). `Server/Handlers/TransactionMapper.cs` — `Include(Payee)` и новые поля в DTO; `Server/Services/TransferService.Helpers.cs` — `SpentTodayAsync` учитывает `Payment`; `Server/Handlers/ReportHandlers.cs` — платежи в `CurrencySum`; `Server/Services/NotificationService.cs` — SMS о платеже при подключённой услуге.
+- `Client/Network/ApiClient.cs`: 4 метода, `Client/Infrastructure/Converters.cs` — «Платёж» для типа операции и уведомления, `Client/Infrastructure/StatementDocuments.cs` — контрагент платежа «поставщик (лицевой счёт …)», `Client/Infrastructure/MenuCatalog.cs` — пункт «Платежи» четвёртым у клиента (`IconDownload`).
+- `Client/ViewModels/Pages/PaymentsViewModel.cs`, `PaymentTemplateRowViewModel.cs`, `Client/Views/Pages/PaymentsView.xaml(.cs)` — страница: счёт списания (только BYN), поиск и фильтр категории, справочник, лицевой счёт, сумма, назначение, галочка «Сохранить как шаблон», подтверждение, панель успеха, «Мои шаблоны» с «Подставить» и «Удалить».
+- `Client/ViewModels/Dialogs/ReceiptDialogViewModel.cs`, `Client/Views/Dialogs/ReceiptDialogView.xaml(.cs)` — квитанция о платеже (только чтение); два `DataTemplate` в `Resources/Templates.xaml`.
+- `Client/ViewModels/Pages/TransactionRowViewModel.cs` («Платёж: {поставщик}»), `OperationsViewModel.cs` и `AccountsViewModel.History.cs` (фильтр типа «Платёж», case 5), `AccountsView.xaml` (пункт фильтра), `CurrencySumRowViewModel.cs` и `ReportsView.xaml` (колонки «Платежей», «Сумма платежей»), `NotificationRowViewModel.cs` и `SmsRowViewModel.cs` (иконки и подписи типа `Payment`).
+- `ProtocolTester/SmokeSteps.Payments.cs` (новый): 8 шагов — справочник и фильтры, платёж 15,00 с шаблоном, проверка шаблона, платёж 5,00 без перезаписи шаблона, отказ `INSUFFICIENT_FUNDS`, отказ `VALIDATION` по лицевому счёту, удаление шаблона, платежи в журнале операций. `SmokeSteps.Staff.cs` — восьмая проверка доступа (оператор не может вызывать `payments.execute`).
+- Документы: `docs/test-cases.md` (TC36), `docs/db-description.md` (таблицы 12–13, столбцы `Transactions`, `Notifications.Type`, аудит 36), `docs/screens.md` (страница 6.4, диалог квитанции, меню клиента, коды ошибок, 17 кадров), `docs/traceability-matrix.md` (Ж-31, ФТ-31, ВИ-41, действия 41a–41d, статусы расширений), `docs/class-descriptions.md` (15-й класс `PaymentService`), `docs/coursework-fit.md` (счётчики и оценка домена), `README.md`, `docs/diagrams/` (logical-db, physical-db, classes-server, er-conceptual, usecase-customer, новый activity-payment).
+
+Правила, которые подэтап вводит:
+
+- платёж — это списание со счёта клиента в пользу поставщика вне банка: `ToAccountId` пуст, заполнены `PayeeId` и `PayerAccount`; счёт получателя не создаётся, поэтому в выписке и журнале контрагент — поставщик;
+- платежи выполняются только со счёта в BYN; сумма — в пределах `MaxTransferAmount`; комиссия не взимается, но суточный лимит общий с переводами (`SpentTodayAsync` суммирует типы `Transfer` и `Payment`);
+- порядок проверок повторяет переводы: валидация → статус клиента (S16g) → поставщик → счёт → валюта → остаток → лимит; отказ по остатку или лимиту сохраняется отклонённой операцией и аудитом `PAYMENT` / `Failure`;
+- шаблон один на пару «клиент + поставщик + лицевой счёт»: повторный платёж с галочкой обновляет сумму и дату, без галочки шаблон не трогает; чужой шаблон не отличается от несуществующего;
+- после коммита — аудит `PAYMENT`, уведомление `NotificationType.Payment` (и SMS при подключённой услуге) и push `balance.changed`; сбой этих шагов не отменяет платёж;
+- действия `payments.*` доступны только роли `Customer`; справочник поставщиков читают только клиенты;
+- схема БД меняется (`EnsureCreatedAsync`, миграций нет) → после обновления обязателен `--recreate-db`.
+
+Что проверяет человек по S16h:
+
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. **Схема БД изменилась** (таблицы `Payees`, `PaymentTemplates`, столбцы `Transactions.PayeeId`, `PayerAccount`): сервер запускать с `-- --recreate-db`.
+2. «Платежи»: справочник из 8 поставщиков, поиск и категории, счёт списания только BYN, суммы и остаток лимита в подсказках.
+3. Платёж 25,60 BYN в адрес «Минскводоканала» по лицевому счёту `8450012345` с галочкой «Сохранить как шаблон»: подтверждение, панель «Платёж выполнен», квитанция, строка в «Мои шаблоны».
+4. Повтор по шаблону кнопкой «Подставить»; удаление шаблона с подтверждением; тост, что шаблон удалён.
+5. Отказы: сумма больше остатка (`INSUFFICIENT_FUNDS`), лицевой счёт `!!!` (`VALIDATION`), чужой счёт (`FORBIDDEN`), непроверенный клиент (`CLIENT_NOT_VERIFIED`); остаток после отказов не меняется.
+6. «Счета и операции» → фильтр «Платёж»: операции с описанием «Платёж: Минскводоканал»; в «Уведомлениях» карточка о платеже, в «СМС-центре» — SMS при подключённой услуге; у оператора в отчёте заполнены «Платежей» и «Сумма платежей».
+7. `smoke` — код выхода 0: секция платежей и восьмая проверка доступа.
+
 ## Выданные файлы
 
 - BankServiceHub.slnx
@@ -377,6 +416,7 @@
 - src/BankHub.Shared/Dto/Reports.cs
 - src/BankHub.Shared/Dto/Users.cs
 - src/BankHub.Shared/Dto/Audit.cs
+- src/BankHub.Shared/Dto/Payments.cs (S16h; справочник поставщиков, запрос платежа и шаблоны)
 - src/BankHub.Shared/Validation/Validators.cs
 - src/BankHub.Server/Config/ServerSettings.cs
 - src/BankHub.Server/Data/BankDbContext.cs
@@ -402,6 +442,10 @@
 - src/BankHub.Server/Services/AuditService.Context.cs
 - src/BankHub.Server/Services/NotificationService.cs
 - src/BankHub.Server/Services/OtpService.cs (S16f; одноразовые коды подтверждения)
+- src/BankHub.Server/Services/PaymentService.cs (S16h; платежи в пользу поставщиков услуг, шаблоны)
+- src/BankHub.Server/Handlers/PaymentHandlers.cs (S16h; четыре действия `payments.*`, роль Customer)
+- src/BankHub.Server/Data/Entities/Payee.cs (S16h; справочник поставщиков услуг)
+- src/BankHub.Server/Data/Entities/PaymentTemplate.cs (S16h; шаблоны платежей клиентов)
 - src/BankHub.Server/Net/ServerServices.cs
 - src/BankHub.Server/Net/RequestContext.cs
 - src/BankHub.Server/Net/IHandlerGroup.cs
@@ -439,6 +483,7 @@
 - src/BankHub.ProtocolTester/SmokeSteps.cs (S6c; sealed partial, часть 1)
 - src/BankHub.ProtocolTester/SmokeSteps.Money.cs (S6c; часть 2)
 - src/BankHub.ProtocolTester/SmokeSteps.Staff.cs (S6c; часть 3)
+- src/BankHub.ProtocolTester/SmokeSteps.Payments.cs (S16h; секция платежей, 8 шагов)
 - src/BankHub.Client/BankHub.Client.csproj (S7a)
 - src/BankHub.Client/App.xaml (S7a; переписан в S7b: подключены Buttons, Inputs, DataGrid; в S8c не менялся — StartupUri не нужен, окно входа создаётся в OnStartup; будет переписан в S8d, только если потребуется)
 - src/BankHub.Client/App.xaml.cs (S7a; переписан в S8c: культура ru-RU без временного `Shutdown()`, запуск LoginWindow, подписка на session.terminated; переписан в S8d: окончательный вариант — переключение окон «вход ↔ оболочка», `ShutdownMode = OnExplicitShutdown`)
@@ -602,7 +647,7 @@
 - docs/db-description.md (S14a; описание схемы БД, связей, ключей и денормализации)
 - docs/traceability-matrix.md (S14b; 29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий, 5 push-событий, НФТ, пробелы покрытия)
 - docs/class-descriptions.md (S14b; 9 классов сетевого ядра: поля, свойства, конструкторы, методы)
-- docs/screens.md (S14b; 30 экранов: 16 страниц, 11 диалогов, 3 окна, и 3 контрола; 16 кадров для руководства; в S16d добавлена страница «СМС-центр», в S16e — диалог «Выписка по счёту», в S16f — диалог «Подтверждение операции» и правила подтверждения на странице «Перевод»)
+- docs/screens.md (S14b; в S16d добавлена страница «СМС-центр», в S16e — диалог «Выписка по счёту», в S16f — диалог «Подтверждение операции» и правила подтверждения на странице «Перевод», в S16g — статус проверки в профиле и на «Переводе», в S16h — страница «Платежи» и диалог «Квитанция о платеже»; итого 31 экран: 17 страниц, 12 диалогов, 3 окна и 3 контрола, 17 кадров для руководства)
 - docs/diagrams/context.puml (S14c; контекст: три роли, WPF-клиент, TCP-сервер, ProtocolTester, Shared, БД)
 - docs/diagrams/usecase-customer.puml (S14c; ВИ-1…ВИ-18, ВИ-39)
 - docs/diagrams/usecase-operator.puml (S14c; ВИ-2…ВИ-4, ВИ-19…ВИ-30, ВИ-39)
@@ -620,26 +665,28 @@
 - docs/diagrams/flow-login.puml (S14c; блок-схема входа с циклом повтора)
 - docs/diagrams/flow-transfer.puml (S14c; блок-схема перевода: цикл попыток, отклонённые операции)
 - docs/diagrams/flow-application.puml (S14c; блок-схема заявки: создание, взятие в работу, решение)
+- docs/diagrams/activity-payment.puml (S16h; алгоритм платежа поставщику: проверки, транзакция, отказы, события после коммита)
 - docs/review.md (S15; итоговое ревью: 8 разделов, чек-лист приёмки из 8 пунктов)
 - docs/coursework-fit.md (вне подэтапов, по запросу заказчика; оценка пригодности проекта для пояснительной записки по методичкам кафедры: карта «подраздел → материал», пробелы P0–P2, расчёт объёма, план работ)
 
 ## Индекс публичного API
 
-Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus (Active = 1, Disconnected = 2 + Suspended = 3 из S16b), TransactionType (Transfer, Deposit, ServiceFee из S16a + Commission из S16c), TransactionStatus, AuditResult, NotificationType (ApplicationStatus, TransferIn, Deposit, System + ServiceFee из S16a + Otp из S16f), ServiceChargeStatus (Paid = 1, Failed = 2 — S16b); Constants.cs — Constants (все значения по п. 6.2 + OtpCodeLength/OtpTtlMinutes/OtpMaxAttempts из S16f); ActionNames (41 const string: 40 по п. 7 + clients.verify из S16g), EventNames (5), ErrorCodes (17: 15 по п. 6.5 + OTP_REQUIRED из S16f + CLIENT_NOT_VERIFIED из S16g), AuditActions (34: 28 по п. 6.6 + SERVICE_FEE из S16a + SERVICE_CHARGE из S16b + OTP_ISSUE/OTP_SUCCESS/OTP_FAILED из S16f + CLIENT_VERIFY из S16g) — имена по п. 6.6.
+Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus (Active = 1, Disconnected = 2 + Suspended = 3 из S16b), TransactionType (Transfer, Deposit, ServiceFee из S16a + Commission из S16c + Payment из S16h), TransactionStatus, AuditResult, NotificationType (ApplicationStatus, TransferIn, Deposit, System + ServiceFee из S16a + Otp из S16f + Payment из S16h), ServiceChargeStatus (Paid = 1, Failed = 2 — S16b); Constants.cs — Constants (все значения по п. 6.2 + OtpCodeLength/OtpTtlMinutes/OtpMaxAttempts из S16f + PayeeCategories/PayerAccountMaxLength из S16h); ActionNames (45 const string: 40 по п. 7 + clients.verify из S16g + payments.payees/execute/templates/templateDelete из S16h), EventNames (5), ErrorCodes (17: 15 по п. 6.5 + OTP_REQUIRED из S16f + CLIENT_NOT_VERIFIED из S16g), AuditActions (36: 28 по п. 6.6 + SERVICE_FEE из S16a + SERVICE_CHARGE из S16b + OTP_ISSUE/OTP_SUCCESS/OTP_FAILED из S16f + CLIENT_VERIFY из S16g + PAYMENT/PAYMENT_TEMPLATE_DELETE из S16h) — имена по п. 6.6.
 
 Shared/Dto (только имена типов, свойства — по п. 6.3 ТЗ без изменений):
 - Common.cs: PageRequest (+ `void Normalize()`), PagedResult<T>, IdRequest, PingResult (+ `decimal CommissionPercent`, `CommissionMin`, `CommissionMax` — правила комиссии из настроек сервера, S16c; `decimal OtpThreshold` — порог подтверждения кодом, S16f)
 - Auth.cs: LoginRequest, LoginResult, RegisterRequest, ChangePasswordRequest, UserDto, ClientDto, UpdateProfileRequest
-- Accounts.cs: AccountDto, TransactionDto (+ `decimal Commission` — комиссия за перевод, S16c), TransactionsQuery, StatementQuery, StatementDto (остатки, обороты и операции выписки, S16e), TransferRequest (+ `string? Code` — одноразовый код подтверждения, S16f), DepositRequest, SetLimitRequest
+- Accounts.cs: AccountDto, TransactionDto (+ `decimal Commission` — комиссия за перевод, S16c; + `string? PayeeName`, `string? PayeeCategory`, `string? PayerAccount` — реквизиты платежа, S16h), TransactionsQuery, StatementQuery, StatementDto (остатки, обороты и операции выписки, S16e), TransferRequest (+ `string? Code` — одноразовый код подтверждения, S16f), DepositRequest, SetLimitRequest
 - Services.cs: ServiceDto, ServiceEditRequest, ServicesQuery, ClientServiceDto (+ `DateTime? LastChargedAt`, `DateTime? NextChargeAt` — S16b)
 - Applications.cs: ApplicationDto (+ `decimal Fee` — плата за первый месяц в BYN, 0 для бесплатных сервисов и открытия счёта, S16a), CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
 - Clients.cs: ClientsQuery (+ `ClientStatus? Verification` — фильтр по статусу проверки, S16g), ClientListItemDto (+ `ClientStatus Verification`, S16g), ClientDetailDto, SetBlockedRequest
 - Notifications.cs: NotificationDto, NotificationsQuery, SessionTerminatedEvent, BalanceChangedEvent, ApplicationChangedEvent
-- Reports.cs: PeriodRequest, NamedCount, DayValue, ApplicationsReportDto, CurrencySum (+ `int FeesCount`, `decimal FeesSum` — S16b; + `int CommissionsCount`, `decimal CommissionsSum` — S16c), ServiceRevenueDto (ServiceName, ChargesCount, Total — S16b), OperationsReportDto (+ `List<ServiceRevenueDto> Services` — S16b), AdminStatsDto
+- Reports.cs: PeriodRequest, NamedCount, DayValue, ApplicationsReportDto, CurrencySum (+ `int FeesCount`, `decimal FeesSum` — S16b; + `int CommissionsCount`, `decimal CommissionsSum` — S16c; + `int PaymentsCount`, `decimal PaymentsSum` — S16h), ServiceRevenueDto (ServiceName, ChargesCount, Total — S16b), OperationsReportDto (+ `List<ServiceRevenueDto> Services` — S16b), AdminStatsDto
 - Users.cs: UsersQuery, CreateUserRequest, UpdateUserRequest, ResetPasswordRequest
 - Audit.cs: AuditLogDto, AuditQuery
+- Payments.cs (S16h): PayeeDto, PayeesQuery, PaymentRequest (+ `string PayerAccount`, `bool SaveTemplate`), PaymentTemplateDto
 
-Shared/Validation: `Validators` (static, namespace BankHub.Shared.Validation), методы `string? Login(string?)`, `Password(string?)`, `FullName(string?)`, `BirthDate(DateTime)`, `Passport(string?)`, `Phone(string?)`, `Email(string?)`, `Address(string?)`, `Amount(decimal)`, `Purpose(string?)`, `Comment(string?)`, `Reason(string?)`, `ServiceName(string?)`, `ServiceDescription(string?)`, `MonthlyFee(decimal)`, `AccountNumber(string?)`, `Currency(string?)` — все возвращают текст ошибки или null.
+Shared/Validation: `Validators` (static, namespace BankHub.Shared.Validation), методы `string? Login(string?)`, `Password(string?)`, `FullName(string?)`, `BirthDate(DateTime)`, `Passport(string?)`, `Phone(string?)`, `Email(string?)`, `Address(string?)`, `Amount(decimal)`, `Purpose(string?)`, `Comment(string?)`, `Reason(string?)`, `ServiceName(string?)`, `ServiceDescription(string?)`, `MonthlyFee(decimal)`, `AccountNumber(string?)`, `Currency(string?)`, `PayerAccount(string?)` (S16h) — все возвращают текст ошибки или null.
 
 Shared/Protocol (сигнатуры):
 - Serializer (static): `JsonSerializerOptions Options { get; }`; `string Serialize(object? value)`; `T? Deserialize<T>(string json)` (JsonException при битом JSON); `JsonElement ToElement(object? value)`; `T? FromElement<T>(JsonElement? element)` (null/Null/Undefined → default)
@@ -651,16 +698,18 @@ Server (S2a, S2b):
 - Config/ServerSettings.cs (namespace BankHub.Server.Config): `ServerSettings` (sealed): `ServerSection Server`, `DatabaseSection Database`, `SecuritySection Security`, `LimitsSection Limits`, `static ServerSettings Load(string path)` (FileNotFoundException, InvalidDataException, JsonException); `ServerSection`: string Host, int Port, int MaxConnections, int IdleSessionMinutes, int ReadTimeoutSeconds; `DatabaseSection`: string ConnectionString; `SecuritySection`: int MaxFailedAttempts, int LockMinutes; `LimitsSection`: decimal DefaultDailyLimitByn, decimal DefaultDailyLimitForeign, int MaxAccountsPerClient; `BillingSection` (S16b): int CheckIntervalSeconds = 60, int PeriodDays = 30, int RetryHours = 24 (свойство `ServerSettings.Billing`); `CommissionSection` (S16c): decimal Percent = 1.0, decimal MinAmount = 0.50, decimal MaxAmount = 50.0 (свойство `ServerSettings.Commission`); `OtpSection` (S16f): decimal Threshold = 1000 (свойство `ServerSettings.Otp`; 0 — подтверждение отключено)
 - Data/Entities (namespace BankHub.Server.Data.Entities; свойства названы как столбцы в п. 5 ТЗ, плюс навигации):
   - User: Id, Login, PasswordHash, Role, Status, FullName, FailedAttempts, LockedUntil?, CreatedAt, LastLoginAt?; навигации `Client? Client`, `List<Notification> Notifications`
-  - Client: Id, UserId, Passport, BirthDate, Phone, Email, Address?, CreatedAt; навигации `User User`, `List<Account> Accounts`, `List<Application> Applications`, `List<ClientService> ClientServices`
+  - Client: Id, UserId, Passport, BirthDate, Phone, Email, Address?, CreatedAt, `ClientStatus Verification`, `DateTime? VerifiedAt`, `int? VerifiedByUserId` (S16g); навигации `User User`, `List<Account> Accounts`, `List<Application> Applications`, `List<ClientService> ClientServices`, `List<PaymentTemplate> PaymentTemplates` (S16h)
   - Service: Id, Name, Description, Category, MonthlyFee, Requirements?, IsActive, CreatedAt, UpdatedAt; навигации `List<ClientService> ClientServices`, `List<Application> Applications`
   - ClientService: Id, ClientId, ServiceId, Status, ConnectedAt, DisconnectedAt?, `DateTime? LastChargedAt`, `DateTime? NextChargeAt` (S16b); навигации `Client Client`, `Service Service`, `List<ServiceCharge> Charges`
   - ServiceCharge (таблица ServiceCharges, S16b): Id, ClientServiceId, Amount, Currency, PeriodStart, PeriodEnd, `ServiceChargeStatus Status`, FailureReason?, TransactionId?, CreatedAt; навигации `ClientService ClientService`, `BankTransaction? Transaction`
   - Account: Id, ClientId, Number, Currency, Balance, DailyLimit, OpenedAt, `byte[] RowVersion`; навигации `Client Client`, `List<BankTransaction> OutgoingTransactions` (From), `List<BankTransaction> IncomingTransactions` (To)
   - Application: Id, ClientId, Type, ServiceId?, Currency?, ClientComment?, Status, OperatorId?, OperatorComment?, CreatedAt, UpdatedAt, DecidedAt?; навигации `Client Client`, `Service? Service`, `User? Operator`
-  - BankTransaction (таблица Transactions): Id, Type, FromAccountId?, ToAccountId?, Amount, Currency, Purpose?, Status, RejectReason?, FromBalanceAfter?, ToBalanceAfter?, InitiatedByUserId, CreatedAt; навигации `Account? FromAccount`, `Account? ToAccount`, `User InitiatedByUser`
+  - BankTransaction (таблица Transactions): Id, Type, FromAccountId?, ToAccountId?, `int? PayeeId`, `string? PayerAccount` (S16h), Amount, Currency, Purpose?, Status, RejectReason?, FromBalanceAfter?, ToBalanceAfter?, InitiatedByUserId, CreatedAt; навигации `Account? FromAccount`, `Account? ToAccount`, `User InitiatedByUser`, `Payee? Payee`
+  - Payee (таблица Payees, S16h): Id, Code, Name, Category, Description?, IsActive, CreatedAt; навигация `List<PaymentTemplate> Templates`
+  - PaymentTemplate (таблица PaymentTemplates, S16h): Id, ClientId, PayeeId, PayerAccount, `decimal? Amount`, CreatedAt, UpdatedAt; навигации `Client Client`, `Payee Payee`
   - Notification: Id, UserId, Type, Title, Message, IsRead, CreatedAt; навигация `User User`
   - AuditLog: `long Id`, UserId?, Login?, Action, Entity?, EntityId?, Details?, Result, IpAddress, CreatedAt; навигация `User? User`
-- Data/BankDbContext: `BankDbContext(DbContextOptions<BankDbContext> options)`; DbSet: `Users`, `Clients`, `Services`, `ClientServices`, `Accounts`, `Applications`, `Transactions` (BankTransaction), `ServiceCharges` (S16b), `Notifications`, `AuditLogs`, `OtpCodes` (S16f; CHECK `Attempts >= 0`, индексы `(UserId, IsUsed)` и `(UserId, CreatedAt)`)
+- Data/BankDbContext: `BankDbContext(DbContextOptions<BankDbContext> options)`; DbSet: `Users`, `Clients`, `Services`, `ClientServices`, `Accounts`, `Applications`, `Transactions` (BankTransaction), `ServiceCharges` (S16b), `Notifications`, `AuditLogs`, `OtpCodes` (S16f; CHECK `Attempts >= 0`, индексы `(UserId, IsUsed)` и `(UserId, CreatedAt)`), `Payees` и `PaymentTemplates` (S16h; уникальны `Code`/`Name`, индекс `(Category, IsActive)`, уникальный `(ClientId, PayeeId, PayerAccount)`)
 - Data/DbSeeder (static): `Task SeedAsync(BankDbContext db)` — ничего не делает, если в Users есть записи
 - Services/PasswordHasher (static): `string Hash(string password)`, `bool Verify(string password, string stored)`
 - Services/AccountNumberGenerator (static): `Task<string> GenerateAsync(BankDbContext db)`
@@ -766,7 +815,7 @@ Client (S7d; namespace BankHub.Client.Views.Controls):
 
 Client (S8a; namespace BankHub.Client.Network, AppState — BankHub.Client.Infrastructure):
 - NetworkClient (sealed, IDisposable): `bool IsConnected`; `event Action<Frame>? PushReceived` и `event Action? Disconnected` (оба в UI-потоке; `Disconnected` не возникает после `Close()`); `Task ConnectAsync(string host, int port)` (таймаут `ConnectTimeoutSeconds`; ошибки — `ApiException` NETWORK_TIMEOUT / NETWORK_ERROR с текстом «Не удалось подключиться к серверу {host}:{port}»; прежнее соединение закрывается молча); `Task<Frame> SendAsync(string action, object? payload, string? token)` (возвращает кадр-ответ как есть, не разбирая `ok`; ошибки сети — `ApiException` NETWORK_TIMEOUT «Сервер не отвечает» / NETWORK_ERROR «Соединение с сервером потеряно» / VALIDATION «Размер запроса превышает допустимый»); `void Close()`; `void Dispose()` (= Close). После `Close()` объект подключается заново.
-- ApiClient (sealed): `ApiClient(NetworkClient network)` (подписывается на `PushReceived`); события (в UI-потоке) `SessionTerminated` (`SessionTerminatedEvent`), `NotificationReceived` (`NotificationDto`), `BalanceChanged` (`BalanceChangedEvent`), `ApplicationChanged` (`ApplicationChangedEvent`), `ApplicationCreated` (`ApplicationDto`); 40 методов `{ИмяКонстантыActionNames}Async` по п. 9.2 (имена, параметры и результаты — ровно из списка контракта; `AuthLogoutAsync`, `AuthChangePasswordAsync`, `ServicesDisconnectAsync`, `ClientsSetBlockedAsync`, `NotificationsMarkReadAsync`, `NotificationsMarkAllReadAsync`, `UsersSetBlockedAsync`, `UsersResetPasswordAsync` возвращают `Task`, остальные — `Task<T>`; `NotificationsUnreadCountAsync` → `Task<int>`). Без токена (поле `token` = null) отправляются только `SysPingAsync`, `AuthLoginAsync`, `AuthRegisterAsync`; остальные берут `AppState.Token`. Ошибка сервера (`ok=false`) → `ApiException(errorCode, message)`.
+- ApiClient (sealed): `ApiClient(NetworkClient network)` (подписывается на `PushReceived`); события (в UI-потоке) `SessionTerminated` (`SessionTerminatedEvent`), `NotificationReceived` (`NotificationDto`), `BalanceChanged` (`BalanceChangedEvent`), `ApplicationChanged` (`ApplicationChangedEvent`), `ApplicationCreated` (`ApplicationDto`); 45 методов `{ИмяКонстантыActionNames}Async` по п. 9.2 (имена, параметры и результаты — ровно из списка контракта; `AuthLogoutAsync`, `AuthChangePasswordAsync`, `ServicesDisconnectAsync`, `ClientsSetBlockedAsync`, `NotificationsMarkReadAsync`, `NotificationsMarkAllReadAsync`, `UsersSetBlockedAsync`, `UsersResetPasswordAsync` возвращают `Task`, остальные — `Task<T>`; `NotificationsUnreadCountAsync` → `Task<int>`). Без токена (поле `token` = null) отправляются только `SysPingAsync`, `AuthLoginAsync`, `AuthRegisterAsync`; остальные берут `AppState.Token`. Ошибка сервера (`ok=false`) → `ApiException(errorCode, message)`.
 - AppState (static): `NetworkClient Network { get; set; }`, `ApiClient Api { get; set; }` (создаются один раз при инициализации и переиспользуются), `UserDto? CurrentUser`, `string? Token`, `string Host` («127.0.0.1»), `int Port` (`Constants.DefaultPort`), `DateTime? PreviousLoginAt`; `void Reset()` — `Network.Close()`, затем `CurrentUser`, `Token`, `PreviousLoginAt` = null; `Host` и `Port` сохраняются.
 
 Client (S8b; ViewModels — namespace BankHub.Client.ViewModels.Auth, View — BankHub.Client.Views.Auth):
@@ -903,7 +952,7 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - `logical-db.puml` — логическая модель (атрибуты с логическими типами, PK/FK/UNIQUE, отфильтрованный ключ ClientServices)
 - `physical-db.puml` — физическая модель (nvarchar/decimal/datetime2/bit/rowversion, CHECK, IX/UX, Restrict/SetNull)
 - `classes-server.puml` — классы сервера по пакетам: Config, Net, Handlers (13 групп + `IHandlerGroup`), Services, Data, Logging
-- `classes-client.puml` — классы клиента: App/AppState, NetworkClient/ApiClient, инфраструктура MVVM, 15 страниц, 9 строк таблиц, 11 диалогов
+- `classes-client.puml` — классы клиента: App/AppState, NetworkClient/ApiClient, инфраструктура MVVM, 16 страниц, 10 строк таблиц, 12 диалогов
 - `deployment.puml` — узлы развёртывания (клиент, сервер, SQL Server), артефакты настроек и логов, брандмауэр
 - `sequence-request-response.puml` — четыре сценария: `auth.login`, `transfers.execute` с токеном, push `notification.new`, push `session.terminated`
 - `flow-login.puml` — блок-схема входа: цикл `while`, ветки ошибок, переход к работе в оболочке
@@ -914,12 +963,20 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 
 Подэтап S14c закрыт: 17 файлов из п. 14 ТЗ, структурная проверка — 0 замечаний (`@startuml`/`@enduml`, баланс `if`/`endif`, `while`/`endwhile`, `repeat`/`repeat while`, парность кавычек, связи только на объявленные элементы).
 
+Client (S16h; «Платежи» клиента и квитанция; ViewModels — namespace BankHub.Client.ViewModels.Pages и .Dialogs, Views — .Views.Pages и .Views.Dialogs):
+- PaymentsViewModel (sealed : PageViewModel): `const string MenuTitle` = «Платежи»; `ObservableCollection<AccountDto> Accounts` (только BYN), `ObservableCollection<PayeeDto> Payees`, `ObservableCollection<PaymentTemplateRowViewModel> Templates`, `ObservableCollection<string> CategoryFilters` («Все категории» + `Constants.PayeeCategories`); `string Search` и `int CategoryIndex` (перефильтровка из уже загруженного справочника, без запросов), `PayeeDto? SelectedPayee` + `HasSelectedPayee`/`SelectedPayeeText`, `AccountDto? SelectedAccount` + `CurrencyText`/`AvailableText` («Доступно: X · Остаток суточного лимита: Y»), `string PayerAccount`/`AmountText`/`Purpose`, `bool SaveTemplate`; ошибки `PayerAccountError`/`AmountError`/`PurposeError` с признаками `Has*`; панель успеха `IsPaid`/`IsFormVisible`, `PaidAmountText`/`PaidPayeeText`/`PaidBalanceText`; `bool CanSubmit`, `bool HasTemplates`; команды `PayCommand` (подтверждение → payments.execute), `DeleteTemplateCommand` (параметр — строка шаблона), `NewPaymentCommand`, `ReceiptCommand` (`ReceiptDialogViewModel`); `LoadAsync()` — счета, справочник и шаблоны, `ApplyTemplate` подставляет шаблон в форму
+- PaymentTemplateRowViewModel (sealed): `PaymentTemplateRowViewModel(PaymentTemplateDto template, Action<PaymentTemplateRowViewModel> apply)`; `PaymentTemplateDto Item`, `int Id`, `string PayeeName`/`CategoryText`/`PayerAccount`/`AmountText` («25,60 BYN» или «Сумма не задана»)/`UpdatedText`, `RelayCommand ApplyCommand` («Подставить»)
+- PaymentsView (public partial : UserControl; `x:Class` = `BankHub.Client.Views.Pages.PaymentsView`): карточка «Платёж поставщику услуг» — ComboBox счёта (строка «валюта · номер · баланс» через `MultiBinding`), строка поиска и ComboBox категории, ComboBox поставщика (строка «название · код · категория»), подпись выбранного поставщика, блок реквизитов (лицевой счёт, сумма с суффиксом валюты и подсказкой доступного, назначение, флажок «Сохранить как шаблон», кнопка «Оплатить», пояснение про суточный лимит); панель «Платёж выполнен» с кнопками «Квитанция» и «Новый платёж»; карточка «Мои шаблоны» (`ItemsControl` строк с кнопками «Подставить» и «Удалить») и пустое состояние. Код формы — только `InitializeComponent()`
+- ReceiptDialogViewModel (sealed : DialogViewModel, S16h): `ReceiptDialogViewModel(TransactionDto payment)`; `override string Title` = «Квитанция о платеже», `ConfirmText` = «Закрыть»; `NumberText`, `DateText`, `PayeeText`, `CategoryText`, `PayerAccountText`, `PurposeText`, `AmountText`, `AccountText` («…0001 · BYN»), `BalanceText`, `InitiatedByText`; `ConfirmAsync()` сразу возвращает true (только чтение)
+- ReceiptDialogView (public partial : UserControl; `x:Class` = `BankHub.Client.Views.Dialogs.ReceiptDialogView`): плашка с поставщиком, категорией, суммой, номером и датой операции; сетка реквизитов (лицевой счёт, назначение, счёт списания, остаток после, исполнитель); примечание о демонстрационном характере квитанции
+
 ## Эталоны
 
 - Обработчик сервера: Handlers/AccountHandlers.cs (S4c, проверен заказчиком)
 - Страница клиента: Views/Pages/ProfileView.xaml(.cs) + ViewModels/Pages/ProfileViewModel.cs и ProfileViewModel.Password.cs (S9a, проверена заказчиком)
 - Страница с карточками и лентой: Views/Pages/DashboardView.xaml(.cs) + ViewModels/Pages/DashboardViewModel.cs + OperationRowViewModel.cs (S9b, заказчиком ещё не проверена)
 - Страница со списком, фильтрами и таблицей: Views/Pages/AccountsView.xaml(.cs) + ViewModels/Pages/AccountsViewModel.cs и AccountsViewModel.History.cs + TransactionRowViewModel.cs (S9c, заказчиком проверена)
+- Страница со справочником и шаблонами: Views/Pages/PaymentsView.xaml(.cs) + ViewModels/Pages/PaymentsViewModel.cs и PaymentTemplateRowViewModel.cs, диалог-документ только для чтения: Views/Dialogs/ReceiptDialogView.xaml(.cs) + ReceiptDialogViewModel.cs (S16h)
 - Страница-форма с подтверждением: Views/Pages/TransferView.xaml(.cs) + ViewModels/Pages/TransferViewModel.cs, .Fields.cs, .Submit.cs (S9d; серверная часть проверена заказчиком через ProtocolTester, сборка клиента — ещё нет)
 - Диалог: Views/Dialogs/ConnectServiceDialogView.xaml(.cs) + ViewModels/Dialogs/ConnectServiceDialogViewModel.cs (S9e, заказчиком проверен) и OpenAccountDialogView.xaml(.cs) + OpenAccountDialogViewModel.cs (S9f); диалоги с действием через делегат: BlockReasonDialogView + BlockReasonDialogViewModel (S10a)
 - Диалог клиента: Views/Dialogs/DepositDialogView.xaml + ViewModels/Dialogs/DepositDialogViewModel.cs (S10a)
@@ -1432,7 +1489,16 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S14c (порция 4): два файла проверены структурно (0 замечаний). Проверить человеку при рендере: (1) `flow-transfer.puml` — что условие `while` с переносом строки отображается целиком, ветки отказов читаются; (2) `flow-application.puml` — что три последовательные ветки действия не выглядят как единый поток и `stop` виден у каждой. Общий прогон всех 17 файлов: открыть `docs/diagrams` в PlantUML (онлайн-сервер или расширение VS Code), убедиться, что ни один файл не даёт ошибку и подписи читаемы; ER в нотации Чена по-прежнему рисуется вручную в draw.io по `docs/db-description.md`.
 - S15: код не менялся, кроме исправлений по ревью — удалены случайно закоммиченные `.whl` (S14c), `*.whl` добавлен в `.gitignore`, 33 клиентских `.cs` приведены к UTF-8 BOM (содержимое не изменялось), обновлена пометка о документации в `README.md`. Проверки ревью: XAML 39/39 разбираются, ключей `StaticResource` без определения нет, 40 действий совпадают с таблицей п. 7 по правам, заглушек нет, `.cs` 177/177 с BOM, диаграммы 17/17 структурно корректны. Проверить человеку пункты 1–8 раздела 7 `docs/review.md`: сборка, `--recreate-db`, `smoke`, TC1–TC28, `load 100 30`, рендер диаграмм, 16 скриншотов, сценарий демонстрации.
 - S6c: сборка и `smoke` проверены заказчиком, замечаний по логике нет. Косметика: в заголовках таблиц `smoke` столбцы «Результат» и «Примечание» слитно («РезультатПримечание»), так как ширина столбца результата (9) равна длине слова; исправляется увеличением `ResultWidth` до 10 в `SmokeReport.cs` при следующем касании файла (не блокирует).
-- Зарегистрированы все действия (40): `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`. Ожидаемая строка при старте: «Групп обработчиков: 13, действий: 40».
+- Зарегистрированы 40 действий из ТЗ: `sys.ping`, `auth.*` (4), `profile.*` (2), `accounts.*` (5), `transfers.execute`, `notifications.*` (4), `services.*` (4), `applications.*` (6), `clients.*` (3), `operations.list`, `reports.*` (3), `users.*` (5), `audit.list`; расширениями добавлены `clients.verify` (S16g) и `payments.payees`/`execute`/`templates`/`templateDelete` (S16h) — всего 45. Ожидаемая строка при старте: «Групп обработчиков: 14, действий: 45».
+- S16h: сборка и TC36 в среде генерации не проверялись (.NET SDK нет). Схема БД изменилась (таблицы `Payees`, `PaymentTemplates`, столбцы `Transactions.PayeeId`/`PayerAccount`) — без `--recreate-db` сервер упадёт на первом обращении к `payments.payees`.
+- S16h: справочник поставщиков только читается клиентом — административного CRUD поставщиков нет; список задаётся сидером и `IsActive` правится в БД (в S16i автоплатежи привяжутся к тем же поставщикам).
+- S16h: комиссия за платёж не взимается осознанно — в ДБО платёж внутри банка/по шаблону обычно бесплатен; если понадобится, добавляется в `PaymentService` отдельной операцией по образцу `TransferService`.
+- S16h: суточный лимит общий для переводов и платежей (`SpentTodayAsync`), поэтому крупный платёж может исчерпать лимит и заблокировать перевод — это одно правило, а не два счётчика; в подсказке формы показывается именно остаток общего лимита.
+- S16h: подтверждение платежа одноразовым кодом (S16f) не требуется — порог задан только для переводов; при необходимости подключается вызовом `OtpService` из `PaymentService`.
+- S16h: лицевой счёт обязателен и проверяется `Validators.PayerAccount`; допускаются буквы, цифры, пробел, дефис, плюс, точка и косая черта — реальные лицевые счета бывают номерами договоров и телефонов.
+- S16h: сумма последнего платежа хранится в шаблоне (`PaymentTemplates.Amount`) и подставляется в форму, но сам платёж по шаблону не выполняется без подтверждения — клиент видит сумму и нажимает «Оплатить».
+- S16h: квитанция формируется из ответа `payments.execute` и не сохраняется в БД отдельным документом; при перезаходе на страницу история доступна через «Счета и операции» и выписку.
+- S16h: удалённый шаблон не восстанавливается, а платёж с тем же лицевым счётом и галочкой создаёт его заново — история шаблонов не ведётся (в отличие от `ClientServices`).
 - S16a: плата за первый месяц по-прежнему списывается в момент одобрения заявки; ежемесячные начисления, задолженность и приостановка сервиса реализованы в S16b.
 - S16b: сборка и TC30 в среде генерации не проверялись (.NET SDK нет). Схема БД изменилась — без `--recreate-db` сервер упадёт на первом запросе к `ServiceCharges` или `ClientServices.NextChargeAt`.
 - S16b: период начислений фиксированный (30 дней от последнего списания, `Billing:PeriodDays`), календарного «первого числа» нет — для учебного проекта это осознанное упрощение, в `STATE.md` описано.
@@ -1464,10 +1530,10 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 
 ## Следующий шаг
 
-Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении), S16b (ежемесячные начисления, задолженность, отчёт о доходах), S16c (комиссия за перевод), S16d (канал SMS и «СМС-центр») и S16e (выписка как документ) собраны заказчиком без замечаний, S16f (одноразовые коды) выдан и ожидает проверки человеком.
+Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении), S16b (ежемесячные начисления, задолженность, отчёт о доходах), S16c (комиссия за перевод), S16d (канал SMS и «СМС-центр») и S16e (выписка как документ) собраны заказчиком без замечаний, S16f (одноразовые коды), S16g (проверка клиента) и S16h (платежи поставщикам) выданы и ожидают проверки человеком.
 
 Вне подэтапов по запросу заказчика выполнена оценка пригодности проекта для курсовой записки по методичкам кафедры (папка `Методички/` ветки `arena-main`, 10 файлов: PDF 2016 г., наброски к введению и первой главе, этапы 1–2 проектирования БД, образцы описания класса и логической схемы, `ПЗ_Пример.docx`, бланк задания) — `docs/coursework-fit.md`. Вывод: приложение как объект описания готово (техническая часть ~85–90 %), текст записки — нет (документальная часть ~40–50 %). Отсутствуют: обзор аналогов, экономическое обоснование, ER-модель в нотации Чена, протокол прогона TC1–TC28, скриншоты, листинги, вёрстка по ГОСТ. Требования расходятся: PDF 2016 г. — три главы без экономики, наброски кафедры и `ПЗ_Пример.docx` — четыре главы с экономикой; в оценке принят второй вариант, он соответствует п. 1 ТЗ. Код и ТЗ не менялись.
 
-По расширению S16 следующий по предложению подэтап — S16g (проверка клиента, KYC: `Client.Status` `Pending`/`Verified`, регистрация в статусе «на проверке», ограничение операций до проверки, очередь «Клиенты на проверке», действие `clients.verify` — первое расширение набора действий, 41-е). Его состав подтверждает заказчик: порядок S16g–S16j в разделе «Расширение S16» — предложение.
+По расширению S16 следующий по предложению подэтап — S16i (автоплатежи по расписанию: расписание на основе шаблона S16h — поставщик, лицевой счёт, сумма, период, следующая дата; исполнение планировщиком S16b; история исполнений и уведомления об успехе и неудаче). Его состав подтверждает заказчик: порядок S16g–S16j в разделе «Расширение S16» — предложение.
 
-Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ), TC29 (S16a), TC30 (S16b), TC31 (S16c), TC32 (S16d), TC33 (S16e) и TC34 (S16f) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.
+Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (45 действий и 8 проверок доступа, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ) и TC29–TC36 (расширения S16a–S16h) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 18 диаграмм из `docs/diagrams/`; (7) 17 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.

@@ -166,7 +166,9 @@ public sealed class NotificationService
     // SMS-информирование относится только к движениям по счёту; решения по заявкам — только в приложении
     private static bool IsSmsType(NotificationType type)
     {
-        return type is NotificationType.TransferIn or NotificationType.Deposit or NotificationType.ServiceFee;
+        // С расширения S16h SMS уходит и о платежах в пользу поставщиков услуг
+        return type is NotificationType.TransferIn or NotificationType.Deposit
+            or NotificationType.ServiceFee or NotificationType.Payment;
     }
 
     /// <summary>Длина текста SMS для проверки в тестах.</summary>

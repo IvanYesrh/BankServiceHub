@@ -74,6 +74,28 @@ entity "Начисление за сервис\nServiceCharges" as ServiceCharge
   * CreatedAt : дата-время
 }
 
+entity "Поставщик услуг\nPayees" as Payees {
+  * Id : int <<PK>>
+  --
+  * Code : строка, уникальный
+  * Name : строка, уникальный
+  * Category : строка
+  Description : строка
+  * IsActive : логический
+  * CreatedAt : дата-время
+}
+
+entity "Шаблон платежа\nPaymentTemplates" as PaymentTemplates {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * PayeeId : int <<FK>>
+  * PayerAccount : строка
+  Amount : деньги
+  * CreatedAt : дата-время
+  * UpdatedAt : дата-время
+}
+
 entity "Счёт\nAccounts" as Accounts {
   * Id : int <<PK>>
   --
@@ -158,6 +180,9 @@ Users ||--o{ Notifications : "получает"
 Users ||--o{ AuditLogs : "действует"
 ClientServices ||--o{ ServiceCharges : "начисляется"
 Transactions ||--o{ ServiceCharges : "оплачивает"
+Payees ||--o{ Transactions : "получает платёж"
+Payees ||--o{ PaymentTemplates : "шаблон услуги"
+Clients ||--o{ PaymentTemplates : "хранит"
 
 note bottom of Transactions
   Денормализация: Currency дублирует валюту счёта,
@@ -173,6 +198,17 @@ end note
 note bottom of ServiceCharges
   Расширение S16b: попытки ежемесячного списания платы,
   в том числе неудачные (Status = «не удалось списать»).
+end note
+
+note bottom of Payees
+  Расширение S16h: справочник поставщиков услуг в духе ЕРИП.
+  Деньги уходят из банка, поэтому счёт получателя не создаётся,
+  а операция ссылается на поставщика и лицевой счёт плательщика.
+end note
+
+note bottom of PaymentTemplates
+  Один шаблон на пару «поставщик + лицевой счёт»;
+  Amount — сумма последнего платежа.
 end note
 
 @enduml

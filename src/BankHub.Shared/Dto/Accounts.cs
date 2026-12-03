@@ -39,6 +39,15 @@ public class TransactionDto
 
     /// <summary>Комиссия банка за перевод (расширение S16c), списанная дополнительно к сумме перевода.</summary>
     public decimal Commission { get; set; }
+
+    /// <summary>Поставщик услуг, в пользу которого выполнен платёж (расширение S16h); null у переводов.</summary>
+    public string? PayeeName { get; set; }
+
+    /// <summary>Категория поставщика услуг (расширение S16h).</summary>
+    public string? PayeeCategory { get; set; }
+
+    /// <summary>Лицевой счёт плательщика у поставщика (расширение S16h).</summary>
+    public string? PayerAccount { get; set; }
 }
 
 /// <summary>Запрос списка операций с фильтрами.</summary>

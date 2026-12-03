@@ -94,6 +94,8 @@ entity "Transactions" as Transactions {
   * Type : int NOT NULL
   FromAccountId : int NULL <<FK1>>
   ToAccountId : int NULL <<FK2>>
+  PayeeId : int NULL <<FK3>>
+  PayerAccount : nvarchar(30) NULL
   * Amount : decimal(18,2) NOT NULL
   * Currency : nvarchar(3) NOT NULL
   Purpose : nvarchar(140) NULL
@@ -103,6 +105,28 @@ entity "Transactions" as Transactions {
   ToBalanceAfter : decimal(18,2) NULL
   * InitiatedByUserId : int NOT NULL <<FK>>
   * CreatedAt : datetime2 NOT NULL
+}
+
+entity "Payees" as Payees {
+  * Id : int IDENTITY <<PK>>
+  --
+  * Code : nvarchar(10) NOT NULL
+  * Name : nvarchar(80) NOT NULL
+  * Category : nvarchar(30) NOT NULL
+  Description : nvarchar(200) NULL
+  * IsActive : bit NOT NULL DEFAULT 1
+  * CreatedAt : datetime2 NOT NULL
+}
+
+entity "PaymentTemplates" as PaymentTemplates {
+  * Id : int IDENTITY <<PK>>
+  --
+  * ClientId : int NOT NULL <<FK>>
+  * PayeeId : int NOT NULL <<FK>>
+  * PayerAccount : nvarchar(30) NOT NULL
+  Amount : decimal(18,2) NULL
+  * CreatedAt : datetime2 NOT NULL
+  * UpdatedAt : datetime2 NOT NULL
 }
 
 entity "Notifications" as Notifications {
@@ -169,6 +193,9 @@ Users ||--o{ Applications
 Accounts ||--o{ Transactions
 Accounts ||--o{ Transactions
 Users ||--o{ Transactions
+Payees ||--o{ Transactions
+Payees ||--o{ PaymentTemplates
+Clients ||--o{ PaymentTemplates
 Users ||--o{ Notifications
 Users ||--o{ AuditLogs
 ClientServices ||--o{ ServiceCharges
@@ -185,8 +212,10 @@ note right of Transactions
   CHECK (Amount > 0)
   IX (FromAccountId, CreatedAt)
   IX (ToAccountId, CreatedAt)
+  IX (PayeeId, CreatedAt)
   FK → Accounts (From/To, Restrict)
   FK → Users (Restrict)
+  FK → Payees (Restrict)
 end note
 
 note right of ClientServices
@@ -229,6 +258,16 @@ end note
 note right of Notifications
   IX (UserId, IsRead)
   IX (UserId, Channel, CreatedAt)
+end note
+
+note right of Payees
+  UX (Code), UX (Name)
+  IX (Category, IsActive)
+end note
+
+note right of PaymentTemplates
+  UX (ClientId, PayeeId, PayerAccount)
+  FK → Clients, Payees (Restrict)
 end note
 
 note right of AuditLogs

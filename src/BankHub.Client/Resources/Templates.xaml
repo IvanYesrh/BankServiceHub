@@ -67,6 +67,11 @@
     <dlgviews:StatementDialogView />
   </DataTemplate>
 
+  <!-- Квитанция о платеже (S16h) -->
+  <DataTemplate DataType="{x:Type dlgvm:ReceiptDialogViewModel}">
+    <dlgviews:ReceiptDialogView />
+  </DataTemplate>
+
   <!-- Подтверждение перевода одноразовым кодом (S16f) -->
   <DataTemplate DataType="{x:Type dlgvm:OtpDialogViewModel}">
     <dlgviews:OtpDialogView />
@@ -127,6 +132,11 @@
 
   <DataTemplate DataType="{x:Type pagevm:ServicesViewModel}">
     <pageviews:ServicesView />
+  </DataTemplate>
+
+  <!-- Платежи в пользу поставщиков услуг (S16h) -->
+  <DataTemplate DataType="{x:Type pagevm:PaymentsViewModel}">
+    <pageviews:PaymentsView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type pagevm:TransferViewModel}">

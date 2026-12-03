@@ -81,6 +81,9 @@ public sealed class TransactionRowViewModel
             TransactionType.Deposit => "Пополнение счёта",
             TransactionType.ServiceFee => "Плата за услугу",
             TransactionType.Commission => "Комиссия за перевод",
+            TransactionType.Payment => string.IsNullOrEmpty(transaction.PayeeName)
+                ? "Платёж поставщику"
+                : $"Платёж: {transaction.PayeeName}",
             _ => isOutgoing
                 ? $"→ {transaction.ToClientName ?? "—"} · …{Tail(transaction.ToAccountNumber)}"
                 : $"← {transaction.FromClientName ?? "—"}"

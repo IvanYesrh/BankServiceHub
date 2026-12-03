@@ -42,6 +42,10 @@ public class BankDbContext : DbContext
 
     public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
 
+    public DbSet<Payee> Payees => Set<Payee>();
+
+    public DbSet<PaymentTemplate> PaymentTemplates => Set<PaymentTemplate>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(e =>
@@ -118,6 +122,25 @@ public class BankDbContext : DbContext
                 .HasForeignKey(x => x.OperatorId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Payee>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasIndex(x => new { x.Category, x.IsActive });
+            e.Property(x => x.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<PaymentTemplate>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            // Один шаблон на пару «поставщик + лицевой счёт»: повторный платёж обновляет сумму
+            e.HasIndex(x => new { x.ClientId, x.PayeeId, x.PayerAccount }).IsUnique();
+            e.HasOne(x => x.Client).WithMany(c => c.PaymentTemplates)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Payee).WithMany(p => p.Templates)
+                .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<BankTransaction>(e =>
         {
             e.ToTable("Transactions", t => t.HasCheckConstraint("CK_Transactions_Amount", "[Amount] > 0"));
@@ -129,6 +152,10 @@ public class BankDbContext : DbContext
                 .HasForeignKey(x => x.ToAccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.InitiatedByUser).WithMany()
                 .HasForeignKey(x => x.InitiatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            // Платёж в пользу поставщика: получателя-счёта нет, есть поставщик и лицевой счёт (S16h)
+            e.HasOne(x => x.Payee).WithMany()
+                .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.PayeeId, x.CreatedAt });
         });
 
         modelBuilder.Entity<Notification>(e =>

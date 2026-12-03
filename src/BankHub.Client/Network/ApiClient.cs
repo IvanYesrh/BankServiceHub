@@ -7,7 +7,7 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Client.Network;
 
 /// <summary>
-/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 40 действий протокола.
+/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 45 действий протокола.
 /// Токен берётся из AppState.Token (кроме анонимных действий), при ok=false бросается ApiException.
 /// Push-кадры превращаются в типизированные события (в UI-потоке).
 /// </summary>
@@ -118,6 +118,18 @@ public sealed class ApiClient
 
     /// <summary>clients.verify: проверка клиента банком (Id — ClientId, расширение S16g).</summary>
     public Task<ClientDto> ClientsVerifyAsync(IdRequest request) => CallAsync<ClientDto>(ActionNames.ClientsVerify, request);
+
+    /// <summary>payments.payees: справочник поставщиков услуг (расширение S16h).</summary>
+    public Task<List<PayeeDto>> PaymentsPayeesAsync(PayeesQuery query) => CallAsync<List<PayeeDto>>(ActionNames.PaymentsPayees, query);
+
+    /// <summary>payments.execute: платёж в пользу поставщика услуги (расширение S16h).</summary>
+    public Task<TransactionDto> PaymentsExecuteAsync(PaymentRequest request) => CallAsync<TransactionDto>(ActionNames.PaymentsExecute, request);
+
+    /// <summary>payments.templates: шаблоны платежей клиента (расширение S16h).</summary>
+    public Task<List<PaymentTemplateDto>> PaymentsTemplatesAsync() => CallAsync<List<PaymentTemplateDto>>(ActionNames.PaymentsTemplates);
+
+    /// <summary>payments.templateDelete: удаление шаблона платежа (расширение S16h).</summary>
+    public Task PaymentsTemplateDeleteAsync(IdRequest request) => ExecuteAsync(ActionNames.PaymentsTemplateDelete, request);
 
     /// <summary>operations.list: журнал операций (оператор).</summary>
     public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);

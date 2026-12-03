@@ -12,13 +12,16 @@ namespace BankHub.Server.Services;
 
 public sealed partial class TransferService
 {
-    /// <summary>Сумма успешных исходящих переводов со счёта с начала текущих суток по времени сервера.</summary>
+    /// <summary>
+    /// Сумма успешных исходящих операций со счёта с начала текущих суток по времени сервера.
+    /// С расширения S16h в суточный лимит входят и переводы, и платежи в пользу поставщиков.
+    /// </summary>
     internal static async Task<decimal> SpentTodayAsync(BankDbContext db, int accountId)
     {
         var dayStart = DateTime.Today.ToUniversalTime();
         var spent = await db.Transactions
             .Where(t => t.FromAccountId == accountId
-                        && t.Type == TransactionType.Transfer
+                        && (t.Type == TransactionType.Transfer || t.Type == TransactionType.Payment)
                         && t.Status == TransactionStatus.Success
                         && t.CreatedAt >= dayStart)
             .SumAsync(t => (decimal?)t.Amount);

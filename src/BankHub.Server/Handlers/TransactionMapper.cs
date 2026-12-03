@@ -20,7 +20,8 @@ internal static class TransactionMapper
             .AsNoTracking()
             .Include(t => t.FromAccount).ThenInclude(a => a!.Client).ThenInclude(c => c.User)
             .Include(t => t.ToAccount).ThenInclude(a => a!.Client).ThenInclude(c => c.User)
-            .Include(t => t.InitiatedByUser);
+            .Include(t => t.InitiatedByUser)
+            .Include(t => t.Payee);
     }
 
     /// <summary>
@@ -86,7 +87,10 @@ internal static class TransactionMapper
             ToAccountNumber = t.ToAccount?.Number,
             FromClientName = OwnerName(t.FromAccount, viewerClientId),
             ToClientName = OwnerName(t.ToAccount, viewerClientId),
-            InitiatedBy = InitiatorName(t.InitiatedByUser, viewerClientId, viewerUserId)
+            InitiatedBy = InitiatorName(t.InitiatedByUser, viewerClientId, viewerUserId),
+            PayeeName = t.Payee?.Name,
+            PayeeCategory = t.Payee?.Category,
+            PayerAccount = t.PayerAccount
         };
 
         if (accountId is { } id)

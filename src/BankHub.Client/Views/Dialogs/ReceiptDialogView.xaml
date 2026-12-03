@@ -1,0 +1,70 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.ReceiptDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Содержимое диалога: заголовок и кнопки рисует DialogWindow -->
+  <StackPanel Width="460">
+
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="8"
+            Padding="16"
+            Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource Body}"
+                   FontWeight="SemiBold"
+                   Text="{Binding PayeeText}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding CategoryText}" />
+        <TextBlock Style="{StaticResource Subtitle}"
+                   Margin="0,12,0,0"
+                   Text="{Binding AmountText}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding NumberText}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,2,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding DateText}" />
+      </StackPanel>
+    </Border>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="170" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="Лицевой счёт" Margin="0,0,0,8" />
+      <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding PayerAccountText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+      <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Назначение" Margin="0,0,0,8" />
+      <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding PurposeText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+      <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Text="Счёт списания" Margin="0,0,0,8" />
+      <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding AccountText}" Margin="0,0,0,8" />
+
+      <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" Text="Остаток после" Margin="0,0,0,8" />
+      <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding BalanceText}" Margin="0,0,0,8" />
+
+      <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource Caption}" Text="Исполнитель" />
+      <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding InitiatedByText}" TextWrapping="Wrap" />
+    </Grid>
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,16,0,0"
+               TextWrapping="Wrap"
+               Foreground="{StaticResource TextSecondaryBrush}"
+               Text="Квитанция сформирована учебной системой BankServiceHub и подтверждает выполнение платежа в демонстрационной базе." />
+  </StackPanel>
+</UserControl>

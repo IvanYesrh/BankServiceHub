@@ -93,7 +93,9 @@ entity "Transactions" as Transactions {
   --
   * Type : TransactionType
   FromAccountId : int <<FK>>
-  ToAccountId : int <<FK>>
+  ToAccountId : int <<FK>>?
+  PayeeId : int <<FK>>?
+  PayerAccount : строка(30)?
   * Amount : decimal(18,2)
   * Currency : строка(3)
   Purpose : строка(140)?
@@ -160,6 +162,9 @@ entity "OtpCode" as OtpCode {
 
 Users ||--|| Clients
 Users ||--o{ OtpCode
+Payee ||--o{ PaymentTemplate
+Clients ||--o{ PaymentTemplate
+Payee ||--o{ Transactions
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
 Clients ||--o{ ClientServices
@@ -204,7 +209,9 @@ note bottom of Transactions
   FromBalanceAfter / ToBalanceAfter —
   остатки после операции.
   Перевод: заданы оба счёта,
-  пополнение: только ToAccountId.
+  пополнение: только ToAccountId,
+  платёж (S16h): задан PayeeId
+  и лицевой счёт плательщика.
 end note
 
 note bottom of AuditLogs
@@ -220,6 +227,45 @@ note right of OtpCode
   живёт 5 минут, используется
   один раз, блокируется после
   трёх неверных вводов.
+end note
+
+entity "Payee" as Payee {
+  * Id : int <<PK>>
+  --
+  * Code : строка(10) <<UNIQUE>>
+  * Name : строка(80) <<UNIQUE>>
+  * Category : строка(30)
+  Description : строка(200)?
+  * IsActive : bool
+  * CreatedAt : datetime
+}
+
+entity "PaymentTemplate" as PaymentTemplate {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * PayeeId : int <<FK>>
+  * PayerAccount : строка(30)
+  Amount : decimal(18,2)?
+  * CreatedAt : datetime
+  * UpdatedAt : datetime
+}
+
+note right of Payee
+  Расширение S16h:
+  справочник поставщиков
+  услуг в духе ЕРИП — код,
+  название, категория;
+  деньги уходят из банка,
+  счёт получателя не создаётся.
+end note
+
+note bottom of PaymentTemplate
+  Один шаблон на пару
+  «поставщик + лицевой счёт»
+  (уникальный индекс);
+  Amount — сумма последнего
+  платежа, подставляется в форму.
 end note
 
 note right of ServiceCharge

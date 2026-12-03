@@ -1,6 +1,6 @@
 ﻿namespace BankHub.Shared.Protocol;
 
-/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 40 действий.</summary>
+/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 45 действий.</summary>
 public static class ActionNames
 {
     public const string SysPing = "sys.ping";
@@ -39,6 +39,18 @@ public static class ActionNames
 
     /// <summary>Проверка клиента оператором: операции по счетам разрешаются (расширение S16g).</summary>
     public const string ClientsVerify = "clients.verify";
+
+    /// <summary>Справочник поставщиков услуг с поиском и фильтром по категории (расширение S16h).</summary>
+    public const string PaymentsPayees = "payments.payees";
+
+    /// <summary>Платёж в пользу поставщика услуг: списание с BYN-счёта клиента (расширение S16h).</summary>
+    public const string PaymentsExecute = "payments.execute";
+
+    /// <summary>Шаблоны платежей клиента (расширение S16h).</summary>
+    public const string PaymentsTemplates = "payments.templates";
+
+    /// <summary>Удаление шаблона платежа (расширение S16h).</summary>
+    public const string PaymentsTemplateDelete = "payments.templateDelete";
 
     public const string OperationsList = "operations.list";
 

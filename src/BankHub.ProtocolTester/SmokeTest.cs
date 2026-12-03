@@ -2,7 +2,7 @@
 
 namespace BankHub.ProtocolTester;
 
-/// <summary>Smoke-тест: четыре соединения (ivanov, operator, admin, временный клиент), все 40 действий и проверки доступа.</summary>
+/// <summary>Smoke-тест: четыре соединения (ivanov, operator, admin, временный клиент), все действия протокола и проверки доступа.</summary>
 internal static class SmokeTest
 {
     /// <summary>Выполняет сценарий и печатает таблицы; возвращает true, если всё прошло.</summary>
