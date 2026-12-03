@@ -42,4 +42,13 @@ public static class Constants
 
     /// <summary>Через сколько часов планировщик повторяет автоплатёж после неудачи (расширение S16i).</summary>
     public const int AutoPaymentRetryHours = 24;
+
+    /// <summary>Срок действия виртуальной карты в годах (расширение S16j).</summary>
+    public const int CardValidityYears = 3;
+
+    /// <summary>Сколько виртуальных карт может выпустить один клиент (расширение S16j).</summary>
+    public const int MaxCardsPerClient = 3;
+
+    /// <summary>Максимальная длина причины блокировки карты (расширение S16j).</summary>
+    public const int CardBlockReasonMaxLength = 100;
 }

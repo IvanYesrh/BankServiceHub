@@ -55,6 +55,7 @@ public sealed class SmsRowViewModel
             NotificationType.ServiceFee => "Плата за услугу",
             NotificationType.Otp => "Код подтверждения",
             NotificationType.Payment => "Платёж",
+            NotificationType.Card => "Карта",
             _ => "Сообщение банка"
         };
     }
@@ -69,6 +70,7 @@ public sealed class SmsRowViewModel
             NotificationType.ServiceFee => "IconBank",
             NotificationType.Otp => "IconLock",
             NotificationType.Payment => "IconSend",
+            NotificationType.Card => "IconCard",
             _ => "IconMail"
         };
 

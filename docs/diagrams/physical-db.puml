@@ -145,6 +145,19 @@ entity "AutoPayments" as AutoPayments {
   * CreatedAt : datetime2 NOT NULL
 }
 
+entity "Cards" as Cards {
+  * Id : int IDENTITY <<PK>>
+  --
+  * ClientId : int NOT NULL <<FK>>
+  * AccountId : int NOT NULL <<FK>>
+  * Number : nvarchar(16) NOT NULL
+  * HolderName : nvarchar(100) NOT NULL
+  * ExpiresAt : datetime2 NOT NULL
+  * Status : int NOT NULL DEFAULT 1
+  BlockReason : nvarchar(100) NULL
+  * CreatedAt : datetime2 NOT NULL
+}
+
 entity "Notifications" as Notifications {
   * Id : int IDENTITY <<PK>>
   --
@@ -215,6 +228,8 @@ Clients ||--o{ PaymentTemplates
 Payees ||--o{ AutoPayments
 Clients ||--o{ AutoPayments
 Accounts ||--o{ AutoPayments
+Clients ||--o{ Cards
+Accounts ||--o{ Cards
 Users ||--o{ Notifications
 Users ||--o{ AuditLogs
 ClientServices ||--o{ ServiceCharges
@@ -293,6 +308,12 @@ note right of AutoPayments
   UX (ClientId, PayeeId, PayerAccount)
   IX (IsActive, NextRunAt)
   FK → Clients, Accounts, Payees (Restrict)
+end note
+
+note right of Cards
+  UX (Number)
+  IX (ClientId, CreatedAt), IX (AccountId, Status)
+  FK → Clients, Accounts (Restrict)
 end note
 
 note right of AuditLogs

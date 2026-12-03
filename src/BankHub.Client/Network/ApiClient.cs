@@ -141,6 +141,17 @@ public sealed class ApiClient
     /// <summary>payments.scheduleDelete: удаление автоплатежа (расширение S16i).</summary>
     public Task PaymentsScheduleDeleteAsync(IdRequest request) => ExecuteAsync(ActionNames.PaymentsScheduleDelete, request);
 
+    /// <summary>cards.my: виртуальные карты клиента (расширение S16j).</summary>
+    public Task<List<CardDto>> CardsMyAsync() => CallAsync<List<CardDto>>(ActionNames.CardsMy, null);
+
+    /// <summary>cards.issue: выпуск виртуальной карты на счёт клиента (расширение S16j).</summary>
+    public Task<CardDto> CardsIssueAsync(IssueCardRequest request) =>
+        CallAsync<CardDto>(ActionNames.CardsIssue, request);
+
+    /// <summary>cards.setBlocked: блокировка или разблокировка карты (расширение S16j).</summary>
+    public Task<CardDto> CardsSetBlockedAsync(CardBlockRequest request) =>
+        CallAsync<CardDto>(ActionNames.CardsSetBlocked, request);
+
     /// <summary>operations.list: журнал операций (оператор).</summary>
     public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);
 

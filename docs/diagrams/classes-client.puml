@@ -52,6 +52,9 @@ package "BankHub.Client.Network" {
     + PaymentsSchedulesAsync() : Task<List<AutoPaymentDto>>
     + PaymentsScheduleSaveAsync(request) : Task<AutoPaymentDto>
     + PaymentsScheduleDeleteAsync(request) : Task
+    + CardsMyAsync() : Task<List<CardDto>>
+    + CardsIssueAsync(request) : Task<CardDto>
+    + CardsSetBlockedAsync(request) : Task<CardDto>
   }
 }
 

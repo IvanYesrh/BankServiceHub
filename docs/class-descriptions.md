@@ -1,6 +1,6 @@
 ﻿# Описание ключевых классов
 
-Документ описывает шестнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f), платежи в пользу поставщиков услуг (`PaymentService`, расширение S16h), автоплатежи по расписанию (`AutoPaymentScheduler`, расширение S16i) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает семнадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d), выписку как документ (`StatementDocuments`, расширение S16e), одноразовые коды подтверждения (`OtpService`, расширение S16f), платежи в пользу поставщиков услуг (`PaymentService`, расширение S16h), автоплатежи по расписанию (`AutoPaymentScheduler`, расширение S16i), виртуальные карты (`CardService`, расширение S16j) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -579,6 +579,46 @@
 
 **Связанные типы:** сущность `AutoPayment` (таблица `AutoPayments`: `Id`, `ClientId`, `AccountId`, `PayeeId`, `PayerAccount`, `Amount`, `PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`, `CreatedAt`; уникальный индекс `(ClientId, PayeeId, PayerAccount)`, индекс `(IsActive, NextRunAt)`), DTO `AutoPaymentDto` и запрос `AutoPaymentRequest` в `Shared/Dto/Payments.cs`, на клиенте — `AutoPaymentRowViewModel` и блок «Автоплатежи» страницы `PaymentsView`.
 
+## 17. CardService — виртуальные карты клиента (S16j)
+
+**Файл:** `src/BankHub.Server/Services/CardService.cs`, пространство имён `BankHub.Server.Services`, `public sealed class`.
+
+**Назначение:** выпуск и обслуживание виртуальных карт. Карта привязывается к счёту клиента и наследует его валюту, номер генерируется по алгоритму Луна и уникален (ограничение БД), но клиенту показывается только маска: полный номер и CVV по протоколу не передаются. Клиент может заблокировать карту (операции приостанавливаются) и разблокировать её; истёкшая карта остаётся в списке только для истории.
+
+**Поля (константы):**
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `NumberLength` | `private const int` = 16 | длина номера карты |
+| `MaxGenerateAttempts` | `private const int` = 10 | попытки генерации уникального номера |
+| `Ru` | `private static readonly CultureInfo` | срок действия в аудите по-русски |
+
+**Конструктор:** `CardService(ServerServices services)`.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `ListAsync(Session session)` | `Task<List<CardDto>>` | карты клиента по убыванию даты выпуска; статус `Expired` вычисляется по сроку |
+| `IssueAsync(Session session, IssueCardRequest request, string ip)` | `Task<CardDto>` | выпуск: проверенный клиент, свой счёт, лимит карт, одна карта на счёт; номер по Луну, срок — последний день месяца через `Constants.CardValidityYears` лет; аудит `CARD_ISSUE` и уведомление `Card` |
+| `SetBlockedAsync(Session session, CardBlockRequest request, string ip)` | `Task<CardDto>` | блокировка и разблокировка: истёкшую карту менять нельзя (`CONFLICT`), повтор того же состояния — `CONFLICT`, причина необязательна (до 100 символов); аудит `CARD_BLOCK`/`CARD_UNBLOCK` и уведомление |
+| `WriteAuditAsync(...)` | `Task` | `private`: запись аудита после изменения карты; сбой журнала не отменяет операцию |
+| `ToDto(...)` | `CardDto` | `private static`: карта → DTO с маской и вычисленным статусом |
+| `Mask(string number)` | `string` | `private static`: «**** **** **** 1234» |
+| `GenerateNumberAsync(db)` | `Task<string>` | `private static`: 16 цифр с префиксом 4 и контрольной цифрой по Луну, проверка уникальности в БД |
+| `LuhnCheckDigit(int[] digits)` | `int` | `private static`: контрольная цифра |
+| `RequireClientId(Session session)` | `int` | `private static`: у сотрудников нет профиля клиента — `FORBIDDEN` |
+
+**Правила карты:**
+
+- выпуск доступен только проверенному клиенту (`CLIENT_NOT_VERIFIED`), карта привязывается к счёту клиента (`FORBIDDEN` для чужого);
+- одна карта на счёт (действующая или заблокированная, но не истёкшая) и не больше `Constants.MaxCardsPerClient` карт у клиента — иначе `CONFLICT`;
+- срок действия — последний день месяца через `Constants.CardValidityYears` лет; после него карта получает статус `Expired` и не меняет состояние;
+- блокировка и разблокировка идемпотентно-строгие: повтор возвращает `CONFLICT`, а разблокировка очищает причину;
+- после изменения — аудит (`CARD_ISSUE`, `CARD_BLOCK`, `CARD_UNBLOCK`) и уведомление `NotificationType.Card`; сбой этих шагов не отменяет операцию.
+
+**Связанные типы:** сущность `Card` (таблица `Cards`), DTO `CardDto`, запросы `IssueCardRequest` и `CardBlockRequest` в `Shared/Dto/Cards.cs`, перечисление `CardStatus` в `Shared/Enums.cs`, на клиенте — страница `CardsView`, `CardsViewModel`, `CardRowViewModel` и диалог `IssueCardDialogView`.
+
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -596,6 +636,7 @@
 | `OtpService` | Server / бизнес-логика | `TransferService` (подтверждение перевода от порога суммы) |
 | `PaymentService` | Server / бизнес-логика | `PaymentHandlers` (`payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete`, `payments.schedules`, `payments.scheduleSave`, `payments.scheduleDelete`), `AutoPaymentScheduler`, `ServerConsole` (команда `autopay`) |
 | `AutoPaymentScheduler` | Server / фоновая служба | `Program` (запуск рядом с `BillingScheduler`), `PaymentService.RunDueAsync` |
+| `CardService` | Server / бизнес-логика | `CardHandlers` (`cards.my`, `cards.issue`, `cards.setBlocked`) |
 | `StatementDocuments` | Client / документы | `AccountsViewModel` («Экспорт CSV»), `StatementDialogViewModel` (CSV и HTML выписки) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

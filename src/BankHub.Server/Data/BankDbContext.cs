@@ -49,6 +49,8 @@ public class BankDbContext : DbContext
     /// <summary>Автоплатежи по расписанию (расширение S16i).</summary>
     public DbSet<AutoPayment> AutoPayments => Set<AutoPayment>();
 
+    public DbSet<Card> Cards => Set<Card>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(e =>
@@ -157,6 +159,20 @@ public class BankDbContext : DbContext
                 .HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Payee).WithMany(p => p.AutoPayments)
                 .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Card>(e =>
+        {
+            // Номер карты уникален: генератор проверяет его перед вставкой
+            e.HasIndex(x => x.Number).IsUnique();
+            // Список карт клиента и поиск действующей карты по счёту
+            e.HasIndex(x => new { x.ClientId, x.CreatedAt });
+            e.HasIndex(x => new { x.AccountId, x.Status });
+            e.Property(x => x.Status).HasDefaultValue(CardStatus.Active);
+            e.HasOne(x => x.Client).WithMany(c => c.Cards)
+                .HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Account).WithMany()
+                .HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<BankTransaction>(e =>

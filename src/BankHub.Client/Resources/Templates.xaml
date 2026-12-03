@@ -23,6 +23,15 @@
   </DataTemplate>
 
   <!-- Диалоги оператора (S10a): пополнение, лимит, причина блокировки -->
+  <!-- Виртуальные карты (S16j): страница и диалог выпуска -->
+  <DataTemplate DataType="{x:Type pagevm:CardsViewModel}">
+    <pageviews:CardsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type dlgvm:IssueCardDialogViewModel}">
+    <dlgviews:IssueCardDialogView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type dlgvm:DepositDialogViewModel}">
     <dlgviews:DepositDialogView />
   </DataTemplate>

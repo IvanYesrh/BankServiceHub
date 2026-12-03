@@ -62,6 +62,7 @@
 | S16g | выдан | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), столбцы `Clients.Verification`/`VerifiedAt`/`VerifiedByUserId`, регистрация в статусе «на проверке», отказ `CLIENT_NOT_VERIFIED` в `transfers.execute`, действие `clients.verify` (41-е, роль Operator), фильтр «На проверке» и кнопка «Проверить» на странице «Клиенты», блок проверки в профиле и плашка на «Переводе», аудит `CLIENT_VERIFY`; схема БД меняется → нужен `--recreate-db`; сборку и TC35 проверяет человек |
 | S16h | выдан (сборка проверена заказчиком) | Платежи в пользу поставщиков услуг: справочник `Payees` (8 поставщиков в сидере), таблица шаблонов `PaymentTemplates`, столбцы `Transactions.PayeeId`/`PayerAccount`, `TransactionType.Payment`, `NotificationType.Payment`, аудит `PAYMENT`/`PAYMENT_TEMPLATE_DELETE`, действия `payments.payees`/`execute`/`templates`/`templateDelete` (45 действий), `PaymentService`, страница «Платежи» с фильтрами справочника, диалогами подтверждения и квитанции, шаблоны платежей, платежи в отчётах и в суточном лимите; схема БД меняется → нужен `--recreate-db`; сборку и TC36 проверяет человек |
 | S16i | выдан | Автоплатежи по расписанию: таблица `AutoPayments` (`PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`), `PaymentRequest.RepeatDays`, `AutoPaymentDto`/`AutoPaymentRequest`, `Constants.AutoPaymentPeriods` (7/14/30) и `AutoPaymentRetryHours`, аудит `AUTO_PAYMENT`/`AUTO_PAYMENT_EDIT`, действия `payments.schedules`/`scheduleSave`/`scheduleDelete` (48 действий), `PaymentService.ListSchedulesAsync`/`SaveScheduleAsync`/`DeleteScheduleAsync`/`RunDueAsync`, `AutoPaymentScheduler` и секция `AutoPayments` в настройках, команда консоли `autopay [force]`, блок «Автоплатежи» и список «Повторять платёж» на странице «Платежи»; схема БД меняется → нужен `--recreate-db`; сборку и TC37 проверяет человек |
+| S16j | выдан | Виртуальные карты: `CardStatus`, таблица `Cards` (`Number`, `HolderName`, `ExpiresAt`, `Status`, `BlockReason`), `CardDto`/`IssueCardRequest`/`CardBlockRequest`, `Constants.CardValidityYears`/`MaxCardsPerClient`/`CardBlockReasonMaxLength`, аудит `CARD_ISSUE`/`CARD_BLOCK`/`CARD_UNBLOCK` (41 код), `NotificationType.Card`, действия `cards.my`/`cards.issue`/`cards.setBlocked` (51 действие), `CardService` (номер по Луну, маска, срок, блокировка), страница «Карты» и диалог «Выпуск виртуальной карты»; схема БД меняется → нужен `--recreate-db`; сборку и TC38 проверяет человек |
 
 ## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
 
@@ -86,9 +87,9 @@
 | S16g | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), регистрация в статусе «на проверке», ограничение операций до проверки, фильтр «На проверке», действие `clients.verify` (первое расширение протокола) | — | выдан |
 | S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | выдан |
 | S16i | Автоплатежи: расписание (период, следующая дата, признак активности), исполнение планировщиком, причина последнего отказа и повтор через сутки | S16b, S16h | выдан |
-| S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
+| S16j | Виртуальная карта: сущность `Card`, выпуск на счёт, номер по Луну с маской, срок действия, блокировка и разблокировка | S16a | выдан |
 
-Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды), S16g (проверка клиента, KYC), S16h (платежи поставщикам, сборка подтверждена) и S16i (автоплатежи по расписанию) выданы; следующий по предложению — S16j (виртуальная карта).
+Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды), S16g (проверка клиента, KYC), S16h (платежи поставщикам, сборка подтверждена), S16i (автоплатежи по расписанию, сборка подтверждена) и S16j (виртуальные карты) выданы. Предложенный план расширения S16a–S16j выполнен полностью: новых подэтапов не запланировано, дальше — прогон тест-кейсов и подготовка записки.
 
 ### S16a. Тарифы: плата за подключение сервиса
 
@@ -421,6 +422,43 @@
 6. Автоплатёж на сумму больше остатка → остаток не меняется, `LastResult` = «Недостаточно средств», повтор через 24 ч, уведомление «Автоплатёж не выполнен».
 7. `smoke` — код выхода 0: секция автоплатежей и 11 проверок доступа.
 
+### S16j. Виртуальные карты
+
+Состав (выполнено):
+
+- `Shared/Enums.cs`: `CardStatus` (`Active` = 1, `Blocked` = 2, `Expired` = 3 — вычисляется по сроку), `NotificationType.Card` = 8. `Shared/Protocol/ActionNames.cs`: `cards.my`, `cards.issue`, `cards.setBlocked` — действия 49–51 (всего 51). `Shared/Protocol/AuditActions.cs`: `CARD_ISSUE` (39), `CARD_BLOCK` (40), `CARD_UNBLOCK` (41).
+- `Shared/Constants.cs`: `CardValidityYears` = 3, `MaxCardsPerClient` = 3, `CardBlockReasonMaxLength` = 100.
+- `Shared/Dto/Cards.cs` (новый): `CardDto` (`MaskedNumber`, `HolderName`, `ExpiresAt`, `Status`, `BlockReason`), `IssueCardRequest`, `CardBlockRequest`.
+- `Server/Data/Entities/Card.cs` (новый); `Client` — навигация `Cards`; `BankDbContext` — `DbSet<Card>`, уникальный `Number`, индексы `(ClientId, CreatedAt)` и `(AccountId, Status)`, `Status` по умолчанию `Active`, FK `Restrict`.
+- `Server/Services/CardService.cs` (новый): `ListAsync`, `IssueAsync`, `SetBlockedAsync`, `ToDto`, `Mask`, `GenerateNumberAsync` (16 цифр с префиксом 4 и контрольной цифрой по Луну, проверка уникальности), `LuhnCheckDigit`, `LastDayOfMonth`, `RequireClientId`. `Server/Handlers/CardHandlers.cs` (новый, роль `Customer`).
+- `Server/Data/DbSeeder.cs`: две карты демо-клиентов (`**** **** **** 9014` у `ivanov`, `**** **** **** 1097` у `sidorova`), номера проходят проверку Луна.
+- `Client/Network/ApiClient.cs`: `CardsMyAsync`, `CardsIssueAsync`, `CardsSetBlockedAsync`. `Client/Resources/Icons.xaml` — `IconCard`; `Client/Infrastructure/MenuCatalog.cs` — пункт «Карты» пятым у клиента; `Client/Infrastructure/Converters.cs` — подписи статусов карт; `NotificationRowViewModel.cs` и `SmsRowViewModel.cs` — иконка и подпись типа `Card`; `AuditViewModel.cs` — коды `CARD_*` и (пропущенные в S16i) `AUTO_PAYMENT`/`AUTO_PAYMENT_EDIT` в фильтре действий.
+- `Client/ViewModels/Pages/CardsViewModel.cs` и `CardRowViewModel.cs`, `Client/Views/Pages/CardsView.xaml(.cs)` — страница: подсказка о правилах, кнопка «Выпустить карту», карточки карт с маской, счётом, держателем, сроком, состоянием и кнопками блокировки/разблокировки, пустое состояние.
+- `Client/ViewModels/Dialogs/IssueCardDialogViewModel.cs`, `Client/Views/Dialogs/IssueCardDialogView.xaml(.cs)` — диалог выпуска с выбором счёта; два `DataTemplate` в `Resources/Templates.xaml`.
+- `ProtocolTester/SmokeSteps.Cards.cs` (новый): 5 шагов — выпуск (маска, статус, срок, держатель), отказ `CONFLICT` при повторном выпуске на тот же счёт, список с маской, блокировка с причиной и повторная блокировка `CONFLICT`, разблокировка (причина очищена) и `NOT_FOUND` для чужой карты. `SmokeSteps.Staff.cs`: три новые проверки доступа (`ForbiddenChecks` = 14).
+- Документы: `docs/test-cases.md` (TC38), `docs/db-description.md` (таблица 15, связи, ключи), `docs/screens.md` (раздел 6.5 «Карты», перенумерация 6.6–6.10, кадр 7а), `docs/traceability-matrix.md` (Ж-33, ФТ-33, ВИ-42, действия 43a–43c, 51 действие), `docs/class-descriptions.md` (17-й класс `CardService`), `docs/coursework-fit.md`, `README.md`, `docs/diagrams/` (logical-db, physical-db, classes-server, classes-client, er-conceptual, usecase-customer, новый activity-card).
+
+Правила, которые подэтап вводит:
+
+- карта принадлежит клиенту и привязана к счёту: валюта карты — валюта счёта, операции по карте не выполняются (карта — платёжный инструмент, а не отдельный счёт);
+- выпуск доступен только проверенному клиенту (`CLIENT_NOT_VERIFIED`), на чужой счёт — `FORBIDDEN`;
+- одна карта на счёт (действующая или заблокированная, но не истёкшая) и не больше `Constants.MaxCardsPerClient` карт у клиента — иначе `CONFLICT`;
+- номер 16-значный, с префиксом 4 и контрольной цифрой по алгоритму Луна, уникальность проверяется в БД (до 10 попыток); в протокол уходит только маска «**** **** **** 1234», полный номер и CVV не передаются;
+- срок действия — последний день месяца через `Constants.CardValidityYears` лет; после него карта получает статус `Expired` и не меняет состояние (`CONFLICT` «Срок действия карты истёк»);
+- блокировка и разблокировка строгие: повтор того же состояния — `CONFLICT`, разблокировка очищает причину; причина необязательна и ограничена 100 символами (`VALIDATION`);
+- после каждого изменения — аудит `CARD_ISSUE`/`CARD_BLOCK`/`CARD_UNBLOCK` и уведомление `NotificationType.Card`; сбой этих шагов не отменяет операцию;
+- действия `cards.*` доступны только роли `Customer`;
+- схема БД меняется → после обновления обязателен `--recreate-db`.
+
+Что проверяет человек по S16j:
+
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. **Схема БД изменилась** (таблица `Cards`): сервер запускать с `-- --recreate-db`.
+2. «Карты» (пятый пункт меню у клиента): карта `**** **** **** 9014`, счёт `BY11 BSHB …0001 · BYN`, «IVAN IVANOV · до MM/YY», состояние «Действует», кнопка «Заблокировать».
+3. «Выпустить карту» → USD-счёт → «Выпустить»: новая карта с маской и сроком через три года; повторный выпуск на тот же счёт — плашка «На счёт … уже выпущена карта».
+4. «Заблокировать» с подтверждением → состояние «Заблокирована», кнопка «Разблокировать»; обратное действие возвращает карту в работу; в «Уведомлениях» три карточки типа «Карта».
+5. «Журнал аудита» администратора: `CARD_ISSUE`, `CARD_BLOCK`, `CARD_UNBLOCK` (фильтр «Действие»), объект `Card`, детали с маской и сроком.
+6. `smoke` — код выхода 0: секция карт и 14 проверок доступа.
+
 ## Выданные файлы
 
 - BankServiceHub.slnx
@@ -454,7 +492,8 @@
 - src/BankHub.Shared/Dto/Reports.cs
 - src/BankHub.Shared/Dto/Users.cs
 - src/BankHub.Shared/Dto/Audit.cs
-- src/BankHub.Shared/Dto/Payments.cs (S16h; справочник поставщиков, запрос платежа и шаблоны)
+- src/BankHub.Shared/Dto/Payments.cs (S16h; справочник поставщиков, запрос платежа и шаблоны; в S16i — `RepeatDays`, автоплатежи)
+- src/BankHub.Shared/Dto/Cards.cs (S16j; карта, выпуск, блокировка)
 - src/BankHub.Shared/Validation/Validators.cs
 - src/BankHub.Server/Config/ServerSettings.cs
 - src/BankHub.Server/Data/BankDbContext.cs
@@ -484,6 +523,11 @@
 - src/BankHub.Server/Handlers/PaymentHandlers.cs (S16h; четыре действия `payments.*`, роль Customer)
 - src/BankHub.Server/Data/Entities/Payee.cs (S16h; справочник поставщиков услуг)
 - src/BankHub.Server/Data/Entities/PaymentTemplate.cs (S16h; шаблоны платежей клиентов)
+- src/BankHub.Server/Data/Entities/AutoPayment.cs (S16i; расписания автоплатежей)
+- src/BankHub.Server/Data/Entities/Card.cs (S16j; виртуальные карты)
+- src/BankHub.Server/Services/CardService.cs (S16j; выпуск, маска, Луна, блокировка)
+- src/BankHub.Server/Handlers/CardHandlers.cs (S16j; три действия `cards.*`, роль Customer)
+- src/BankHub.Server/Services/AutoPaymentScheduler.cs (S16i; фоновый цикл автоплатежей)
 - src/BankHub.Server/Net/ServerServices.cs
 - src/BankHub.Server/Net/RequestContext.cs
 - src/BankHub.Server/Net/IHandlerGroup.cs
@@ -522,6 +566,8 @@
 - src/BankHub.ProtocolTester/SmokeSteps.Money.cs (S6c; часть 2)
 - src/BankHub.ProtocolTester/SmokeSteps.Staff.cs (S6c; часть 3)
 - src/BankHub.ProtocolTester/SmokeSteps.Payments.cs (S16h; секция платежей, 8 шагов)
+- src/BankHub.ProtocolTester/SmokeSteps.AutoPayments.cs (S16i; секция автоплатежей, 5 шагов)
+- src/BankHub.ProtocolTester/SmokeSteps.Cards.cs (S16j; секция карт, 5 шагов)
 - src/BankHub.Client/BankHub.Client.csproj (S7a)
 - src/BankHub.Client/App.xaml (S7a; переписан в S7b: подключены Buttons, Inputs, DataGrid; в S8c не менялся — StartupUri не нужен, окно входа создаётся в OnStartup; будет переписан в S8d, только если потребуется)
 - src/BankHub.Client/App.xaml.cs (S7a; переписан в S8c: культура ru-RU без временного `Shutdown()`, запуск LoginWindow, подписка на session.terminated; переписан в S8d: окончательный вариант — переключение окон «вход ↔ оболочка», `ShutdownMode = OnExplicitShutdown`)
@@ -685,7 +731,7 @@
 - docs/db-description.md (S14a; описание схемы БД, связей, ключей и денормализации)
 - docs/traceability-matrix.md (S14b; 29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий, 5 push-событий, НФТ, пробелы покрытия)
 - docs/class-descriptions.md (S14b; 9 классов сетевого ядра: поля, свойства, конструкторы, методы)
-- docs/screens.md (S14b; в S16d добавлена страница «СМС-центр», в S16e — диалог «Выписка по счёту», в S16f — диалог «Подтверждение операции» и правила подтверждения на странице «Перевод», в S16g — статус проверки в профиле и на «Переводе», в S16h — страница «Платежи» и диалог «Квитанция о платеже»; итого 31 экран: 17 страниц, 12 диалогов, 3 окна и 3 контрола, 17 кадров для руководства)
+- docs/screens.md (S14b; в S16d добавлена страница «СМС-центр», в S16e — диалог «Выписка по счёту», в S16f — диалог «Подтверждение операции» и правила подтверждения на странице «Перевод», в S16g — статус проверки в профиле и на «Переводе», в S16h — страница «Платежи» и диалог «Квитанция о платеже», в S16i — блок «Автоплатежи» и поле периода, в S16j — страница «Карты» и диалог «Выпуск виртуальной карты»; итого 18 страниц, 13 диалогов, 3 окна и 3 контрола, 18 кадров для руководства)
 - docs/diagrams/context.puml (S14c; контекст: три роли, WPF-клиент, TCP-сервер, ProtocolTester, Shared, БД)
 - docs/diagrams/usecase-customer.puml (S14c; ВИ-1…ВИ-18, ВИ-39)
 - docs/diagrams/usecase-operator.puml (S14c; ВИ-2…ВИ-4, ВИ-19…ВИ-30, ВИ-39)
@@ -1574,4 +1620,4 @@ Client (S16h; «Платежи» клиента и квитанция; ViewModel
 
 По расширению S16 следующий по предложению подэтап — S16j (виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка). Его состав подтверждает заказчик: порядок S16g–S16j в разделе «Расширение S16» — предложение.
 
-Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (48 действий и 11 проверок доступа, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ) и TC29–TC37 (расширения S16a–S16i) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 19 диаграмм из `docs/diagrams/`; (7) 17 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.
+Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (51 действие и 14 проверок доступа, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ) и TC29–TC38 (расширения S16a–S16j) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 20 диаграмм из `docs/diagrams/`; (7) 18 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.

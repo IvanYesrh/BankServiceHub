@@ -6,7 +6,7 @@ namespace BankHub.ProtocolTester;
 
 internal sealed partial class SmokeSteps
 {
-    private const int ForbiddenChecks = 11;
+    private const int ForbiddenChecks = 14;
     private const int AuditDelayMs = 300;
 
     private async Task CatalogAsync()
@@ -236,6 +236,9 @@ internal sealed partial class SmokeSteps
         await ForbiddenAsync(_operator, ActionNames.PaymentsSchedules, new IdRequest { Id = 0 });
         await ForbiddenAsync(_operator, ActionNames.PaymentsScheduleSave, new AutoPaymentRequest());
         await ForbiddenAsync(_operator, ActionNames.PaymentsScheduleDelete, new IdRequest { Id = 0 });
+        await ForbiddenAsync(_operator, ActionNames.CardsMy, new IdRequest { Id = 0 });
+        await ForbiddenAsync(_operator, ActionNames.CardsIssue, new IssueCardRequest());
+        await ForbiddenAsync(_operator, ActionNames.CardsSetBlocked, new CardBlockRequest());
 
         await _report.StepAsync("audit.list: ACCESS_DENIED после", $"+{ForbiddenChecks}", async () =>
         {

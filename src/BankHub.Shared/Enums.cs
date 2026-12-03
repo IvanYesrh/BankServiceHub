@@ -102,7 +102,10 @@ public enum NotificationType
     Otp = 6,
 
     /// <summary>Платёж в пользу поставщика услуг выполнен (расширение S16h).</summary>
-    Payment = 7
+    Payment = 7,
+
+    /// <summary>Выпуск, блокировка или разблокировка виртуальной карты (расширение S16j).</summary>
+    Card = 8
 }
 
 /// <summary>
@@ -120,4 +123,20 @@ public enum ClientStatus
 
     /// <summary>В обслуживании отказано (в текущей версии не выставляется).</summary>
     Rejected = 3
+}
+
+/// <summary>
+/// Статус виртуальной карты (расширение S16j). В базе хранятся только Active и Blocked:
+/// Expired — вычисляемое состояние для карты, у которой истёк срок действия.
+/// </summary>
+public enum CardStatus
+{
+    /// <summary>Карта действует, операции по ней разрешены.</summary>
+    Active = 1,
+
+    /// <summary>Карта заблокирована клиентом: операции приостановлены до разблокировки.</summary>
+    Blocked = 2,
+
+    /// <summary>Срок действия карты истёк (в базе не хранится, вычисляется по ExpiresAt).</summary>
+    Expired = 3
 }

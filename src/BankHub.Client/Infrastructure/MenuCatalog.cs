@@ -27,14 +27,14 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// <summary>
 /// Каталог пунктов бокового меню по ролям в порядке п. 10.3 ТЗ.
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
-/// поэтому сейчас у клиента девять пунктов («Главная», «Счета и операции», «Перевод», «Платежи» (S16h),
-/// «Сервисы», «Мои заявки», «Уведомления» со счётчиком непрочитанных, «СМС-центр», «Профиль»),
+/// поэтому сейчас у клиента десять пунктов («Главная», «Счета и операции», «Перевод», «Платежи» (S16h),
+/// «Карты» (S16j), «Сервисы», «Мои заявки», «Уведомления» со счётчиком непрочитанных, «СМС-центр», «Профиль»),
 /// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции», «Отчёты» и «Профиль»,
 /// у администратора — «Обзор», «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
-    // Клиент: Главная (S9b), Счета и операции (S9c), Перевод (S9d), Платежи (S16h), Сервисы (S9e),
+    // Клиент: Главная (S9b), Счета и операции (S9c), Перевод (S9d), Платежи (S16h), Карты (S16j), Сервисы (S9e),
     // Мои заявки (S9f), Уведомления (S12a, Badge = UnreadNotifications), СМС-центр (S16d),
     // Профиль (S9a)
     // Первый пункт списка открывается сразу после входа, поэтому у клиента это «Главная»
@@ -44,6 +44,7 @@ internal static class MenuCatalog
         new(AccountsViewModel.MenuTitle, Icon("IconBank"), () => new AccountsViewModel()),
         new(TransferViewModel.MenuTitle, Icon("IconSend"), () => new TransferViewModel()),
         new(PaymentsViewModel.MenuTitle, Icon("IconDownload"), () => new PaymentsViewModel()),
+        new(CardsViewModel.MenuTitle, Icon("IconCard"), () => new CardsViewModel()),
         new(ServicesViewModel.MenuTitle, Icon("IconServices"), () => new ServicesViewModel()),
         new(MyApplicationsViewModel.MenuTitle, Icon("IconDocument"), () => new MyApplicationsViewModel()),
         new(NotificationsViewModel.MenuTitle, Icon("IconBell"), () => new NotificationsViewModel(), MenuBadge.UnreadNotifications),

@@ -167,6 +167,8 @@ Clients ||--o{ PaymentTemplate
 Payee ||--o{ AutoPayment
 Clients ||--o{ AutoPayment
 Accounts ||--o{ AutoPayment
+Clients ||--o{ Card
+Accounts ||--o{ Card
 Payee ||--o{ Transactions
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
@@ -296,6 +298,29 @@ note bottom of AutoPayment
   индекс (IsActive, NextRunAt) —
   выборка планировщиком;
   LastResult — причина отказа.
+end note
+
+entity "Card" as Card {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * AccountId : int <<FK>>
+  * Number : строка(16) <<UNIQUE>>
+  * HolderName : строка(100)
+  * ExpiresAt : datetime
+  * Status : CardStatus
+  BlockReason : строка(100)?
+  * CreatedAt : datetime
+}
+
+note bottom of Card
+  Расширение S16j:
+  виртуальная карта клиента,
+  номер по Луну и уникален,
+  в протокол уходит только
+  маска; Expired вычисляется
+  по ExpiresAt, в БД хранятся
+  Active и Blocked.
 end note
 
 note right of ServiceCharge

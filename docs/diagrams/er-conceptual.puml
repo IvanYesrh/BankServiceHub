@@ -112,6 +112,19 @@ entity "Автоплатёж\nAutoPayments" as AutoPayments {
   CreatedAt : дата-время
 }
 
+entity "Виртуальная карта\nCards" as Cards {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * AccountId : int <<FK>>
+  * Number : строка, уникальный
+  * HolderName : строка
+  * ExpiresAt : дата-время
+  * Status : перечисление
+  BlockReason : строка
+  CreatedAt : дата-время
+}
+
 entity "Счёт\nAccounts" as Accounts {
   * Id : int <<PK>>
   --
@@ -199,6 +212,8 @@ Transactions ||--o{ ServiceCharges : "оплачивает"
 Payees ||--o{ Transactions : "получает платёж"
 Payees ||--o{ PaymentTemplates : "шаблон услуги"
 Clients ||--o{ PaymentTemplates : "хранит"
+Clients ||--o{ Cards : "владеет"
+Accounts ||--o{ Cards : "обслуживает"
 Payees ||--o{ AutoPayments : "регулярный платёж"
 Clients ||--o{ AutoPayments : "настраивает"
 Accounts ||--o{ AutoPayments : "списывается"
@@ -223,6 +238,13 @@ note bottom of Payees
   Расширение S16h: справочник поставщиков услуг в духе ЕРИП.
   Деньги уходят из банка, поэтому счёт получателя не создаётся,
   а операция ссылается на поставщика и лицевой счёт плательщика.
+end note
+
+note bottom of Cards
+  Расширение S16j: виртуальная карта привязана к счёту
+  и наследует его валюту. Номер 16-значный с контрольной
+  цифрой по Луну, в протокол уходит только маска;
+  статус «истекла» вычисляется по сроку действия.
 end note
 
 note bottom of AutoPayments

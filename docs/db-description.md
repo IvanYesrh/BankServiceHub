@@ -11,7 +11,7 @@
 - все внешние ключи — `OnDelete(DeleteBehavior.Restrict)`, кроме `AuditLogs.UserId` (`SetNull`); физическое удаление в приложении не используется;
 - итоговая характеристика схемы — 3НФ с обоснованной денормализацией.
 
-Итого: 14 таблиц, около 130 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b, `OtpCodes` из расширения S16f и справочник платежей `Payees` с шаблонами `PaymentTemplates` из расширения S16h и автоплатежами `AutoPayments` из расширения S16i; столбец `Notifications.Channel` добавлен расширением S16d, столбцы `Clients.Verification`, `VerifiedAt`, `VerifiedByUserId` — расширением S16g, `Transactions.PayeeId` и `Transactions.PayerAccount` — расширением S16h).
+Итого: 15 таблиц, около 140 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b, `OtpCodes` из расширения S16f, справочник платежей `Payees` с шаблонами `PaymentTemplates` из расширения S16h, автоплатежами `AutoPayments` из расширения S16i и виртуальными картами `Cards` из расширения S16j; столбец `Notifications.Channel` добавлен расширением S16d, столбцы `Clients.Verification`, `VerifiedAt`, `VerifiedByUserId` — расширением S16g, `Transactions.PayeeId` и `Transactions.PayerAccount` — расширением S16h).
 
 ## 1. Users — пользователи системы
 
@@ -257,6 +257,22 @@
 
 Уникальный индекс `(ClientId, PayeeId, PayerAccount)` — одно расписание на пару «поставщик + лицевой счёт»; повторная настройка обновляет сумму и период, а не создаёт дубль. Индекс `(IsActive, NextRunAt)` — выборка планировщиком (`PaymentService.RunDueAsync`): включённые автоплатежи, у которых наступил срок. Расписание не зависит от шаблона платежа: удаление шаблона не выключает автоплатёж, клиент управляет им отдельно. `LastRunAt` и `LastResult` хранят результат последней попытки, чтобы страница «Платежи» показывала состояние без обращения к журналу операций.
 
+## 15. Cards — виртуальные карты клиентов (расширение S16j)
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор карты |
+| ClientId | int, NOT NULL, FK → Clients.Id | владелец карты |
+| AccountId | int, NOT NULL, FK → Accounts.Id | счёт, к которому привязана карта (валюта карты — валюта счёта) |
+| Number | char/nvarchar(16), NOT NULL, UNIQUE | полный 16-значный номер с контрольной цифрой по алгоритму Луна |
+| HolderName | nvarchar(100), NOT NULL | держатель карты (ФИО клиента на момент выпуска) |
+| ExpiresAt | datetime2, NOT NULL | последний день срока действия (выпуск + `Constants.CardValidityYears` лет) |
+| Status | int, NOT NULL, default 1 | хранимый статус: `Active` (1) или `Blocked` (2); `Expired` вычисляется по сроку |
+| BlockReason | nvarchar(100), NULL | причина блокировки, если клиент её указал |
+| CreatedAt | datetime2, NOT NULL | дата выпуска |
+
+Уникальный индекс `Number` — номер карты не повторяется (генератор проверяет его в БД, до 10 попыток). Индексы `(ClientId, CreatedAt)` — список карт клиента, `(AccountId, Status)` — проверка «одна карта на счёт» и поиск действующей карты счёта. Полный номер не покидает сервер: в протокол уходит только маска «**** **** **** 1234», поэтому перехваченный ответ не даёт реквизитов, а уникальность номера всё равно обеспечена ограничением БД.
+
 ## Связи
 
 | Связь | Тип | Реализация | Правило удаления |
@@ -280,6 +296,8 @@
 | Clients — AutoPayments | 1:N | `AutoPayments.ClientId` | Restrict |
 | Accounts — AutoPayments | 1:N | `AutoPayments.AccountId` | Restrict |
 | Payees — AutoPayments | 1:N | `AutoPayments.PayeeId` | Restrict |
+| Clients — Cards | 1:N | `Cards.ClientId` | Restrict |
+| Accounts — Cards | 1:N | `Cards.AccountId` | Restrict |
 
 ## Ключи
 
@@ -299,6 +317,7 @@
 | Payees | Id | простой, искусственный | Code, Name |
 | PaymentTemplates | Id | простой, искусственный | составной уникальный (ClientId, PayeeId, PayerAccount) |
 | AutoPayments | Id | простой, искусственный | составной уникальный (ClientId, PayeeId, PayerAccount) |
+| Cards | Id | простой, искусственный | Number |
 
 Составных первичных ключей нет: связь M:N реализована сущностью `ClientServices` с собственным ключом, потому что подключение имеет атрибуты (статус, даты) и историю.
 

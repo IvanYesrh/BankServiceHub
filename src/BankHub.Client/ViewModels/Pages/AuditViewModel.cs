@@ -18,7 +18,7 @@ public sealed class AuditViewModel : PageViewModel
 
     private const int PageSize = 50;
 
-    // Список действий — п. 8.7 ТЗ и коды расширений S16a–S16h; сервер фильтрует по точному коду
+    // Список действий — п. 8.7 ТЗ и коды расширений S16a–S16j; сервер фильтрует по точному коду
     private static readonly (string Code, string Title)[] ActionList =
     [
         (AuditActions.LoginSuccess, "Вход выполнен"),
@@ -49,6 +49,11 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.ClientVerify, "Проверка клиента"),
         (AuditActions.Payment, "Платёж в пользу поставщика"),
         (AuditActions.PaymentTemplateDelete, "Удаление шаблона платежа"),
+        (AuditActions.AutoPayment, "Автоплатёж"),
+        (AuditActions.AutoPaymentEdit, "Настройка автоплатежа"),
+        (AuditActions.CardIssue, "Выпуск карты"),
+        (AuditActions.CardBlock, "Блокировка карты"),
+        (AuditActions.CardUnblock, "Разблокировка карты"),
         (AuditActions.UserCreate, "Создание сотрудника"),
         (AuditActions.UserUpdate, "Изменение сотрудника"),
         (AuditActions.UserBlock, "Блокировка сотрудника"),

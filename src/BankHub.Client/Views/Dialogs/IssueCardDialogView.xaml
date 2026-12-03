@@ -1,0 +1,40 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.IssueCardDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога: заголовок, ошибку сервера и кнопки рисует DialogWindow (п. 10.7 ТЗ) -->
+  <StackPanel Width="420">
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Счёт карты" />
+    <ComboBox Style="{StaticResource AppComboBox}"
+              ItemsSource="{Binding Accounts}"
+              SelectedItem="{Binding SelectedAccount, Mode=TwoWay}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate>
+          <TextBlock>
+            <TextBlock.Text>
+              <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                <Binding Path="Currency" Mode="OneWay" />
+                <Binding Path="Number" Mode="OneWay" Converter="{x:Static infra:AccountNumberFormatter.Instance}" />
+                <Binding Path="Balance" Mode="OneWay" Converter="{x:Static infra:MoneyConverter.Instance}" />
+              </MultiBinding>
+            </TextBlock.Text>
+          </TextBlock>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,8,0,0"
+               TextWrapping="Wrap"
+               Foreground="{StaticResource TextSecondaryBrush}"
+               Text="{Binding RulesText}" />
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,8,0,0"
+               TextWrapping="Wrap"
+               Foreground="{StaticResource TextSecondaryBrush}"
+               Text="Полный номер карты хранится в банке: в приложении показываются только последние четыре цифры." />
+  </StackPanel>
+</UserControl>

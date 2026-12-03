@@ -51,4 +51,7 @@ public class Client
 
     /// <summary>Автоплатежи по расписанию (расширение S16i).</summary>
     public List<AutoPayment> AutoPayments { get; set; } = [];
+
+    /// <summary>Виртуальные карты клиента (расширение S16j).</summary>
+    public List<Card> Cards { get; set; } = [];
 }

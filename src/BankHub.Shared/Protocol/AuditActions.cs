@@ -57,6 +57,15 @@ public static class AuditActions
     /// <summary>Создание, изменение или удаление расписания автоплатежа (расширение S16i).</summary>
     public const string AutoPaymentEdit = "AUTO_PAYMENT_EDIT";
 
+    /// <summary>Выпуск виртуальной карты (расширение S16j).</summary>
+    public const string CardIssue = "CARD_ISSUE";
+
+    /// <summary>Блокировка виртуальной карты клиентом (расширение S16j).</summary>
+    public const string CardBlock = "CARD_BLOCK";
+
+    /// <summary>Разблокировка виртуальной карты клиентом (расширение S16j).</summary>
+    public const string CardUnblock = "CARD_UNBLOCK";
+
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";
     public const string UserBlock = "USER_BLOCK";

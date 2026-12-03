@@ -195,6 +195,11 @@ package "BankHub.Server.Services" {
   class AutoPaymentScheduler {
     + RunAsync(ct) : Task
   }
+  class CardService {
+    + ListAsync(session) : Task<List<CardDto>>
+    + IssueAsync(session, request, ip) : Task<CardDto>
+    + SetBlockedAsync(session, request, ip) : Task<CardDto>
+  }
   class PasswordHasher <<static>> {
     + {static} Hash(password) : string
     + {static} Verify(password, hash) : bool
@@ -218,6 +223,7 @@ package "BankHub.Server.Data" {
     + Payees : DbSet<Payee>
     + PaymentTemplates : DbSet<PaymentTemplate>
     + AutoPayments : DbSet<AutoPayment>
+    + Cards : DbSet<Card>
   }
   class DbSeeder <<static>>
   class User
@@ -237,6 +243,13 @@ package "BankHub.Server.Data" {
     + Name : string
     + Category : string
     + IsActive : bool
+  }
+  class Card {
+    + Number : string
+    + HolderName : string
+    + ExpiresAt : DateTime
+    + Status : CardStatus
+    + BlockReason : string?
   }
   class AutoPayment {
     + PayerAccount : string
@@ -337,6 +350,11 @@ PaymentService --> NotificationService
 PaymentService --> AuditService
 PaymentService --> AutoPayment
 AutoPaymentScheduler --> PaymentService
+CardHandlers --> CardService
+CardService --> BankDbContext
+CardService --> NotificationService
+CardService --> AuditService
+CardService --> Card
 ServerConsole --> SessionManager
 ServerConsole --> ServerStats
 

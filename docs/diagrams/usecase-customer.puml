@@ -31,6 +31,10 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "Настроить автоплатёж\nпо расписанию" as UC41b
     usecase "Управлять автоплатежами\n(включить, выключить, удалить)" as UC41c
   }
+  package "Карты (S16j)" {
+    usecase "ВИ-42\nВыпуск виртуальной карты" as UC42
+    usecase "Блокировка и разблокировка\nкарты" as UC42a
+  }
   package "Сервисы и заявки" {
     usecase "ВИ-11\nПросмотр каталога сервисов" as UC11
     usecase "ВИ-12\nПросмотр подключённых сервисов" as UC12
@@ -70,6 +74,8 @@ Customer --> UC41
 Customer --> UC41a
 Customer --> UC41b
 Customer --> UC41c
+Customer --> UC42
+Customer --> UC42a
 Server --> UC39
 Server --> UC41b : планировщик\nвыполняет по сроку
 
@@ -82,6 +88,8 @@ UC41a .> UC41 : <<include>>
 UC41 .> UC6 : <<include>>\nвыбор счёта
 UC41b .> UC41 : <<extend>>\nRepeatDays
 UC41c .> UC41b : <<include>>
+UC42 .> UC6 : <<include>>\nвыбор счёта
+UC42a .> UC42 : <<extend>>
 
 note right of UC18
   balance.changed — при переводе
@@ -109,6 +117,14 @@ note right of UC41b
   планировщик повторяет платёж,
   при отказе — повтор через сутки
   с причиной.
+end note
+
+note right of UC42
+  Расширение S16j:
+  карта выпускается на счёт,
+  номер по Луну, в приложении —
+  только маска; срок действия
+  три года; одна карта на счёт.
 end note
 
 note bottom of UC16

@@ -166,6 +166,13 @@ public static class DbSeeder
             NewAutoPayment(sidorova, sidorovaByn, payees[1], "70123456", 54.30m, 30, now.AddDays(3), now.AddDays(-6))
         };
 
+        // Виртуальные карты демо-клиентов (S16j): срок действия — до конца месяца через три года
+        var cards = new[]
+        {
+            NewCard(ivanov, ivanovByn, "4276123456789014", "IVAN IVANOV", now.AddDays(-200)),
+            NewCard(sidorova, sidorovaByn, "4276987654321097", "ANNA SIDOROVA", now.AddDays(-120))
+        };
+
         var notifications = new[]
         {
             NewNotification(ivanovUser, NotificationType.System, "Добро пожаловать в BankServiceHub!",
@@ -186,6 +193,7 @@ public static class DbSeeder
         db.AddRange(payees);
         db.AddRange(templates);
         db.AddRange(autoPayments);
+        db.AddRange(cards);
         db.AddRange(notifications);
 
         await db.SaveChangesAsync();
@@ -256,6 +264,17 @@ public static class DbSeeder
         Category = category,
         Description = description,
         IsActive = true,
+        CreatedAt = createdAt
+    };
+
+    private static Card NewCard(Client client, Account account, string number, string holder, DateTime createdAt) => new()
+    {
+        Client = client,
+        Account = account,
+        Number = number,
+        HolderName = holder,
+        ExpiresAt = new DateTime(createdAt.Year + 3, createdAt.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1).AddDays(-1),
+        Status = CardStatus.Active,
         CreatedAt = createdAt
     };
 

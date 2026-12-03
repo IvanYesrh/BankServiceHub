@@ -86,6 +86,7 @@ public sealed class NotificationRowViewModel : ViewModelBase
             NotificationType.ServiceFee => "IconBank",
             NotificationType.Otp => "IconLock",
             NotificationType.Payment => "IconSend",
+            NotificationType.Card => "IconCard",
             _ => "IconBell"
         };
 

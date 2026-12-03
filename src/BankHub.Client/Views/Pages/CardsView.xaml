@@ -1,0 +1,108 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.CardsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <!-- Выпуск виртуальной карты (расширение S16j) -->
+    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Виртуальные карты" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,4,0,0"
+                     TextWrapping="Wrap"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="{Binding IssueHint}" />
+        </StackPanel>
+
+        <Button Grid.Column="1"
+                Style="{StaticResource PrimaryButton}"
+                Height="40"
+                MinWidth="160"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center"
+                Content="Выпустить карту"
+                Command="{Binding IssueCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Список карт -->
+    <ItemsControl ItemsSource="{Binding Cards}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <StackPanel Grid.Column="0">
+                <TextBlock Style="{StaticResource Subtitle}"
+                           FontFamily="Consolas"
+                           Text="{Binding MaskedNumber}" />
+                <TextBlock Style="{StaticResource Caption}"
+                           Margin="0,4,0,0"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="{Binding AccountText}" />
+                <TextBlock Style="{StaticResource Caption}"
+                           Foreground="{StaticResource TextSecondaryBrush}">
+                  <TextBlock.Text>
+                    <MultiBinding StringFormat="{}{0} · до {1}">
+                      <Binding Path="HolderName" Mode="OneWay" />
+                      <Binding Path="ExpiryText" Mode="OneWay" />
+                    </MultiBinding>
+                  </TextBlock.Text>
+                </TextBlock>
+                <TextBlock Style="{StaticResource Caption}"
+                           Margin="0,4,0,0"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="{Binding ReasonText}" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource Body}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"
+                           Text="{Binding StateText}" />
+
+                <Button Style="{StaticResource SecondaryButton}"
+                        Height="36"
+                        MinWidth="130"
+                        Content="Заблокировать"
+                        Visibility="{Binding IsActive, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}"
+                        Command="{Binding DataContext.BlockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+
+                <Button Style="{StaticResource SecondaryButton}"
+                        Height="36"
+                        MinWidth="130"
+                        Content="Разблокировать"
+                        Visibility="{Binding IsBlocked, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}"
+                        Command="{Binding DataContext.UnblockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Пустое состояние -->
+    <Border Style="{StaticResource Card}"
+            Visibility="{Binding HasCards, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}">
+      <TextBlock Style="{StaticResource Body}"
+                 TextWrapping="Wrap"
+                 Foreground="{StaticResource TextSecondaryBrush}"
+                 Text="Карт пока нет: нажмите «Выпустить карту» и выберите счёт. Реквизиты карты появятся здесь сразу после выпуска." />
+    </Border>
+  </StackPanel>
+</UserControl>
