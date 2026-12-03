@@ -204,7 +204,11 @@ package "BankHub.Server.Data" {
   }
   class DbSeeder <<static>>
   class User
-  class Client
+  class Client {
+    + Verification : ClientStatus
+    + VerifiedAt : DateTime?
+    + VerifiedByUserId : int?
+  }
   class Account
   class Application
   class BankTransaction

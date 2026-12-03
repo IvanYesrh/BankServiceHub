@@ -56,8 +56,14 @@ public class BankDbContext : DbContext
             e.HasIndex(x => x.Passport).IsUnique();
             e.HasIndex(x => x.Phone).IsUnique();
             e.Property(x => x.BirthDate).HasColumnType("date");
+            // Новый клиент регистрируется непроверенным (S16g); демо-клиенты в DbSeeder сразу проверены
+            e.Property(x => x.Verification).HasDefaultValue(ClientStatus.Pending);
+            e.HasIndex(x => x.Verification);
+            e.HasIndex(x => x.VerifiedByUserId);
             e.HasOne(x => x.User).WithOne(u => u.Client)
                 .HasForeignKey<Client>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.VerifiedBy).WithMany()
+                .HasForeignKey(x => x.VerifiedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Service>(e =>

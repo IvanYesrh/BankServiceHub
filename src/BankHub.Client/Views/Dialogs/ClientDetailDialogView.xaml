@@ -48,10 +48,28 @@
                              Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
                              Text="{Binding StatusText}" />
                 </Border>
+
+                <!-- Статус проверки клиента банком (S16g) -->
+                <Border Style="{StaticResource Badge}"
+                        Margin="8,0,0,0"
+                        Background="{Binding Verification, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+                  <TextBlock VerticalAlignment="Center"
+                             Foreground="{Binding Verification, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                             Text="{Binding VerificationText}" />
+                </Border>
               </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <!-- Проверка клиента: видна, пока данные не подтверждены оператором -->
+              <Button Style="{StaticResource SecondaryButton}"
+                      Height="36"
+                      MinWidth="150"
+                      Margin="0,0,0,8"
+                      Content="Проверить клиента"
+                      Command="{Binding VerifyCommand}"
+                      Visibility="{Binding IsPending, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
               <Button Style="{StaticResource DangerButton}"
                       Height="36"
                       MinWidth="150"

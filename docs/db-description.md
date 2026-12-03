@@ -1,4 +1,4 @@
-# Описание базы данных BankServiceHub
+﻿# Описание базы данных BankServiceHub
 
 СУБД — SQL Server (LocalDB), база `BankServiceHub`, доступ через EF Core (`BankDbContext`, создаётся на каждый запрос). Миграций нет: схема создаётся по модели (`EnsureCreated`), при изменении схемы сервер запускается с ключом `--recreate-db`.
 
@@ -40,6 +40,11 @@
 | Email | nvarchar(100), NOT NULL | адрес электронной почты |
 | Address | nvarchar(200), NULL | адрес проживания |
 | CreatedAt | datetime2, NOT NULL | дата регистрации |
+| Verification | int, NOT NULL, default 1, индекс | статус проверки клиента банком (расширение S16g): 1 — на проверке, 2 — проверен, 3 — в обслуживании отказано |
+| VerifiedAt | datetime2, NULL | дата проверки; NULL, пока клиент не проверен |
+| VerifiedByUserId | int, NULL, FK → Users.Id | оператор, проверивший клиента (расширение S16g) |
+
+Новый клиент регистрируется со статусом `Verification = 1` (на проверке) и до проверки оператором не может выполнять переводы — сервер отвечает `CLIENT_NOT_VERIFIED`. Демонстрационные клиенты `ivanov` и `sidorova` создаются уже проверенными оператором «Петрова А.С.» (`DbSeeder`).
 
 ## 3. Services — каталог сервисов банка
 

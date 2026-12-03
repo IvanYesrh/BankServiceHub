@@ -42,7 +42,8 @@ public sealed class ProfileHandlers : IHandlerGroup
             Email = client.Email,
             Address = client.Address,
             CreatedAt = client.CreatedAt,
-            Status = client.User.Status
+            Status = client.User.Status,
+            Verification = client.Verification
         };
     }
 

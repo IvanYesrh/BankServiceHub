@@ -3,7 +3,7 @@ using BankHub.Shared.Protocol;
 
 namespace BankHub.ProtocolTester;
 
-/// <summary>Результаты smoke-сценария: печатает строки таблиц по мере выполнения и итог по всем 40 действиям.</summary>
+/// <summary>Результаты smoke-сценария: печатает строки таблиц по мере выполнения и итог по всем действиям протокола.</summary>
 internal sealed class SmokeReport
 {
     private const string ResultOk = "OK";
@@ -111,7 +111,7 @@ internal sealed class SmokeReport
         PrintRow(action, role, result, note);
     }
 
-    /// <summary>Печатает итог и возвращает true, если все 40 действий и все проверки доступа прошли.</summary>
+    /// <summary>Печатает итог и возвращает true, если все действия и все проверки доступа прошли.</summary>
     public bool PrintSummary()
     {
         var actionRows = _rows.Where(r => r.Section == 1).ToList();

@@ -181,7 +181,9 @@ public sealed class AuthHandlers : IHandlerGroup
             Phone = request.Phone,
             Email = request.Email,
             Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
-            CreatedAt = now
+            CreatedAt = now,
+            // Новый клиент непроверенный: денежные операции откроются после clients.verify (S16g)
+            Verification = ClientStatus.Pending
         };
         user.Client = client;
 
@@ -213,7 +215,8 @@ public sealed class AuthHandlers : IHandlerGroup
         {
             Type = NotificationType.System,
             Title = "Добро пожаловать в BankServiceHub!",
-            Message = "Профиль создан: открыт счёт в BYN, подключён сервис «Интернет-банкинг».",
+            Message = "Профиль создан: открыт счёт в BYN, подключён сервис «Интернет-банкинг». "
+                      + "Переводы станут доступны после проверки данных сотрудником банка.",
             IsRead = false,
             CreatedAt = now
         });

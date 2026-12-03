@@ -28,6 +28,7 @@ public sealed partial class ProfileViewModel : PageViewModel
     private string _emailError = string.Empty;
     private string _addressError = string.Empty;
     private string _profileError = string.Empty;
+    private ClientStatus _verification = ClientStatus.Verified;
 
     /// <summary>Создаёт страницу и заполняет данные из сеанса.</summary>
     public ProfileViewModel()
@@ -80,6 +81,21 @@ public sealed partial class ProfileViewModel : PageViewModel
         get => _birthDateText;
         private set => SetProperty(ref _birthDateText, value);
     }
+
+    /// <summary>Статус проверки клиента банком (S16g) — для бейджа «Проверен»/«На проверке».</summary>
+    public ClientStatus Verification
+    {
+        get => _verification;
+        private set => SetProperty(ref _verification, value);
+    }
+
+    /// <summary>Проверка данных ещё не завершена: денежные операции недоступны.</summary>
+    public bool IsPending => _verification == ClientStatus.Pending;
+
+    /// <summary>Пояснение к незавершённой проверке (пусто, когда клиент проверен).</summary>
+    public string PendingHintText => IsPending
+        ? "Проверка данных не завершена: переводы и операции по счетам станут доступны после проверки сотрудником банка."
+        : string.Empty;
 
     /// <summary>Дата последнего входа (время создания текущего сеанса).</summary>
     public string LastLoginText
@@ -198,10 +214,14 @@ public sealed partial class ProfileViewModel : PageViewModel
     private void FillContacts(ClientDto client)
     {
         Passport = client.Passport;
+        Verification = client.Verification;
         BirthDateText = LocalDateConverter.Format(client.BirthDate, dateOnly: true);
         Phone = client.Phone;
         Email = client.Email;
         Address = client.Address ?? string.Empty;
+
+        OnPropertyChanged(nameof(IsPending));
+        OnPropertyChanged(nameof(PendingHintText));
 
         SetError(ref _phoneError, null, nameof(PhoneError));
         SetError(ref _emailError, null, nameof(EmailError));

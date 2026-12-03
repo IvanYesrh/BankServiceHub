@@ -28,6 +28,7 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "ВИ-24\nБлокировка и разблокировка клиента" as UC24
     usecase "ВИ-25\nПополнение счёта клиента" as UC25
     usecase "ВИ-26\nИзменение суточного лимита" as UC26
+    usecase "ВИ-40\nПроверка клиента (S16g)" as UC40
   }
   package "Операции и отчёты" {
     usecase "ВИ-27\nЖурнал операций" as UC27
@@ -48,6 +49,7 @@ Operator --> UC23
 Operator --> UC24
 Operator --> UC25
 Operator --> UC26
+Operator --> UC40
 Operator --> UC27
 Operator --> UC28
 Operator --> UC29
@@ -58,6 +60,7 @@ UC20 .> UC19 : <<include>>
 UC21 .> UC19 : <<include>>
 UC23 .> UC22 : <<include>>
 UC24 .> UC23 : <<include>>
+UC40 .> UC22 : <<include>>
 UC25 .> UC23 : <<include>>
 UC26 .> UC23 : <<include>>
 UC21 --> Customer : уведомление о решении,\npush application.changed
@@ -68,6 +71,14 @@ note right of UC21
   оператор, взявший заявку.
   Отклонение требует комментарий
   не короче 5 символов.
+end note
+
+note right of UC40
+  Расширение S16g: до проверки клиент
+  не может выполнять переводы
+  (CLIENT_NOT_VERIFIED). Проверка
+  необратима, повтор — CONFLICT.
+  Действие protocol: clients.verify.
 end note
 
 note bottom of UC30

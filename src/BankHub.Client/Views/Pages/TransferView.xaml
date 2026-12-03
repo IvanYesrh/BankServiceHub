@@ -46,6 +46,18 @@
       <!-- Форма перевода -->
       <StackPanel Visibility="{Binding IsFormVisible, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
 
+        <!-- S16g: пока клиент не проверен, форма объясняет причину недоступности -->
+        <Border Background="{StaticResource WarningBgBrush}"
+                CornerRadius="8"
+                Padding="12,10"
+                Margin="0,0,0,16"
+                Visibility="{Binding IsPending, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+          <TextBlock Style="{StaticResource Body}"
+                     Foreground="{StaticResource WarningBrush}"
+                     TextWrapping="Wrap"
+                     Text="{Binding PendingHintText}" />
+        </Border>
+
         <TextBlock Style="{StaticResource FieldLabel}" Text="Со счёта" />
         <ComboBox Style="{StaticResource AppComboBox}"
                   ItemsSource="{Binding Accounts}"

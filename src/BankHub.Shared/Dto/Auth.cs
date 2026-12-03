@@ -62,6 +62,9 @@ public class ClientDto
     public string? Address { get; set; }
     public DateTime CreatedAt { get; set; }
     public UserStatus Status { get; set; }
+
+    /// <summary>Статус проверки клиента банком (расширение S16g).</summary>
+    public ClientStatus Verification { get; set; }
 }
 
 /// <summary>Запрос изменения контактов клиента.</summary>

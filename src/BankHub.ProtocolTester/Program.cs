@@ -129,7 +129,7 @@ internal static class Program
         Console.WriteLine("  send <action> [json]      произвольный запрос с запомненным токеном");
         Console.WriteLine("  push                      вкл/выкл печать push-кадров (накопленные печатаются сразу)");
         Console.WriteLine("  load <соединений> <сек>   нагрузочный тест: sys.ping каждые 100 мс");
-        Console.WriteLine("  smoke                     все 40 действий и проверка доступа (временные клиент и сотрудник)");
+        Console.WriteLine("  smoke                     все действия протокола и проверка доступа (временные клиент и сотрудник)");
         Console.WriteLine("  exit                      выход (код 1, если последний smoke завершился с ошибками)");
     }
 

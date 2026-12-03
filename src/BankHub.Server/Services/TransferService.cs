@@ -60,6 +60,17 @@ public sealed partial class TransferService
         AccountInfo toInfo;
         await using (var lookup = _s.NewDb())
         {
+            // S16g: до проверки клиента банком денежные операции запрещены
+            var status = await lookup.Clients
+                .Where(c => c.Id == clientId)
+                .Select(c => (ClientStatus?)c.Verification)
+                .FirstOrDefaultAsync();
+            if (status != ClientStatus.Verified)
+            {
+                throw new ApiException(ErrorCodes.ClientNotVerified,
+                    "Операции по счетам доступны после проверки данных сотрудником банка. Проверка выполняется в отделении или по обращению.");
+            }
+
             fromInfo = await LoadInfoAsync(lookup, a => a.Id == request.FromAccountId)
                        ?? throw new ApiException(ErrorCodes.NotFound, "Счёт не найден");
             if (fromInfo.ClientId != clientId)

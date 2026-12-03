@@ -18,6 +18,9 @@ public static class ErrorCodes
 
     /// <summary>Операция требует одноразового кода подтверждения (расширение S16f).</summary>
     public const string OtpRequired = "OTP_REQUIRED";
+
+    /// <summary>Клиент ещё не проверен банком, денежные операции недоступны (расширение S16g).</summary>
+    public const string ClientNotVerified = "CLIENT_NOT_VERIFIED";
     public const string InternalError = "INTERNAL_ERROR";
     public const string NetworkTimeout = "NETWORK_TIMEOUT";
     public const string NetworkError = "NETWORK_ERROR";

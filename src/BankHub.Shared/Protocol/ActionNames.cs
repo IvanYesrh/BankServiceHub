@@ -37,6 +37,9 @@ public static class ActionNames
     public const string ClientsGet = "clients.get";
     public const string ClientsSetBlocked = "clients.setBlocked";
 
+    /// <summary>Проверка клиента оператором: операции по счетам разрешаются (расширение S16g).</summary>
+    public const string ClientsVerify = "clients.verify";
+
     public const string OperationsList = "operations.list";
 
     public const string NotificationsList = "notifications.list";

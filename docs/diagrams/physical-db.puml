@@ -30,6 +30,9 @@ entity "Clients" as Clients {
   * Email : nvarchar(100) NOT NULL
   Address : nvarchar(200) NULL
   * CreatedAt : datetime2 NOT NULL
+  * Verification : int NOT NULL DEFAULT 1
+  VerifiedAt : datetime2 NULL
+  VerifiedByUserId : int NULL <<FK>>
 }
 
 entity "Services" as Services {
@@ -190,6 +193,13 @@ note right of ClientServices
   UX (ClientId, ServiceId)
   WHERE Status = 1
   IX (Status, NextChargeAt)
+end note
+
+note right of Clients
+  IX (Verification)
+  IX Clients.VerifiedByUserId
+  FK → Users (Restrict)
+  Verification: 1 на проверке, 2 проверен, 3 отказ
 end note
 
 note right of OtpCodes

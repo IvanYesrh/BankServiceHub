@@ -116,6 +116,9 @@ public sealed class ApiClient
     /// <summary>clients.setBlocked: блокировка или разблокировка клиента (Id — ClientId).</summary>
     public Task ClientsSetBlockedAsync(SetBlockedRequest request) => ExecuteAsync(ActionNames.ClientsSetBlocked, request);
 
+    /// <summary>clients.verify: проверка клиента банком (Id — ClientId, расширение S16g).</summary>
+    public Task<ClientDto> ClientsVerifyAsync(IdRequest request) => CallAsync<ClientDto>(ActionNames.ClientsVerify, request);
+
     /// <summary>operations.list: журнал операций (оператор).</summary>
     public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);
 

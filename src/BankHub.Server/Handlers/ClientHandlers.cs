@@ -8,7 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BankHub.Server.Handlers;
 
-/// <summary>Клиенты банка для оператора: clients.search, clients.get, clients.setBlocked (п. 8.6).</summary>
+/// <summary>
+/// Клиенты банка для оператора: clients.search, clients.get, clients.setBlocked (п. 8.6)
+/// и проверка клиента clients.verify (расширение S16g).
+/// </summary>
 public sealed class ClientHandlers : IHandlerGroup
 {
     private const string BlockedSessionReason = "Ваша учётная запись заблокирована";
@@ -28,6 +31,7 @@ public sealed class ClientHandlers : IHandlerGroup
         d.Register(ActionNames.ClientsSearch, [Role.Operator], SearchAsync);
         d.Register(ActionNames.ClientsGet, [Role.Operator], GetAsync);
         d.Register(ActionNames.ClientsSetBlocked, [Role.Operator], SetBlockedAsync);
+        d.Register(ActionNames.ClientsVerify, [Role.Operator], VerifyAsync);
     }
 
     private async Task<object?> SearchAsync(RequestContext ctx)
@@ -54,6 +58,11 @@ public sealed class ClientHandlers : IHandlerGroup
             clients = clients.Where(c => c.User.Status == status);
         }
 
+        if (query.Verification is { } verification)
+        {
+            clients = clients.Where(c => c.Verification == verification);
+        }
+
         var total = await clients.CountAsync();
         var skip = (int)Math.Min((long)(query.Page - 1) * query.PageSize, int.MaxValue);
         var items = await clients
@@ -69,6 +78,7 @@ public sealed class ClientHandlers : IHandlerGroup
                 Phone = c.Phone,
                 Passport = c.Passport,
                 Status = c.User.Status,
+                Verification = c.Verification,
                 AccountsCount = c.Accounts.Count,
                 ServicesCount = c.ClientServices.Count(cs => cs.Status == ClientServiceStatus.Active),
                 CreatedAt = c.CreatedAt
@@ -120,6 +130,39 @@ public sealed class ClientHandlers : IHandlerGroup
             Accounts = accountDtos,
             Services = services.Select(ServiceHandlers.ToClientServiceDto).ToList()
         };
+    }
+
+    // Проверка клиента (S16g): до неё денежные операции запрещены, после — разрешены
+    private async Task<object?> VerifyAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        var request = ctx.Payload<IdRequest>();
+
+        await using var db = _s.NewDb();
+        var client = await db.Clients.Include(c => c.User).FirstOrDefaultAsync(c => c.Id == request.Id)
+                     ?? throw new ApiException(ErrorCodes.NotFound, "Клиент не найден");
+
+        if (client.Verification != ClientStatus.Pending)
+        {
+            throw new ApiException(ErrorCodes.Conflict, "Клиент уже проверен");
+        }
+
+        client.Verification = ClientStatus.Verified;
+        client.VerifiedAt = DateTime.UtcNow;
+        client.VerifiedByUserId = session.UserId;
+        await db.SaveChangesAsync();
+
+        var who = $"Клиент {client.User.FullName} ({client.User.Login})";
+        await _s.Audit.WriteAsync(ctx, AuditActions.ClientVerify, "Client", client.Id.ToString(), who);
+
+        // Клиент узнаёт о результате проверки уведомлением (push notification.new)
+        await _s.Notifications.NotifyAsync(
+            client.UserId,
+            NotificationType.System,
+            "Проверка клиента пройдена",
+            "Банк проверил ваши данные: переводы и операции по счетам доступны.");
+
+        return ProfileHandlers.ToClientDto(client);
     }
 
     private async Task<object?> SetBlockedAsync(RequestContext ctx)

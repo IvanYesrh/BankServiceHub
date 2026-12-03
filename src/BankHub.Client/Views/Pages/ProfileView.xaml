@@ -43,14 +43,38 @@
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="Паспорт" Margin="0,0,0,8" />
             <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding Passport}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Дата рождения" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding BirthDateText}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="Дата рождения" Margin="0,0,0,8" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Body}" Text="{Binding BirthDateText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+            <!-- Статус проверки данных банком (S16g) -->
+            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Text="Проверка данных" />
+            <Border Grid.Row="2" Grid.Column="1"
+                    Style="{StaticResource Badge}"
+                    HorizontalAlignment="Left"
+                    Background="{Binding Verification, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+              <TextBlock VerticalAlignment="Center"
+                         Foreground="{Binding Verification, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                         Text="{Binding Verification, Converter={x:Static infra:EnumRuConverter.Instance}}" />
+            </Border>
           </Grid>
+
+          <!-- Пока проверка не завершена, переводы недоступны: клиент видит причину заранее -->
+          <Border Background="{StaticResource WarningBgBrush}"
+                  CornerRadius="8"
+                  Padding="12,10"
+                  Margin="0,16,0,0"
+                  Visibility="{Binding IsPending, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+            <TextBlock Style="{StaticResource Body}"
+                       Foreground="{StaticResource WarningBrush}"
+                       TextWrapping="Wrap"
+                       Text="{Binding PendingHintText}" />
+          </Border>
 
           <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,16" />
 

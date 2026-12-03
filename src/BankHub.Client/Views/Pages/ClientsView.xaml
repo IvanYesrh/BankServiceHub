@@ -7,11 +7,13 @@
   <!-- Заголовок и прокрутку даёт оболочка -->
   <StackPanel>
 
-    <!-- Поиск, фильтр статуса и действия (п. 10.5 ТЗ) -->
+    <!-- Поиск, фильтры статуса и проверки, действия (п. 10.5 ТЗ, S16g) -->
     <Grid Margin="0,0,0,16">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="200" />
+        <ColumnDefinition Width="170" />
+        <ColumnDefinition Width="170" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
@@ -29,17 +31,33 @@
                 ItemsSource="{Binding StatusFilters}"
                 SelectedIndex="{Binding StatusIndex, Mode=TwoWay}" />
 
-      <Button Grid.Column="2"
+      <!-- Фильтр по статусу проверки клиента (S16g) -->
+      <ComboBox Grid.Column="2"
+                Style="{StaticResource AppComboBox}"
+                Height="40"
+                Margin="8,0,0,0"
+                ItemsSource="{Binding VerificationFilters}"
+                SelectedIndex="{Binding VerificationIndex, Mode=TwoWay}" />
+
+      <Button Grid.Column="3"
               Style="{StaticResource SecondaryButton}"
               Height="40"
-              MinWidth="130"
+              MinWidth="120"
               Margin="16,0,0,0"
+              Content="Проверить"
+              Command="{Binding VerifyCommand}" />
+
+      <Button Grid.Column="4"
+              Style="{StaticResource SecondaryButton}"
+              Height="40"
+              MinWidth="120"
+              Margin="8,0,0,0"
               Content="Обновить"
               Command="{Binding RefreshCommand}" />
 
-      <Button Grid.Column="3"
+      <Button Grid.Column="5"
               Height="40"
-              MinWidth="130"
+              MinWidth="120"
               Margin="8,0,0,0"
               Content="Открыть"
               Command="{Binding OpenCommand}">
@@ -78,7 +96,7 @@
             <DataGridTextColumn Header="Счетов" Width="70" Binding="{Binding AccountsText}" />
             <DataGridTextColumn Header="Сервисов" Width="80" Binding="{Binding ServicesText}" />
 
-            <DataGridTemplateColumn Header="Статус" Width="120">
+            <DataGridTemplateColumn Header="Статус" Width="110">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Border Style="{StaticResource Badge}"
@@ -86,6 +104,19 @@
                     <TextBlock VerticalAlignment="Center"
                                Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
                                Text="{Binding StatusText}" />
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <DataGridTemplateColumn Header="Проверка" Width="120">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource Badge}"
+                          Background="{Binding Verification, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+                    <TextBlock VerticalAlignment="Center"
+                               Foreground="{Binding Verification, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                               Text="{Binding VerificationText}" />
                   </Border>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>

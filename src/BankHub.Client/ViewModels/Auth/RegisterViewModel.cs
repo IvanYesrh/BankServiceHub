@@ -284,7 +284,9 @@ public sealed class RegisterViewModel : ViewModelBase
                 Address = string.IsNullOrWhiteSpace(_address) ? null : _address.Trim()
             };
             var user = await AppState.Api.AuthRegisterAsync(request);
-            ToastService.Instance.Success("Регистрация завершена. Войдите в систему");
+            ToastService.Instance.Success(
+                "Регистрация завершена. Войдите в систему",
+                "Переводы откроются после проверки данных сотрудником банка.");
             _returnToLogin(user.Login);
         }
         catch (ApiException ex)

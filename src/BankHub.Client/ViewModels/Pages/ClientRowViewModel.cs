@@ -49,6 +49,15 @@ public sealed class ClientRowViewModel
     /// <summary>Статус по-русски для бейджа.</summary>
     public string StatusText => EnumRuConverter.Translate(Client.Status);
 
+    /// <summary>Статус проверки клиента банком (S16g) — для второго бейджа.</summary>
+    public ClientStatus Verification => Client.Verification;
+
+    /// <summary>Статус проверки по-русски: «Проверен» или «На проверке».</summary>
+    public string VerificationText => EnumRuConverter.Translate(Client.Verification);
+
+    /// <summary>Клиент ждёт проверки — доступна кнопка «Проверить».</summary>
+    public bool IsPending => Client.Verification == ClientStatus.Pending;
+
     /// <summary>Дата регистрации в локальном времени.</summary>
     public string RegisteredText => LocalDateConverter.Format(Client.CreatedAt, dateOnly: true);
 

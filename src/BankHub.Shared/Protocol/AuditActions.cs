@@ -41,6 +41,9 @@ public static class AuditActions
     public const string ApplicationReject = "APPLICATION_REJECT";
     public const string ClientBlock = "CLIENT_BLOCK";
     public const string ClientUnblock = "CLIENT_UNBLOCK";
+
+    /// <summary>Проверка клиента оператором (расширение S16g).</summary>
+    public const string ClientVerify = "CLIENT_VERIFY";
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";
     public const string UserBlock = "USER_BLOCK";

@@ -46,6 +46,7 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.ApplicationReject, "Заявка отклонена"),
         (AuditActions.ClientBlock, "Блокировка клиента"),
         (AuditActions.ClientUnblock, "Разблокировка клиента"),
+        (AuditActions.ClientVerify, "Проверка клиента"),
         (AuditActions.UserCreate, "Создание сотрудника"),
         (AuditActions.UserUpdate, "Изменение сотрудника"),
         (AuditActions.UserBlock, "Блокировка сотрудника"),

@@ -36,6 +36,9 @@ public sealed partial class TransferViewModel : PageViewModel
 
     // Порог подтверждения кодом из sys.ping (S16f); 0 — подтверждение не требуется
     private decimal _otpThreshold;
+
+    // Статус проверки клиента из profile.get (S16g); до проверки переводы недоступны
+    private ClientStatus _verification = ClientStatus.Verified;
     private string _commissionText = string.Empty;
     private string _totalText = string.Empty;
     private bool _hasCommission;
@@ -187,8 +190,17 @@ public sealed partial class TransferViewModel : PageViewModel
     /// <summary>Показывать ли форму (пока перевод не выполнен).</summary>
     public bool IsFormVisible => !_isCompleted;
 
-    /// <summary>Кнопка «Выполнить перевод» доступна, когда выбран счёт-источник.</summary>
-    public bool CanSubmit => !_isCompleted && _selectedAccount is not null;
+    /// <summary>
+    /// Кнопка «Выполнить перевод» доступна, когда выбран счёт-источник и клиент проверен банком (S16g).
+    /// </summary>
+    public bool CanSubmit => !_isCompleted && _selectedAccount is not null && !IsPending;
+
+    /// <summary>Проверка данных клиента не завершена: сервер отклонит перевод кодом CLIENT_NOT_VERIFIED.</summary>
+    public bool IsPending => _verification == ClientStatus.Pending;
+
+    /// <summary>Причина недоступности переводов до проверки — плашка над формой (S16g).</summary>
+    public string PendingHintText =>
+        "Проверка данных не завершена: переводы станут доступны после того, как сотрудник банка подтвердит ваши данные.";
 
     /// <summary>Сумма выполненного перевода для панели успеха.</summary>
     public string CompletedAmountText
@@ -229,6 +241,7 @@ public sealed partial class TransferViewModel : PageViewModel
         IsBusy = true;
         try
         {
+            await LoadVerificationAsync();
             await LoadCommissionRulesAsync();
             await LoadAccountsAsync();
         }
@@ -311,6 +324,24 @@ public sealed partial class TransferViewModel : PageViewModel
         OnPropertyChanged(nameof(AvailableText));
         OnPropertyChanged(nameof(CanSubmit));
         OnPropertyChanged(nameof(OtpHintText));
+    }
+
+    // S16g: статус проверки клиента берётся из profile.get — до проверки форма блокируется
+    private async Task LoadVerificationAsync()
+    {
+        try
+        {
+            var profile = await AppState.Api.ProfileGetAsync();
+            _verification = profile.Verification;
+        }
+        catch (ApiException)
+        {
+            // Без ответа profile.get форму не блокируем: окончательное решение принимает сервер
+            _verification = ClientStatus.Verified;
+        }
+
+        OnPropertyChanged(nameof(IsPending));
+        OnPropertyChanged(nameof(CanSubmit));
     }
 
     // Правила комиссии приходят в sys.ping: клиент считает ту же комиссию, что спишет сервер

@@ -32,7 +32,10 @@ public static class DbSeeder
             Phone = "+375291234567",
             Email = "ivanov@example.by",
             Address = "г. Минск, ул. Ленина, 10-25",
-            CreatedAt = now.AddDays(-20)
+            CreatedAt = now.AddDays(-20),
+            Verification = ClientStatus.Verified,
+            VerifiedAt = now.AddDays(-20),
+            VerifiedBy = oper
         };
         var sidorova = new Client
         {
@@ -42,7 +45,10 @@ public static class DbSeeder
             Phone = "+375339876543",
             Email = "sidorova@example.by",
             Address = null,
-            CreatedAt = now.AddDays(-20)
+            CreatedAt = now.AddDays(-20),
+            Verification = ClientStatus.Verified,
+            VerifiedAt = now.AddDays(-20),
+            VerifiedBy = oper
         };
 
         var ivanovByn = NewAccount(ivanov, "BY11BSHB1000000000000001", "BYN", 2500.00m, 5000m, now.AddDays(-20));

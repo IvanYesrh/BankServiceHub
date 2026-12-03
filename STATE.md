@@ -1,4 +1,4 @@
-# STATE
+﻿# STATE
 
 Проект: BankServiceHub. ТЗ: версия 1.5. Платформа: .NET 10 (`net10.0`, клиент `net10.0-windows`), C# 14.
 
@@ -59,6 +59,7 @@
 | S16d | готов | Канал SMS: `NotificationChannel` (`InApp`/`Sms`), столбец `Notifications.Channel` с индексом `(UserId, Channel, CreatedAt)` и фильтром по каналу в `notifications.*`, `NotificationService.TrySendSmsAsync` (только при активном «SMS-информировании»), страница «СМС-центр», метка канала в «Уведомлениях»; схема БД меняется → нужен `--recreate-db`; сборка проверена заказчиком |
 | S16e | готов | Выписка как документ: `StatementDto` (остатки на начало и конец, обороты, число операций) как результат `accounts.statement`, диалог «Выписка по счёту» с периодом и итогами, экспорт в CSV и HTML (`StatementDocuments`); схема БД не меняется; сборка проверена заказчиком |
 | S16f | выдан | Одноразовые коды: таблица `OtpCodes`, `OtpService` (выдача, проверка, срок, попытки), ошибка `OTP_REQUIRED`, поле `TransferRequest.Code`, порог `Otp.Threshold` в настройках и `PingResult.OtpThreshold`, код записью SMS в «СМС-центре», диалог «Подтверждение операции»; схема БД меняется → нужен `--recreate-db`; сборку и TC34 проверяет человек |
+| S16g | выдан | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), столбцы `Clients.Verification`/`VerifiedAt`/`VerifiedByUserId`, регистрация в статусе «на проверке», отказ `CLIENT_NOT_VERIFIED` в `transfers.execute`, действие `clients.verify` (41-е, роль Operator), фильтр «На проверке» и кнопка «Проверить» на странице «Клиенты», блок проверки в профиле и плашка на «Переводе», аудит `CLIENT_VERIFY`; схема БД меняется → нужен `--recreate-db`; сборку и TC35 проверяет человек |
 
 ## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
 
@@ -80,12 +81,12 @@
 | S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | готов |
 | S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | готов |
 | S16f | Одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки | S16d | выдан |
-| S16g | Проверка клиента (KYC): `Client.Status` (`Pending`/`Verified`), регистрация в статусе «на проверке», ограничение операций до проверки, очередь «Клиенты на проверке», действие `clients.verify` (первое расширение протокола) | — | не начат |
+| S16g | Проверка клиента (KYC): `ClientStatus` (`Pending`/`Verified`/`Rejected`), регистрация в статусе «на проверке», ограничение операций до проверки, фильтр «На проверке», действие `clients.verify` (первое расширение протокола) | — | выдан |
 | S16h | Платежи третьим лицам: справочник поставщиков `Payee` (имитация ЕРИП), `TransactionType.Payment` со ссылкой на поставщика и лицевым счётом, шаблоны платежей, страница «Платежи», квитанция | S16e | не начат |
 | S16i | Автоплатежи: расписание (шаблон, период, следующая дата), исполнение планировщиком S16b, история исполнений | S16b, S16h | не начат |
 | S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
 
-Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды) выдан; следующий по предложению — S16g (проверка клиента, KYC).
+Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b, S16c, S16d и S16e собраны заказчиком без замечаний, S16f (одноразовые коды) и S16g (проверка клиента, KYC) выданы; следующий по предложению — S16h (платежи третьим лицам).
 
 ### S16a. Тарифы: плата за подключение сервиса
 
@@ -303,6 +304,45 @@
 4. Повторить перевод — открывается диалог «Подтверждение операции»; неверный код даёт «Неверный код подтверждения. Осталось попыток: 2.», три неверных кода блокируют код.
 5. Верный код выполняет перевод, панель успеха и история показывают операцию и комиссию; повторное использование того же кода отклоняется.
 6. `smoke` — код выхода 0: новые шаги проверяют порог, отказ без кода, чтение кода из журнала, неверный и верный код, одноразовость.
+
+### S16g. Проверка клиента банком (KYC)
+
+Состав (выполнено):
+
+- `Shared/Enums.cs`: `ClientStatus` (`Pending` = 1, `Verified` = 2, `Rejected` = 3 — резерв на отказ в обслуживании).
+- `Shared/Protocol/ErrorCodes.cs`: `CLIENT_NOT_VERIFIED`. `Shared/Protocol/AuditActions.cs`: `CLIENT_VERIFY`. `Shared/Protocol/ActionNames.cs`: `clients.verify` — 41-е действие протокола.
+- `Shared/Dto/Clients.cs`: `ClientsQuery.Verification` (фильтр по статусу проверки) и `ClientListItemDto.Verification`. `Shared/Dto/Auth.cs`: `ClientDto.Verification` (используется в `profile.get` и `clients.get`).
+- `Server/Data/Entities/Client.cs` + `BankDbContext`: столбцы `Verification` (default `Pending`, индекс), `VerifiedAt`, `VerifiedByUserId` (FK → `Users.Id`, `Restrict`) и навигация `VerifiedBy`.
+- `Server/Handlers/AuthHandlers.cs`: регистрация создаёт клиента со статусом `Pending`; приветственное уведомление сообщает, что переводы откроются после проверки.
+- `Server/Handlers/ClientHandlers.cs`: `clients.search` фильтрует по `Verification` и отдаёт её в строке списка; новое действие `clients.verify` (роль Operator) переводит клиента из `Pending` в `Verified`, пишет `VerifiedAt`/`VerifiedByUserId`, аудит `CLIENT_VERIFY` и уведомление «Проверка клиента пройдена»; повторная проверка — `CONFLICT`.
+- `Server/Services/TransferService.cs`: до любых проверок остатка, лимита и кода сервер смотрит статус клиента и при `Pending` отвечает `CLIENT_NOT_VERIFIED` (операция не создаётся, деньги не двигаются).
+- `Server/Data/DbSeeder.cs`: демо-клиенты `ivanov` и `sidorova` создаются проверенными оператором `operator`.
+- `Client/Infrastructure/Converters.cs`: `EnumRuConverter` («На проверке», «Проверен», «Проверка отклонена») и цвета бейджей (`StatusPalette`).
+- `Client/ViewModels/Pages/ClientsViewModel.cs` + `ClientRowViewModel.cs` + `Views/Pages/ClientsView.xaml`: второй фильтр «Все / На проверке / Проверенные», столбец «Проверка», кнопка «Проверить» (активна для строки «На проверке»).
+- `Client/ViewModels/Dialogs/ClientDetailDialogViewModel.cs` + `Views/Dialogs/ClientDetailDialogView.xaml`: бейдж статуса проверки и кнопка «Проверить клиента» в карточке.
+- `Client/ViewModels/Pages/ProfileViewModel.cs` + `Views/Pages/ProfileView.xaml`: строка «Проверка данных» с бейджем и жёлтая плашка, пока проверка не завершена.
+- `Client/ViewModels/Pages/TransferViewModel.cs` + `Views/Pages/TransferView.xaml`: статус из `profile.get`, плашка над формой и блокировка кнопки «Выполнить перевод» до проверки.
+- `Client/Network/ApiClient.cs`: метод `ClientsVerifyAsync`. `Client/ViewModels/Pages/AuditViewModel.cs`: подпись «Проверка клиента» для кода `CLIENT_VERIFY`. `Client/ViewModels/Auth/RegisterViewModel.cs`: тост после регистрации предупреждает о проверке.
+- `ProtocolTester/SmokeSteps.Verification.cs` + `SmokeSteps.cs`: секция проверки клиента; `SmokeSteps.Staff.cs` — седьмая проверка доступа (клиент не может вызывать `clients.verify`).
+- Документы: `docs/test-cases.md` (TC35), `docs/db-description.md` (столбцы `Clients`), `docs/screens.md` (страницы «Клиенты», «Профиль», «Перевод», карточка клиента, код ошибки), `docs/traceability-matrix.md` (Ж-30, ВИ-40, действие 26a), `docs/class-descriptions.md`, `docs/coursework-fit.md`, `docs/review.md` (счётчики), `README.md`, `docs/diagrams/`.
+
+Правила, которые подэтап вводит:
+
+- новый клиент всегда регистрируется непроверенным; демо-клиенты проверены в сидере, поэтому привычный сценарий демонстрации не меняется;
+- проверку выполняет только оператор; до проверки клиент может войти, смотреть счета, историю, уведомления, профиль и подавать заявки — запрещены именно денежные операции (переводы); пополнение счёта оператором не ограничено (это способ выдать клиенту средства для демонстрации после проверки);
+- проверка необратима в текущей версии: повторный `clients.verify` отвечает `CONFLICT` «Клиент уже проверен»; статус `Rejected` объявлен, но нигде не выставляется (задел на S16h+);
+- ограничение реализовано на сервере (`TransferService`), клиент лишь показывает причину заранее: если `profile.get` не ответил, форму блокирует сам сервер;
+- `clients.verify` — первое расширение набора действий: 41 действие вместо 40, `docs/traceability-matrix.md` показывает это отдельной строкой («сверх ТЗ»); таблица п. 7 ТЗ не редактируется;
+- схема БД меняется (`EnsureCreatedAsync`, миграций нет) → после обновления обязателен `--recreate-db`.
+
+Что проверяет человек по S16g:
+
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. **Схема БД изменилась** (столбцы `Clients.Verification`, `VerifiedAt`, `VerifiedByUserId`): сервер запускать с `-- --recreate-db`.
+2. Зарегистрировать нового клиента и войти им: в «Профиле» бейдж «На проверке» и плашка, на «Переводе» плашка и недоступная кнопка.
+3. У оператора «Клиенты» → фильтр «На проверке»: новый клиент в списке, кнопка «Проверить» активна; после нажатия — тост «Клиент проверен», бейдж «Проверен».
+4. У клиента: уведомление «Проверка клиента пройдена», плашки исчезли, перевод проходит (шаг 8 TC35 — после пополнения счёта оператором).
+5. Повторная проверка у оператора — плашка «Клиент уже проверен»; в журнале аудита есть `CLIENT_VERIFY`.
+6. `smoke` — код выхода 0: секция проверки клиента (поиск по `Pending`, отказ `CLIENT_NOT_VERIFIED` без списания, `clients.verify`, повтор — `CONFLICT`, уведомление), проверок доступа стало 7.
 
 ## Выданные файлы
 
@@ -554,6 +594,7 @@
 - src/BankHub.Client/Views/Dialogs/OtpDialogView.xaml (S16f)
 - src/BankHub.Client/Views/Dialogs/OtpDialogView.xaml.cs (S16f)
 - src/BankHub.ProtocolTester/SmokeSteps.Otp.cs (S16f; шаги подтверждения кодом)
+- src/BankHub.ProtocolTester/SmokeSteps.Verification.cs (S16g; шаги проверки клиента)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml (S13)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml.cs (S13)
 - README.md (S14a; развёртывание по п. 15 ТЗ, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации)
@@ -584,7 +625,7 @@
 
 ## Индекс публичного API
 
-Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus (Active = 1, Disconnected = 2 + Suspended = 3 из S16b), TransactionType (Transfer, Deposit, ServiceFee из S16a + Commission из S16c), TransactionStatus, AuditResult, NotificationType (ApplicationStatus, TransferIn, Deposit, System + ServiceFee из S16a + Otp из S16f), ServiceChargeStatus (Paid = 1, Failed = 2 — S16b); Constants.cs — Constants (все значения по п. 6.2 + OtpCodeLength/OtpTtlMinutes/OtpMaxAttempts из S16f); ActionNames (40 const string), EventNames (5), ErrorCodes (16: 15 по п. 6.5 + OTP_REQUIRED из S16f), AuditActions (33: 28 по п. 6.6 + SERVICE_FEE из S16a + SERVICE_CHARGE из S16b + OTP_ISSUE/OTP_SUCCESS/OTP_FAILED из S16f) — имена по п. 6.6.
+Shared (типы без сигнатур): Enums.cs — Role, UserStatus, ApplicationType, ApplicationStatus, ClientServiceStatus (Active = 1, Disconnected = 2 + Suspended = 3 из S16b), TransactionType (Transfer, Deposit, ServiceFee из S16a + Commission из S16c), TransactionStatus, AuditResult, NotificationType (ApplicationStatus, TransferIn, Deposit, System + ServiceFee из S16a + Otp из S16f), ServiceChargeStatus (Paid = 1, Failed = 2 — S16b); Constants.cs — Constants (все значения по п. 6.2 + OtpCodeLength/OtpTtlMinutes/OtpMaxAttempts из S16f); ActionNames (41 const string: 40 по п. 7 + clients.verify из S16g), EventNames (5), ErrorCodes (17: 15 по п. 6.5 + OTP_REQUIRED из S16f + CLIENT_NOT_VERIFIED из S16g), AuditActions (34: 28 по п. 6.6 + SERVICE_FEE из S16a + SERVICE_CHARGE из S16b + OTP_ISSUE/OTP_SUCCESS/OTP_FAILED из S16f + CLIENT_VERIFY из S16g) — имена по п. 6.6.
 
 Shared/Dto (только имена типов, свойства — по п. 6.3 ТЗ без изменений):
 - Common.cs: PageRequest (+ `void Normalize()`), PagedResult<T>, IdRequest, PingResult (+ `decimal CommissionPercent`, `CommissionMin`, `CommissionMax` — правила комиссии из настроек сервера, S16c; `decimal OtpThreshold` — порог подтверждения кодом, S16f)
@@ -592,7 +633,7 @@ Shared/Dto (только имена типов, свойства — по п. 6.
 - Accounts.cs: AccountDto, TransactionDto (+ `decimal Commission` — комиссия за перевод, S16c), TransactionsQuery, StatementQuery, StatementDto (остатки, обороты и операции выписки, S16e), TransferRequest (+ `string? Code` — одноразовый код подтверждения, S16f), DepositRequest, SetLimitRequest
 - Services.cs: ServiceDto, ServiceEditRequest, ServicesQuery, ClientServiceDto (+ `DateTime? LastChargedAt`, `DateTime? NextChargeAt` — S16b)
 - Applications.cs: ApplicationDto (+ `decimal Fee` — плата за первый месяц в BYN, 0 для бесплатных сервисов и открытия счёта, S16a), CreateApplicationRequest, DecideApplicationRequest, ApplicationsQuery
-- Clients.cs: ClientsQuery, ClientListItemDto, ClientDetailDto, SetBlockedRequest
+- Clients.cs: ClientsQuery (+ `ClientStatus? Verification` — фильтр по статусу проверки, S16g), ClientListItemDto (+ `ClientStatus Verification`, S16g), ClientDetailDto, SetBlockedRequest
 - Notifications.cs: NotificationDto, NotificationsQuery, SessionTerminatedEvent, BalanceChangedEvent, ApplicationChangedEvent
 - Reports.cs: PeriodRequest, NamedCount, DayValue, ApplicationsReportDto, CurrencySum (+ `int FeesCount`, `decimal FeesSum` — S16b; + `int CommissionsCount`, `decimal CommissionsSum` — S16c), ServiceRevenueDto (ServiceName, ChargesCount, Total — S16b), OperationsReportDto (+ `List<ServiceRevenueDto> Services` — S16b), AdminStatsDto
 - Users.cs: UsersQuery, CreateUserRequest, UpdateUserRequest, ResetPasswordRequest
@@ -671,7 +712,7 @@ Server (S5a; namespace BankHub.Server.Handlers):
 - Handlers/ApplicationHandlers (sealed partial, IHandlerGroup; файлы ApplicationHandlers.cs и ApplicationHandlers.Decisions.cs): `ApplicationHandlers(ServerServices s)`; регистрирует `applications.create`, `applications.my`, `applications.get` (Customer; `get` также Operator), `applications.queue`, `applications.takeInReview`, `applications.decide` (Operator); `internal static ApplicationDto ToDto(Application application, bool maskOperator = false)` (заявка с загруженными `Client.User`, `Service`, `Operator`); `internal static IQueryable<Application> WithDetails(BankDbContext db)`
 
 Server (S5b; namespace BankHub.Server.Handlers):
-- Handlers/ClientHandlers (sealed, IHandlerGroup): `ClientHandlers(ServerServices s)`; регистрирует `clients.search` → `PagedResult<ClientListItemDto>`, `clients.get` → `ClientDetailDto`, `clients.setBlocked` (все — Operator)
+- Handlers/ClientHandlers (sealed, IHandlerGroup): `ClientHandlers(ServerServices s)`; регистрирует `clients.search` → `PagedResult<ClientListItemDto>`, `clients.get` → `ClientDetailDto`, `clients.setBlocked` (все — Operator), `clients.verify` → `ClientDto` (S16g; статус `Pending` → `Verified`, аудит `CLIENT_VERIFY`, уведомление клиенту, повторная проверка — `CONFLICT`)
 - Handlers/OperationHandlers (sealed, IHandlerGroup): `OperationHandlers(ServerServices s)`; регистрирует `operations.list` (Operator) → `PagedResult<TransactionDto>`
 
 Server (S6a; namespace BankHub.Server.Handlers):

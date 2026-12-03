@@ -30,6 +30,9 @@ entity "Clients" as Clients {
   * Email : строка(100)
   Address : строка(200)?
   * CreatedAt : datetime
+  * Verification : ClientStatus
+  VerifiedAt : datetime?
+  VerifiedByUserId : int? <<FK>>
 }
 
 entity "Services" as Services {
@@ -185,6 +188,14 @@ note bottom of Accounts
   Number — уникален;
   Clients.UserId, Passport, Phone,
   Services.Name — тоже уникальны.
+end note
+
+note bottom of Clients
+  Проверка клиента (S16g):
+  Verification — статус (на проверке,
+  проверен, отказ);
+  VerifiedByUserId — оператор, проверивший
+  клиента; NULL, пока проверки не было.
 end note
 
 note bottom of Transactions

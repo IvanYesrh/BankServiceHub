@@ -5,6 +5,9 @@ public class ClientsQuery : PageRequest
 {
     public string? Search { get; set; }
     public UserStatus? Status { get; set; }
+
+    /// <summary>Фильтр по статусу проверки клиента (расширение S16g).</summary>
+    public ClientStatus? Verification { get; set; }
 }
 
 /// <summary>Строка списка клиентов.</summary>
@@ -16,6 +19,9 @@ public class ClientListItemDto
     public string Phone { get; set; } = string.Empty;
     public string Passport { get; set; } = string.Empty;
     public UserStatus Status { get; set; }
+
+    /// <summary>Статус проверки клиента банком (расширение S16g).</summary>
+    public ClientStatus Verification { get; set; }
     public int AccountsCount { get; set; }
     public int ServicesCount { get; set; }
     public DateTime CreatedAt { get; set; }

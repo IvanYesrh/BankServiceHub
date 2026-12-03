@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using BankHub.Shared;
 
 namespace BankHub.Server.Data.Entities;
 
@@ -25,7 +26,19 @@ public class Client
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Статус проверки клиента банком (KYC, расширение S16g): до проверки операции запрещены.</summary>
+    public ClientStatus Verification { get; set; }
+
+    /// <summary>Когда и кем клиент проверен (пусто, пока проверки не было).</summary>
+    public DateTime? VerifiedAt { get; set; }
+
+    /// <summary>Оператор, проверивший клиента.</summary>
+    public int? VerifiedByUserId { get; set; }
+
     public User User { get; set; } = null!;
+
+    /// <summary>Оператор, проверивший клиента (расширение S16g).</summary>
+    public User? VerifiedBy { get; set; }
 
     public List<Account> Accounts { get; set; } = [];
 
