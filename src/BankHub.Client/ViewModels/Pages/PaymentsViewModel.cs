@@ -462,7 +462,7 @@ public sealed class PaymentsViewModel : PageViewModel
         AutoPayments.Clear();
         foreach (var schedule in schedules)
         {
-            AutoPayments.Add(new AutoPaymentRowViewModel(schedule, ToggleAutoPaymentAsync));
+            AutoPayments.Add(new AutoPaymentRowViewModel(schedule, row => ToggleAutoPaymentAsync(row)));
         }
 
         OnPropertyChanged(nameof(HasAutoPayments));

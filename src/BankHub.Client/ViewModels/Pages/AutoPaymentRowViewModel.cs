@@ -9,17 +9,17 @@ namespace BankHub.Client.ViewModels.Pages;
 /// </summary>
 public sealed class AutoPaymentRowViewModel
 {
-    private readonly Action<AutoPaymentRowViewModel> _toggle;
+    private readonly Func<AutoPaymentRowViewModel, Task> _toggle;
 
     /// <summary>Создаёт строку по автоплатежу из payments.schedules; toggle переключает активность.</summary>
-    public AutoPaymentRowViewModel(AutoPaymentDto item, Action<AutoPaymentRowViewModel> toggle)
+    public AutoPaymentRowViewModel(AutoPaymentDto item, Func<AutoPaymentRowViewModel, Task> toggle)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(toggle);
 
         Item = item;
         _toggle = toggle;
-        ToggleCommand = new RelayCommand(_ => _toggle(this));
+        ToggleCommand = new AsyncRelayCommand(_ => _toggle(this));
     }
 
     /// <summary>Автоплатёж с сервера.</summary>
@@ -60,8 +60,8 @@ public sealed class AutoPaymentRowViewModel
     /// <summary>Подпись кнопки переключения.</summary>
     public string ToggleText => Item.IsActive ? "Выключить" : "Включить";
 
-    /// <summary>Кнопка «Включить/Выключить».</summary>
-    public RelayCommand ToggleCommand { get; }
+    /// <summary>Кнопка «Включить/Выключить»: запрос payments.scheduleSave уходит в фоне.</summary>
+    public AsyncRelayCommand ToggleCommand { get; }
 
     private static string Tail(string? number)
     {
