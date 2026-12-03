@@ -202,7 +202,7 @@
 | Подэтап | Что добавлено | Реализация | Проверка | Статус |
 | --- | --- | --- | --- | --- |
 | S16a | Абонентская плата за первый месяц при подключении платного сервиса | `TransactionType.ServiceFee`, `NotificationType.ServiceFee`, `AuditActions.ServiceFee`, `ApplicationDto.Fee`, `BillingService` | TC29 | выдан |
-| S16b | Ежемесячные начисления, задолженность, отчёт о доходах | план: `ServiceCharges`, планировщик сервера | план: TC30 | не начат |
+| S16b | Ежемесячные начисления, задолженность, отчёт о доходах | `ClientServiceStatus.Suspended`, `ServiceChargeStatus`, `AuditActions.ServiceCharge`, `ClientService.LastChargedAt`/`NextChargeAt`, таблица `ServiceCharges`, `BillingService.ChargeDueAsync`/`TryResumeAfterDepositAsync`, `BillingScheduler`, команда консоли `charge`, `CurrencySum.FeesCount`/`FeesSum`, `OperationsReportDto.Services` | TC30 | выдан |
 | S16c | Комиссия за перевод | план: `TransactionType.Commission`, `CommissionCalculator` | план | не начат |
 | S16d | Канал SMS и «СМС-центр» | план: `Notification.Channel` | план | не начат |
 | S16e | Выписка как документ (остатки и обороты) | план: `StatementDto` | план | не начат |

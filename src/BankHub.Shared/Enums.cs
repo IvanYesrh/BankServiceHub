@@ -31,11 +31,22 @@ public enum ApplicationStatus
     Rejected = 4
 }
 
-/// <summary>Статус подключения сервиса у клиента.</summary>
+/// <summary>
+/// Статус подключения сервиса у клиента. Suspended — расширение S16b: плата не списана из-за
+/// нехватки средств, обслуживание приостановлено до пополнения счёта.
+/// </summary>
 public enum ClientServiceStatus
 {
     Active = 1,
-    Disconnected = 2
+    Disconnected = 2,
+    Suspended = 3
+}
+
+/// <summary>Результат ежемесячного начисления за сервис (расширение S16b).</summary>
+public enum ServiceChargeStatus
+{
+    Paid = 1,
+    Failed = 2
 }
 
 /// <summary>

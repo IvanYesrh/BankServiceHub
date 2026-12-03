@@ -128,25 +128,37 @@ public sealed partial class ApplicationHandlers
                             ?? throw new ApiException(ErrorCodes.Conflict, "В заявке не указан сервис");
             var service = application.Service
                           ?? throw new ApiException(ErrorCodes.Conflict, "В заявке не указан сервис");
-            var connected = await db.ClientServices.AnyAsync(cs =>
-                cs.ClientId == application.ClientId
-                && cs.ServiceId == serviceId
-                && cs.Status == ClientServiceStatus.Active);
-            if (connected)
+            var connected = await db.ClientServices
+                .Where(cs => cs.ClientId == application.ClientId && cs.ServiceId == serviceId)
+                .Select(cs => cs.Status)
+                .ToListAsync();
+            if (connected.Contains(ClientServiceStatus.Suspended))
+            {
+                throw new ApiException(ErrorCodes.Conflict,
+                    "Сервис приостановлен из-за неоплаты: пополните счёт, обслуживание возобновится автоматически");
+            }
+
+            if (connected.Contains(ClientServiceStatus.Active))
             {
                 throw new ApiException(ErrorCodes.Conflict, "Услуга уже подключена");
             }
 
-            db.ClientServices.Add(new ClientService
+            // Платный сервис получает даты начислений: первая плата уже списана как плата за подключение (S16a)
+            var connection = new ClientService
             {
                 ClientId = application.ClientId,
                 ServiceId = serviceId,
                 Status = ClientServiceStatus.Active,
-                ConnectedAt = now
-            });
+                ConnectedAt = now,
+                LastChargedAt = service.MonthlyFee > 0m ? now : null,
+                NextChargeAt = service.MonthlyFee > 0m
+                    ? now.AddDays(Math.Max(1, _s.Settings.Billing.PeriodDays))
+                    : null
+            };
+            db.ClientServices.Add(connection);
 
             // Плата за первый месяц списывается до SaveChanges: нехватка средств отменяет всё решение
-            charge = await _billing.ChargeOnConnectAsync(db, application, service, operatorUserId, now);
+            charge = await _billing.ChargeOnConnectAsync(db, application, service, connection, operatorUserId, now);
         }
         else
         {

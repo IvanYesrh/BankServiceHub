@@ -190,6 +190,7 @@ public sealed class EnumRuConverter : IValueConverter
             UserStatus.Active => "Активен",
             UserStatus.Blocked => "Заблокирован",
             ClientServiceStatus.Active => "Подключена",
+            ClientServiceStatus.Suspended => "Приостановлена",
             ClientServiceStatus.Disconnected => "Отключена",
             Role.Customer => "Клиент",
             Role.Operator => "Оператор",
@@ -247,7 +248,7 @@ internal static class StatusPalette
         return status switch
         {
             ApplicationStatus.New => Tone.Blue,
-            ApplicationStatus.InReview => Tone.Yellow,
+            ApplicationStatus.InReview or ClientServiceStatus.Suspended => Tone.Yellow,
             ApplicationStatus.Approved or TransactionStatus.Success or UserStatus.Active
                 or ClientServiceStatus.Active or AuditResult.Success => Tone.Green,
             ApplicationStatus.Rejected or TransactionStatus.Rejected or UserStatus.Blocked

@@ -22,11 +22,13 @@ public sealed partial class TransferService
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
     private readonly ServerServices _s;
+    private readonly BillingService _billing;
 
     /// <summary>Создаёт сервис операций.</summary>
     public TransferService(ServerServices services)
     {
         _s = services;
+        _billing = new BillingService(services);
     }
 
     /// <summary>
@@ -192,10 +194,30 @@ public sealed partial class TransferService
             }
 
             await PublishDepositAsync(session, ip, info, entity);
+            await ResumeSuspendedAsync(info.ClientId, ip);
             return ToDepositDto(entity, info, session.FullName);
         }
 
         throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+
+    // Пополнение могло закрыть долг за сервисы: приостановленные подключения пробуют оплатить сразу
+    private async Task ResumeSuspendedAsync(int clientId, string ip)
+    {
+        try
+        {
+            var resumed = await _billing.TryResumeAfterDepositAsync(clientId);
+            if (resumed > 0)
+            {
+                await _s.Audit.WriteAsync(null, null, AuditActions.ServiceCharge, "Client", clientId.ToString(),
+                    $"После пополнения возобновлено сервисов: {resumed}", AuditResult.Success, ip);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Возобновление не должно ломать само пополнение: следующая проверка планировщика повторит попытку
+            Log.Warn($"Не удалось возобновить сервисы клиента {clientId}: {ex.Message}");
+        }
     }
 
     // Отклонённая операция пишется отдельным контекстом, вне откатываемой транзакции

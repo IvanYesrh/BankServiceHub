@@ -23,6 +23,9 @@ public static class AuditActions
 
     /// <summary>Списание абонентской платы за подключение сервиса (расширение S16a).</summary>
     public const string ServiceFee = "SERVICE_FEE";
+
+    /// <summary>Ежемесячное начисление за сервис или приостановка обслуживания (расширение S16b).</summary>
+    public const string ServiceCharge = "SERVICE_CHARGE";
     public const string ApplicationCreate = "APPLICATION_CREATE";
     public const string ApplicationReview = "APPLICATION_REVIEW";
     public const string ApplicationApprove = "APPLICATION_APPROVE";

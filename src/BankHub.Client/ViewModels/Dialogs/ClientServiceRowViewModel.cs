@@ -39,4 +39,9 @@ public sealed class ClientServiceRowViewModel
 
     /// <summary>Дата подключения в локальном времени.</summary>
     public string ConnectedText => LocalDateConverter.Format(Service.ConnectedAt, dateOnly: true);
+
+    /// <summary>Дата следующего начисления (S16b) или «—» у бесплатных сервисов.</summary>
+    public string NextChargeText => Service.NextChargeAt is DateTime nextCharge
+        ? LocalDateConverter.Format(nextCharge, dateOnly: true)
+        : "—";
 }

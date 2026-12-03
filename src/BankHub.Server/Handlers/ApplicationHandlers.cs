@@ -180,9 +180,17 @@ public sealed partial class ApplicationHandlers : IHandlerGroup
             throw new ApiException(ErrorCodes.Conflict, "Сервис недоступен для подключения");
         }
 
-        var connected = await db.ClientServices.AnyAsync(cs =>
-            cs.ClientId == clientId && cs.ServiceId == id && cs.Status == ClientServiceStatus.Active);
-        if (connected)
+        var connected = await db.ClientServices
+            .Where(cs => cs.ClientId == clientId && cs.ServiceId == id)
+            .Select(cs => cs.Status)
+            .ToListAsync();
+        if (connected.Contains(ClientServiceStatus.Suspended))
+        {
+            throw new ApiException(ErrorCodes.Conflict,
+                "Сервис приостановлен из-за неоплаты: пополните счёт, обслуживание возобновится автоматически");
+        }
+
+        if (connected.Contains(ClientServiceStatus.Active))
         {
             throw new ApiException(ErrorCodes.Conflict, "Услуга уже подключена");
         }

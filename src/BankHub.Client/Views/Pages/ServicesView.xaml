@@ -190,6 +190,10 @@
                                   Width="120"
                                   Binding="{Binding ConnectedAt, Converter={x:Static infra:LocalDateConverter.Instance}, ConverterParameter=d}" />
 
+              <DataGridTextColumn Header="Оплачено до"
+                                  Width="120"
+                                  Binding="{Binding NextChargeAt, Converter={x:Static infra:LocalDateConverter.Instance}, ConverterParameter=d, TargetNullValue=—}" />
+
               <DataGridTemplateColumn Header="Статус" Width="130">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>

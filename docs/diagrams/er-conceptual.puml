@@ -56,6 +56,22 @@ entity "Подключение сервиса\nClientServices" as ClientServices
   * Status : перечисление
   * ConnectedAt : дата-время
   DisconnectedAt : дата-время
+  LastChargedAt : дата-время
+  NextChargeAt : дата-время
+}
+
+entity "Начисление за сервис\nServiceCharges" as ServiceCharges {
+  * Id : int <<PK>>
+  --
+  * ClientServiceId : int <<FK>>
+  * Amount : деньги
+  * Currency : строка
+  * PeriodStart : дата-время
+  * PeriodEnd : дата-время
+  * Status : перечисление
+  FailureReason : строка
+  TransactionId : int <<FK>>
+  * CreatedAt : дата-время
 }
 
 entity "Счёт\nAccounts" as Accounts {
@@ -140,6 +156,8 @@ Accounts ||--o{ Transactions : "зачисление (To)"
 Users ||--o{ Transactions : "инициирует"
 Users ||--o{ Notifications : "получает"
 Users ||--o{ AuditLogs : "действует"
+ClientServices ||--o{ ServiceCharges : "начисляется"
+Transactions ||--o{ ServiceCharges : "оплачивает"
 
 note bottom of Transactions
   Денормализация: Currency дублирует валюту счёта,
@@ -150,6 +168,11 @@ end note
 note bottom of AuditLogs
   Денормализация: Login — снимок логина на момент события.
   Физическое удаление записей не используется.
+end note
+
+note bottom of ServiceCharges
+  Расширение S16b: попытки ежемесячного списания платы,
+  в том числе неудачные (Status = «не удалось списать»).
 end note
 
 @enduml

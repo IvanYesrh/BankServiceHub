@@ -1,9 +1,10 @@
 ﻿using System.Globalization;
 using BankHub.Server.Net;
+using BankHub.Server.Services;
 
 namespace BankHub.Server.Logging;
 
-/// <summary>Консоль управления сервером: команды help, sessions, kick, stats, stop.</summary>
+/// <summary>Консоль управления сервером: команды help, sessions, kick, stats, charge, stop.</summary>
 public sealed class ServerConsole
 {
     private readonly ServerServices _services;
@@ -74,6 +75,9 @@ public sealed class ServerConsole
                 case "stats":
                     PrintStats();
                     return false;
+                case "charge":
+                    await ChargeAsync(argument);
+                    return false;
                 case "stop":
                     Log.Info("Команда stop: остановка сервера");
                     _requestStop();
@@ -97,7 +101,22 @@ public sealed class ServerConsole
         Console.WriteLine("  sessions        активные сессии");
         Console.WriteLine("  kick <login>    завершить сессию пользователя и закрыть соединение");
         Console.WriteLine("  stats           статистика сервера");
+        Console.WriteLine("  charge [force]  начисления за сервисы: по сроку или принудительно (force)");
         Console.WriteLine("  stop            остановить сервер");
+    }
+
+    // Прогон начислений вручную: без force — только те, у которых наступил срок
+    private async Task ChargeAsync(string argument)
+    {
+        var force = argument.Trim().Equals("force", StringComparison.OrdinalIgnoreCase);
+        var billing = new BillingService(_services);
+        var run = await billing.ChargeDueAsync(force);
+
+        Console.WriteLine(force
+            ? $"Принудительные начисления: обработано {run.Processed}, списано {run.Charged}, "
+              + $"приостановлено {run.Suspended}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN"
+            : $"Начисления по сроку: обработано {run.Processed}, списано {run.Charged}, "
+              + $"приостановлено {run.Suspended}, сумма {run.Total.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} BYN");
     }
 
     private void PrintSessions()

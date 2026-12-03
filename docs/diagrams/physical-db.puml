@@ -53,6 +53,8 @@ entity "ClientServices" as ClientServices {
   * Status : int NOT NULL
   * ConnectedAt : datetime2 NOT NULL
   DisconnectedAt : datetime2 NULL
+  LastChargedAt : datetime2 NULL
+  NextChargeAt : datetime2 NULL
 }
 
 entity "Accounts" as Accounts {
@@ -125,6 +127,20 @@ entity "AuditLogs" as AuditLogs {
   * CreatedAt : datetime2 NOT NULL
 }
 
+entity "ServiceCharges" as ServiceCharges {
+  * Id : int IDENTITY <<PK>>
+  --
+  * ClientServiceId : int NOT NULL <<FK>>
+  * Amount : decimal(18,2) NOT NULL
+  * Currency : nvarchar(3) NOT NULL
+  * PeriodStart : datetime2 NOT NULL
+  * PeriodEnd : datetime2 NOT NULL
+  * Status : int NOT NULL
+  FailureReason : nvarchar(100) NULL
+  TransactionId : int NULL <<FK>>
+  * CreatedAt : datetime2 NOT NULL
+}
+
 Users ||--|| Clients
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
@@ -137,6 +153,8 @@ Accounts ||--o{ Transactions
 Users ||--o{ Transactions
 Users ||--o{ Notifications
 Users ||--o{ AuditLogs
+ClientServices ||--o{ ServiceCharges
+Transactions ||--o{ ServiceCharges
 
 note right of Accounts
   CHECK (Balance >= 0)
@@ -156,6 +174,15 @@ end note
 note right of ClientServices
   UX (ClientId, ServiceId)
   WHERE Status = 1
+  IX (Status, NextChargeAt)
+end note
+
+note right of ServiceCharges
+  CHECK (Amount >= 0)
+  IX (ClientServiceId, CreatedAt)
+  IX (CreatedAt)
+  FK → ClientServices (Restrict)
+  FK → Transactions (SetNull)
 end note
 
 note right of Applications

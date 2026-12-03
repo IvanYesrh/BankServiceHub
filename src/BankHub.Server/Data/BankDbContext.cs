@@ -34,6 +34,8 @@ public class BankDbContext : DbContext
 
     public DbSet<BankTransaction> Transactions => Set<BankTransaction>();
 
+    public DbSet<ServiceCharge> ServiceCharges => Set<ServiceCharge>();
+
     public DbSet<Notification> Notifications => Set<Notification>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -69,6 +71,19 @@ public class BankDbContext : DbContext
             e.HasOne(x => x.Service).WithMany(s => s.ClientServices)
                 .HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.ClientId, x.ServiceId }).IsUnique().HasFilter("[Status] = 1");
+            e.HasIndex(x => new { x.Status, x.NextChargeAt });
+        });
+
+        modelBuilder.Entity<ServiceCharge>(e =>
+        {
+            e.ToTable("ServiceCharges", t => t.HasCheckConstraint("CK_ServiceCharges_Amount", "[Amount] >= 0"));
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.ClientServiceId, x.CreatedAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasOne(x => x.ClientService).WithMany(cs => cs.Charges)
+                .HasForeignKey(x => x.ClientServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Transaction).WithMany()
+                .HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Account>(e =>

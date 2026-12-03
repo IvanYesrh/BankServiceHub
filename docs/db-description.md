@@ -11,7 +11,7 @@
 - все внешние ключи — `OnDelete(DeleteBehavior.Restrict)`, кроме `AuditLogs.UserId` (`SetNull`); физическое удаление в приложении не используется;
 - итоговая характеристика схемы — 3НФ с обоснованной денормализацией.
 
-Итого: 9 таблиц, около 80 столбцов.
+Итого: 10 таблиц, около 90 столбцов (9 таблиц ТЗ + `ServiceCharges` из расширения S16b).
 
 ## 1. Users — пользователи системы
 
@@ -62,11 +62,15 @@
 | Id | int, PK, IDENTITY | идентификатор подключения |
 | ClientId | int, NOT NULL, FK → Clients.Id | клиент |
 | ServiceId | int, NOT NULL, FK → Services.Id | сервис |
-| Status | int, NOT NULL | статус: 1 — подключён, 2 — отключён |
+| Status | int, NOT NULL | статус: 1 — подключён, 2 — отключён, 3 — приостановлен (расширение S16b) |
 | ConnectedAt | datetime2, NOT NULL | дата подключения |
 | DisconnectedAt | datetime2, NULL | дата отключения |
+| LastChargedAt | datetime2, NULL | дата последнего начисления абонентской платы (S16b); NULL у бесплатных сервисов |
+| NextChargeAt | datetime2, NULL | дата следующего начисления (S16b); проверяется планировщиком сервера |
 
-Уникальный отфильтрованный индекс `(ClientId, ServiceId) WHERE [Status] = 1` — одновременно активным может быть только одно подключение клиента к сервису; история отключений сохраняется.
+Уникальный отфильтрованный индекс `(ClientId, ServiceId) WHERE [Status] = 1` — одновременно активным может быть только одно подключение клиента к сервису; история отключений сохраняется. Приостановленное подключение (`Status = 3`) в этот фильтр не попадает, но повторная заявка на подключение такого сервиса отклоняется в обработчике заявки.
+
+Индекс `(Status, NextChargeAt)` — выборка подключений, у которых наступил срок оплаты (планировщик начислений, S16b).
 
 ## 5. Accounts — счета клиентов
 
@@ -105,7 +109,7 @@
 | Атрибут | Тип данных | Описание |
 | --- | --- | --- |
 | Id | int, PK, IDENTITY | идентификатор операции |
-| Type | int, NOT NULL | тип: 1 — перевод, 2 — пополнение, 3 — плата за услугу (расширение S16a) |
+| Type | int, NOT NULL | тип: 1 — перевод, 2 — пополнение, 3 — плата за услугу (расширения S16a и S16b) |
 | FromAccountId | int, NULL, FK → Accounts.Id | счёт отправителя (у пополнения NULL) |
 | ToAccountId | int, NULL, FK → Accounts.Id | счёт получателя |
 | Amount | decimal(18,2), NOT NULL, CHECK > 0 | сумма |
@@ -120,7 +124,7 @@
 
 Индексы `(FromAccountId, CreatedAt)` и `(ToAccountId, CreatedAt)` — выписка и история по счёту. Отклонённые операции сохраняются наравне с успешными.
 
-Плата за услугу (`Type = 3`, расширение S16a) — списание абонентской платы за первый месяц при подключении платного сервиса: `FromAccountId` — счёт списания в BYN, `ToAccountId` пуст, `InitiatedByUserId` — оператор, одобривший заявку. Схема таблицы при этом не меняется.
+Плата за услугу (`Type = 3`, расширения S16a и S16b) — списание абонентской платы за сервис: `FromAccountId` — счёт списания в BYN, `ToAccountId` пуст. За первый месяц плату инициирует оператор, одобривший заявку; ежемесячные начисления делает фоновый планировщик и записывает их от имени клиента — владельца подключения. Схема таблицы при этих операциях не меняется.
 
 ## 8. Notifications — уведомления пользователей
 
@@ -128,7 +132,7 @@
 | --- | --- | --- |
 | Id | int, PK, IDENTITY | идентификатор уведомления |
 | UserId | int, NOT NULL, FK → Users.Id | получатель |
-| Type | int, NOT NULL | тип: 1 — статус заявки, 2 — поступление, 3 — пополнение, 4 — системное |
+| Type | int, NOT NULL | тип: 1 — статус заявки, 2 — поступление, 3 — пополнение, 4 — системное, 5 — плата за услугу (расширение S16a) |
 | Title | nvarchar(100), NOT NULL | заголовок |
 | Message | nvarchar(400), NOT NULL | текст |
 | IsRead | bit, NOT NULL, default 0 | уведомление прочитано |
@@ -143,7 +147,7 @@
 | Id | bigint, PK, IDENTITY | идентификатор записи |
 | UserId | int, NULL, FK → Users.Id (SetNull) | пользователь, если он известен |
 | Login | nvarchar(20), NULL | логин на момент события (снимок) |
-| Action | nvarchar(40), NOT NULL | код действия из `AuditActions` (28 значений) |
+| Action | nvarchar(40), NOT NULL | код действия из `AuditActions` (30 значений) |
 | Entity | nvarchar(30), NULL | имя сущности, к которой относится действие |
 | EntityId | nvarchar(30), NULL | идентификатор сущности |
 | Details | nvarchar(500), NULL | подробности (сумма, причина, объект) |
@@ -152,6 +156,27 @@
 | CreatedAt | datetime2, NOT NULL | дата и время события |
 
 Индекс по `CreatedAt` — выборка журнала за период.
+
+Записи планировщика начислений (S16b) пишутся без пользователя (`UserId` и `Login` пусты), в поле `IpAddress` — значение `system`.
+
+## 10. ServiceCharges — ежемесячные начисления за сервисы (расширение S16b)
+
+| Атрибут | Тип данных | Описание |
+| --- | --- | --- |
+| Id | int, PK, IDENTITY | идентификатор начисления |
+| ClientServiceId | int, NOT NULL, FK → ClientServices.Id | подключение, за которое начислена плата |
+| Amount | decimal(18,2), NOT NULL, CHECK ≥ 0 | сумма начисления в BYN |
+| Currency | nvarchar(3), NOT NULL | валюта начисления (всегда BYN) |
+| PeriodStart | datetime2, NOT NULL | начало оплачиваемого периода |
+| PeriodEnd | datetime2, NOT NULL | конец оплачиваемого периода |
+| Status | int, NOT NULL | результат: 1 — оплачено, 2 — не удалось списать |
+| FailureReason | nvarchar(100), NULL | причина неудачи («Недостаточно средств» и т. п.) |
+| TransactionId | int, NULL, FK → Transactions.Id (SetNull) | операция списания при успехе |
+| CreatedAt | datetime2, NOT NULL | дата и время попытки начисления |
+
+Индексы `(ClientServiceId, CreatedAt)` и `CreatedAt` — история начислений по подключению и отчёт «Доходы от услуг» за период. Неудачные попытки сохраняются наравне с успешными: по ним видно задолженность клиента и время следующей попытки (`ClientServices.NextChargeAt`).
+
+Первое начисление за платный сервис создаётся вместе с платой за подключение (S16a), дальше — по одной записи на каждую попытку планировщика.
 
 ## Связи
 
@@ -167,6 +192,8 @@
 | Users — Transactions | 1:N | `Transactions.InitiatedByUserId` | Restrict |
 | Users — Notifications | 1:N | `Notifications.UserId` | Restrict |
 | Users — AuditLogs | 1:N | `AuditLogs.UserId` | SetNull |
+| ClientServices — ServiceCharges | 1:N | `ServiceCharges.ClientServiceId` | Restrict |
+| Transactions — ServiceCharges | 1:N | `ServiceCharges.TransactionId` (NULL у неудачных попыток) | SetNull |
 
 ## Ключи
 
@@ -181,6 +208,7 @@
 | Transactions | Id | простой, искусственный | — |
 | Notifications | Id | простой, искусственный | — |
 | AuditLogs | Id | простой, искусственный (bigint) | — |
+| ServiceCharges | Id | простой, искусственный | — |
 
 Составных первичных ключей нет: связь M:N реализована сущностью `ClientServices` с собственным ключом, потому что подключение имеет атрибуты (статус, даты) и историю.
 

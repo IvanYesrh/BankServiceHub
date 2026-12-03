@@ -39,6 +39,7 @@ public sealed class ReportsViewModel : PageViewModel
     private string _operationsTransfersText = "0";
     private string _operationsDepositsText = "0";
     private string _operationsRejectedText = "0";
+    private string _servicesRevenueText = "0,00 BYN";
 
     /// <summary>Создаёт страницу отчётов; по умолчанию выбраны последние 7 дней.</summary>
     public ReportsViewModel()
@@ -47,6 +48,7 @@ public sealed class ReportsViewModel : PageViewModel
         ApplicationsByDay = [];
         OperationsByCurrency = [];
         OperationsByDay = [];
+        ServicesRevenue = [];
         _generateCommand = new AsyncRelayCommand(_ => GenerateAsync());
         _lastWeekCommand = new RelayCommand(_ => ApplyPeriod(7));
         _lastMonthCommand = new RelayCommand(_ => ApplyPeriod(30));
@@ -67,6 +69,9 @@ public sealed class ReportsViewModel : PageViewModel
 
     /// <summary>Операции по дням (Дата, Количество).</summary>
     public ObservableCollection<CountRowViewModel> OperationsByDay { get; }
+
+    /// <summary>Доходы от услуг за период (Сервис, Начислений, Сумма) — расширение S16b.</summary>
+    public ObservableCollection<ServiceRevenueRowViewModel> ServicesRevenue { get; }
 
     /// <summary>Начало периода отчёта.</summary>
     public DateTime? FromDate
@@ -136,6 +141,13 @@ public sealed class ReportsViewModel : PageViewModel
     {
         get => _operationsRejectedText;
         private set => SetProperty(ref _operationsRejectedText, value);
+    }
+
+    /// <summary>Плитка «Доходы от услуг»: сумма успешных начислений за период.</summary>
+    public string ServicesRevenueText
+    {
+        get => _servicesRevenueText;
+        private set => SetProperty(ref _servicesRevenueText, value);
     }
 
     /// <summary>Кнопка «Сформировать».</summary>
@@ -248,9 +260,11 @@ public sealed class ReportsViewModel : PageViewModel
         OperationsTransfersText = operations.ByCurrency.Sum(row => row.TransfersCount).ToString();
         OperationsDepositsText = operations.ByCurrency.Sum(row => row.DepositsCount).ToString();
         OperationsRejectedText = operations.RejectedCount.ToString();
+        ServicesRevenueText = MoneyConverter.Format(operations.Services.Sum(row => row.Total), "BYN");
 
         Fill(OperationsByCurrency, operations.ByCurrency.Select(row => new CurrencySumRowViewModel(row)));
         Fill(OperationsByDay, operations.ByDay.Select(ToDayRow));
+        Fill(ServicesRevenue, operations.Services.Select(row => new ServiceRevenueRowViewModel(row)));
     }
 
     private static int StatusCount(ApplicationsReportDto report, string statusName)

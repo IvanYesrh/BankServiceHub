@@ -51,10 +51,21 @@ public static class DbSeeder
 
         var services = NewServices(now.AddDays(-60));
 
+        // ivanov: два бесплатных сервиса и один платный — чтобы S16b (ежемесячные начисления) было видно сразу.
+        // Плата за «Автоплатежи» считается уже списанной 5 дней назад; следующее начисление — по Billing:PeriodDays (30)
         var connections = new[]
         {
             new ClientService { Client = ivanov, Service = services[0], Status = ClientServiceStatus.Active, ConnectedAt = now.AddDays(-19) },
-            new ClientService { Client = ivanov, Service = services[1], Status = ClientServiceStatus.Active, ConnectedAt = now.AddDays(-19) }
+            new ClientService { Client = ivanov, Service = services[1], Status = ClientServiceStatus.Active, ConnectedAt = now.AddDays(-19) },
+            new ClientService
+            {
+                Client = ivanov,
+                Service = services[4],
+                Status = ClientServiceStatus.Active,
+                ConnectedAt = now.AddDays(-5),
+                LastChargedAt = now.AddDays(-5),
+                NextChargeAt = now.AddDays(25)
+            }
         };
 
         var applications = new[]

@@ -17,7 +17,15 @@ public class ClientService
 
     public DateTime? DisconnectedAt { get; set; }
 
+    /// <summary>Дата последнего начисления абонентской платы (S16b); null у бесплатных сервисов.</summary>
+    public DateTime? LastChargedAt { get; set; }
+
+    /// <summary>Дата следующего начисления абонентской платы (S16b); null у бесплатных сервисов.</summary>
+    public DateTime? NextChargeAt { get; set; }
+
     public Client Client { get; set; } = null!;
 
     public Service Service { get; set; } = null!;
+
+    public List<ServiceCharge> Charges { get; set; } = [];
 }

@@ -172,7 +172,11 @@ internal sealed partial class SmokeSteps
             var byn = report.ByCurrency.FirstOrDefault(c => c.Currency == "BYN");
             SmokeReport.Check(report.ByCurrency.Count == 3 && report.ByDay.Count == 7, "ожидались 3 валюты и 7 дней");
             SmokeReport.Check(byn is { DepositsCount: >= 1, TransfersCount: >= 1 }, "в BYN нет пополнения и перевода");
-            return $"BYN: переводов {byn!.TransfersCount}, пополнений {byn.DepositsCount}";
+            // S16b: доходы по сервисам согласованы со счётчиком плат в разрезе валют
+            var fees = report.ByCurrency.Sum(c => c.FeesCount);
+            SmokeReport.Check(report.Services.Sum(s => s.ChargesCount) == fees,
+                "доходы от услуг не согласованы с числом списаний платы");
+            return $"BYN: переводов {byn!.TransfersCount}, пополнений {byn.DepositsCount}, доходов от услуг {fees}";
         });
 
         await _report.StepAsync(ActionNames.ReportsAdminStats, RoleAdmin, async () =>

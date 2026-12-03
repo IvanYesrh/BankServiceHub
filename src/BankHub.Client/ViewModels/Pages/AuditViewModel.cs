@@ -39,6 +39,7 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.ServiceUpdate, "Изменение сервиса"),
         (AuditActions.ServiceDisconnect, "Отключение сервиса"),
         (AuditActions.ServiceFee, "Плата за услугу"),
+        (AuditActions.ServiceCharge, "Начисление за сервис"),
         (AuditActions.ApplicationCreate, "Подача заявки"),
         (AuditActions.ApplicationReview, "Заявка взята в работу"),
         (AuditActions.ApplicationApprove, "Заявка одобрена"),

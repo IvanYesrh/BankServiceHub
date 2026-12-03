@@ -153,8 +153,13 @@ package "BankHub.Server.Services" {
     + DepositAsync(session, request, ip) : Task<TransactionDto>
   }
   class BillingService {
-    + ChargeOnConnectAsync(db, application, service, operatorUserId, now) : Task<FeeCharge?>
+    + ChargeOnConnectAsync(db, application, service, connection, operatorUserId, now) : Task<FeeCharge?>
     + PublishChargeAsync(session, ip, clientUserId, charge)
+    + ChargeDueAsync(force, ct) : Task<ChargeRunResult>
+    + TryResumeAfterDepositAsync(clientId, ct) : Task<int>
+  }
+  class BillingScheduler {
+    + RunAsync(ct) : Task
   }
   class AuditService {
     + WriteAsync(userId, login, action, entity, entityId, details, result, ip)
@@ -178,6 +183,7 @@ package "BankHub.Server.Data" {
     + Accounts : DbSet<Account>
     + Applications : DbSet<Application>
     + Transactions : DbSet<BankTransaction>
+    + ServiceCharges : DbSet<ServiceCharge>
     + Notifications : DbSet<Notification>
     + AuditLogs : DbSet<AuditLog>
   }
@@ -191,6 +197,7 @@ package "BankHub.Server.Data" {
   class AuditLog
   class Service
   class ClientService
+  class ServiceCharge
 }
 
 package "BankHub.Server.Logging" {
@@ -231,6 +238,10 @@ AuditHandlers ..|> IHandlerGroup
 AccountHandlers --> TransferService
 TransferHandlers --> TransferService
 ApplicationHandlers --> BillingService
+BillingScheduler --> BillingService : "проверка по таймеру"
+TransferService --> BillingService : "возобновление после пополнения"
+BankDbContext --> ServiceCharge
+BankDbContext --> ClientService
 TransferService --> BankDbContext
 TransferService --> AuditService
 TransferService --> NotificationService

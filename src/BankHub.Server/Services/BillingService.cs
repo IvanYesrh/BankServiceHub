@@ -11,9 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BankHub.Server.Services;
 
 /// <summary>
-/// Абонентская плата за онлайн-сервисы (расширение S16a, не входит в ТЗ v1.5):
-/// списание платы за первый месяц в момент одобрения заявки на подключение сервиса
-/// и уведомление клиента о списании.
+/// Абонентская плата за онлайн-сервисы (расширения S16a и S16b, не входят в ТЗ v1.5):
+/// списание платы за первый месяц при одобрении заявки, ежемесячные начисления по расписанию,
+/// приостановка обслуживания при нехватке средств и возобновление после пополнения счёта.
 /// </summary>
 public sealed class BillingService
 {
@@ -21,6 +21,9 @@ public sealed class BillingService
     private const string BaseCurrency = "BYN";
 
     private const string NoAccountMessage = "У клиента нет счёта в BYN для оплаты подключения";
+
+    /// <summary>Адрес в журнале аудита для действий планировщика (запрос клиента отсутствует).</summary>
+    private const string SystemIp = "system";
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -37,7 +40,8 @@ public sealed class BillingService
     /// Возвращает снимок списания или null, если сервис бесплатный. Бросает ApiException, если оплатить нечем.
     /// </summary>
     public async Task<FeeCharge?> ChargeOnConnectAsync(
-        BankDbContext db, Application application, Service service, int operatorUserId, DateTime now)
+        BankDbContext db, Application application, Service service, ClientService connection,
+        int operatorUserId, DateTime now)
     {
         if (service.MonthlyFee <= 0m)
         {
@@ -80,6 +84,19 @@ public sealed class BillingService
         };
         db.Transactions.Add(transaction);
 
+        // Первый месяц попадает в таблицу начислений: отчёт «Доходы от услуг» видит его наравне с ежемесячными
+        db.ServiceCharges.Add(new ServiceCharge
+        {
+            ClientService = connection,
+            Amount = service.MonthlyFee,
+            Currency = account.Currency,
+            PeriodStart = now,
+            PeriodEnd = now.AddDays(Math.Max(1, _s.Settings.Billing.PeriodDays)),
+            Status = ServiceChargeStatus.Paid,
+            Transaction = transaction,
+            CreatedAt = now
+        });
+
         return new FeeCharge(transaction, account.Id, account.Number, account.Balance);
     }
 
@@ -111,6 +128,243 @@ public sealed class BillingService
         }
     }
 
+    /// <summary>
+    /// Обрабатывает начисления, срок которых наступил (при force — все подключённые платные сервисы).
+    /// Каждое подключение обрабатывается своей транзакцией: сбой одного не влияет на остальные.
+    /// </summary>
+    public async Task<ChargeRunResult> ChargeDueAsync(bool force, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        List<int> ids;
+        await using (var db = _s.NewDb())
+        {
+            var query = db.ClientServices
+                .Where(cs => (cs.Status == ClientServiceStatus.Active || cs.Status == ClientServiceStatus.Suspended)
+                             && cs.Service.MonthlyFee > 0m);
+            if (!force)
+            {
+                query = query.Where(cs => cs.NextChargeAt != null && cs.NextChargeAt <= now);
+            }
+
+            ids = await query.Select(cs => cs.Id).ToListAsync(ct);
+        }
+
+        var processed = 0;
+        var charged = 0;
+        var suspended = 0;
+        var total = 0m;
+        foreach (var id in ids)
+        {
+            ct.ThrowIfCancellationRequested();
+            var outcome = await ChargeConnectionAsync(id, DateTime.UtcNow, ct);
+            if (!outcome.Processed)
+            {
+                continue;
+            }
+
+            processed++;
+            if (outcome.Charged)
+            {
+                charged++;
+                total += outcome.Amount;
+            }
+
+            if (outcome.Suspended)
+            {
+                suspended++;
+            }
+        }
+
+        if (processed > 0)
+        {
+            Log.Info($"Начисления за сервисы: обработано {processed}, списано {charged} на {Money(total)} {BaseCurrency}, "
+                     + $"приостановлено {suspended}");
+        }
+
+        return new ChargeRunResult(processed, charged, suspended, total);
+    }
+
+    /// <summary>
+    /// Пробует списать долг по приостановленным сервисам клиента сразу после пополнения счёта.
+    /// Возвращает число возобновлённых сервисов.
+    /// </summary>
+    public async Task<int> TryResumeAfterDepositAsync(int clientId, CancellationToken ct = default)
+    {
+        List<int> ids;
+        await using (var db = _s.NewDb())
+        {
+            ids = await db.ClientServices
+                .Where(cs => cs.ClientId == clientId
+                             && cs.Status == ClientServiceStatus.Suspended
+                             && cs.Service.MonthlyFee > 0m)
+                .Select(cs => cs.Id)
+                .ToListAsync(ct);
+        }
+
+        var resumed = 0;
+        foreach (var id in ids)
+        {
+            var outcome = await ChargeConnectionAsync(id, DateTime.UtcNow, ct);
+            if (outcome.Charged)
+            {
+                resumed++;
+            }
+        }
+
+        return resumed;
+    }
+
+    // Одно начисление в собственной транзакции: списание либо приостановка обслуживания
+    private async Task<ChargeOutcome> ChargeConnectionAsync(int connectionId, DateTime now, CancellationToken ct)
+    {
+        await using var db = _s.NewDb();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var connection = await db.ClientServices
+            .Include(cs => cs.Service)
+            .Include(cs => cs.Client)
+            .FirstOrDefaultAsync(cs => cs.Id == connectionId, ct);
+        if (connection is null
+            || connection.Service.MonthlyFee <= 0m
+            || connection.Status is not (ClientServiceStatus.Active or ClientServiceStatus.Suspended))
+        {
+            await tx.RollbackAsync(ct);
+            return new ChargeOutcome(false, false, false, 0m);
+        }
+
+        var service = connection.Service;
+        var fee = service.MonthlyFee;
+        var wasActive = connection.Status == ClientServiceStatus.Active;
+        var periodStart = connection.LastChargedAt ?? connection.ConnectedAt;
+
+        var account = await db.Accounts
+            .Where(a => a.ClientId == connection.ClientId && a.Currency == BaseCurrency)
+            .OrderByDescending(a => a.Balance)
+            .ThenBy(a => a.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (account is null || account.Balance < fee)
+        {
+            connection.Status = ClientServiceStatus.Suspended;
+            connection.NextChargeAt = now.AddHours(Math.Max(1, _s.Settings.Billing.RetryHours));
+            db.ServiceCharges.Add(new ServiceCharge
+            {
+                ClientServiceId = connection.Id,
+                Amount = fee,
+                Currency = BaseCurrency,
+                PeriodStart = periodStart,
+                PeriodEnd = now,
+                Status = ServiceChargeStatus.Failed,
+                FailureReason = account is null ? NoAccountMessage : "Недостаточно средств",
+                CreatedAt = now
+            });
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await tx.RollbackAsync(ct);
+                return new ChargeOutcome(false, false, false, 0m);
+            }
+
+            // Уведомляем только при переходе из работы в приостановку, чтобы не повторять его на каждой попытке
+            if (wasActive)
+            {
+                await PublishSuspensionAsync(connection.Client.UserId, service.Name, fee);
+            }
+
+            return new ChargeOutcome(true, false, true, 0m);
+        }
+
+        account.Balance -= fee;
+        var transaction = new BankTransaction
+        {
+            Type = TransactionType.ServiceFee,
+            FromAccountId = account.Id,
+            Amount = fee,
+            Currency = account.Currency,
+            Purpose = $"Плата за сервис «{service.Name}» (ежемесячно)",
+            Status = TransactionStatus.Success,
+            FromBalanceAfter = account.Balance,
+            InitiatedByUserId = connection.Client.UserId,
+            CreatedAt = now
+        };
+        db.Transactions.Add(transaction);
+        db.ServiceCharges.Add(new ServiceCharge
+        {
+            ClientServiceId = connection.Id,
+            Amount = fee,
+            Currency = account.Currency,
+            PeriodStart = periodStart,
+            PeriodEnd = now,
+            Status = ServiceChargeStatus.Paid,
+            Transaction = transaction,
+            CreatedAt = now
+        });
+
+        connection.LastChargedAt = now;
+        connection.NextChargeAt = now.AddDays(Math.Max(1, _s.Settings.Billing.PeriodDays));
+        connection.Status = ClientServiceStatus.Active;
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(ct);
+            return new ChargeOutcome(false, false, false, 0m);
+        }
+
+        await PublishMonthlyAsync(connection.Client.UserId, service.Name, fee, account.Id, account.Number,
+            account.Balance, transaction.Id);
+        return new ChargeOutcome(true, true, false, fee);
+    }
+
+    // Действия после коммита: аудит, уведомление и push баланса. Сбой не отменяет само начисление
+    private async Task PublishMonthlyAsync(
+        int clientUserId, string serviceName, decimal fee, int accountId, string accountNumber, decimal balance, int transactionId)
+    {
+        try
+        {
+            await _s.Audit.WriteAsync(null, null, AuditActions.ServiceCharge, "Transaction", transactionId.ToString(),
+                $"Ежемесячная плата за сервис «{serviceName}»: {Money(fee)} {BaseCurrency}, счёт {accountNumber}, "
+                + $"остаток {Money(balance)} {BaseCurrency}", AuditResult.Success, SystemIp);
+
+            await _s.Notifications.NotifyAsync(clientUserId, NotificationType.ServiceFee, "Плата за услугу",
+                $"Списано {Money(fee)} {BaseCurrency} за сервис «{serviceName}». "
+                + $"Остаток на счёте {accountNumber}: {Money(balance)} {BaseCurrency}");
+            await _s.Sessions.SendToUserAsync(clientUserId, EventNames.BalanceChanged,
+                new BalanceChangedEvent { AccountId = accountId, Balance = balance });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Не удалось завершить ежемесячное начисление за сервис «{serviceName}»: {ex.Message}");
+        }
+    }
+
+    private async Task PublishSuspensionAsync(int clientUserId, string serviceName, decimal fee)
+    {
+        try
+        {
+            await _s.Audit.WriteAsync(null, null, AuditActions.ServiceCharge, "ClientService", null,
+                $"Сервис «{serviceName}» приостановлен: не удалось списать {Money(fee)} {BaseCurrency}",
+                AuditResult.Failure, SystemIp);
+
+            await _s.Notifications.NotifyAsync(clientUserId, NotificationType.ServiceFee, "Сервис приостановлен",
+                $"Не удалось списать {Money(fee)} {BaseCurrency} за сервис «{serviceName}». "
+                + "Пополните счёт — обслуживание возобновится автоматически.");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Не удалось уведомить о приостановке сервиса «{serviceName}»: {ex.Message}");
+        }
+    }
+
     // Суммы в формате ru-RU: «2,50»
     private static string Money(decimal value)
     {
@@ -121,4 +375,10 @@ public sealed class BillingService
     /// Снимок списания: операция (Id заполняется после SaveChanges), счёт списания и остаток после операции.
     /// </summary>
     public sealed record FeeCharge(BankTransaction Transaction, int AccountId, string AccountNumber, decimal BalanceAfter);
+
+    /// <summary>Итог прогона начислений: обработано подключений, списано, приостановлено, сумма списаний.</summary>
+    public sealed record ChargeRunResult(int Processed, int Charged, int Suspended, decimal Total);
+
+    /// <summary>Результат обработки одного подключения.</summary>
+    private sealed record ChargeOutcome(bool Processed, bool Charged, bool Suspended, decimal Amount);
 }

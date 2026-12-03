@@ -47,4 +47,10 @@ public class ClientServiceDto
     public ClientServiceStatus Status { get; set; }
     public DateTime ConnectedAt { get; set; }
     public DateTime? DisconnectedAt { get; set; }
+
+    /// <summary>Дата последнего начисления, если сервис платный (S16b).</summary>
+    public DateTime? LastChargedAt { get; set; }
+
+    /// <summary>Дата следующего начисления, если сервис платный (S16b).</summary>
+    public DateTime? NextChargeAt { get; set; }
 }

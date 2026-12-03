@@ -225,6 +225,10 @@ internal sealed partial class SmokeSteps
             var list = await _client.CallAsync<List<ClientServiceDto>>(ActionNames.ServicesMy);
             SmokeReport.Check(list.Any(s => s.ServiceName == "Интернет-банкинг" && s.Status == ClientServiceStatus.Active),
                 "нет активного «Интернет-банкинга»");
+            // S16b: у бесплатного сервиса нет даты следующего начисления
+            var free = list.FirstOrDefault(s => s.ServiceName == _serviceName);
+            SmokeReport.Check(free is { NextChargeAt: null },
+                $"у бесплатного сервиса «{_serviceName}» не должно быть даты начисления");
             return $"подключений: {list.Count}";
         });
     }

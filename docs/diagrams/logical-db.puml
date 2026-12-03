@@ -53,6 +53,8 @@ entity "ClientServices" as ClientServices {
   * Status : ClientServiceStatus
   * ConnectedAt : datetime
   DisconnectedAt : datetime?
+  LastChargedAt : datetime?
+  NextChargeAt : datetime?
 }
 
 entity "Accounts" as Accounts {
@@ -125,6 +127,20 @@ entity "AuditLogs" as AuditLogs {
   * CreatedAt : datetime
 }
 
+entity "ServiceCharge" as ServiceCharge {
+  * Id : int <<PK>>
+  --
+  * ClientServiceId : int <<FK>>
+  * Amount : decimal(18,2)
+  * Currency : строка(3)
+  * PeriodStart : datetime
+  * PeriodEnd : datetime
+  * Status : ServiceChargeStatus
+  FailureReason : строка(100)?
+  TransactionId : int <<FK>>?
+  * CreatedAt : datetime
+}
+
 Users ||--|| Clients
 Clients ||--o{ Accounts
 Clients ||--o{ Applications
@@ -137,6 +153,8 @@ Accounts ||--o{ Transactions
 Users ||--o{ Transactions
 Users ||--o{ Notifications
 Users ||--o{ AuditLogs
+ClientServices ||--o{ ServiceCharge
+Transactions ||--o{ ServiceCharge
 
 note right of ClientServices
   Альтернативный ключ:
@@ -167,6 +185,15 @@ note bottom of AuditLogs
   Login — снимок логина,
   внешний ключ UserId
   допускает NULL (SetNull).
+end note
+
+note right of ServiceCharge
+  Расширение S16b:
+  история ежемесячных
+  начислений за сервис
+  (оплачено / не удалось),
+  TransactionId — только
+  у успешных попыток.
 end note
 
 @enduml

@@ -24,6 +24,9 @@ public sealed class ServerSettings
     /// <summary>Лимиты по умолчанию.</summary>
     public LimitsSection Limits { get; set; } = new();
 
+    /// <summary>Ежемесячные начисления за сервисы (расширение S16b).</summary>
+    public BillingSection Billing { get; set; } = new();
+
     /// <summary>Загружает настройки из JSON-файла.</summary>
     /// <param name="path">Путь к appsettings.json.</param>
     public static ServerSettings Load(string path)
@@ -61,6 +64,19 @@ public sealed class SecuritySection
 {
     public int MaxFailedAttempts { get; set; } = 3;
     public int LockMinutes { get; set; } = 5;
+}
+
+/// <summary>Секция «Billing»: период начислений и интервал планировщика (расширение S16b).</summary>
+public sealed class BillingSection
+{
+    /// <summary>Как часто планировщик проверяет начисления, секунды.</summary>
+    public int CheckIntervalSeconds { get; set; } = 60;
+
+    /// <summary>Период между начислениями, дни.</summary>
+    public int PeriodDays { get; set; } = 30;
+
+    /// <summary>Через сколько часов повторять попытку при нехватке средств.</summary>
+    public int RetryHours { get; set; } = 24;
 }
 
 /// <summary>Секция «Limits»: суточные лимиты и число счетов.</summary>

@@ -40,6 +40,20 @@ public class CurrencySum
     public decimal TransfersSum { get; set; }
     public int DepositsCount { get; set; }
     public decimal DepositsSum { get; set; }
+
+    /// <summary>Число успешных списаний платы за сервисы (S16b).</summary>
+    public int FeesCount { get; set; }
+
+    /// <summary>Сумма платы за сервисы (S16b).</summary>
+    public decimal FeesSum { get; set; }
+}
+
+/// <summary>Доход от одного сервиса за период (S16b).</summary>
+public class ServiceRevenueDto
+{
+    public string ServiceName { get; set; } = string.Empty;
+    public int ChargesCount { get; set; }
+    public decimal Total { get; set; }
 }
 
 /// <summary>Отчёт по операциям.</summary>
@@ -50,6 +64,9 @@ public class OperationsReportDto
     public int RejectedCount { get; set; }
     public List<CurrencySum> ByCurrency { get; set; } = new();
     public List<DayValue> ByDay { get; set; } = new();
+
+    /// <summary>Доходы от сервисов за период, по убыванию суммы (S16b).</summary>
+    public List<ServiceRevenueDto> Services { get; set; } = new();
 }
 
 /// <summary>Сводная статистика для администратора.</summary>

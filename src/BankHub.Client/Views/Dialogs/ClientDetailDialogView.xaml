@@ -197,6 +197,7 @@
                 <DataGridTextColumn Header="Категория" Width="140" Binding="{Binding CategoryText}" />
                 <DataGridTextColumn Header="Плата" Width="140" Binding="{Binding FeeText}" />
                 <DataGridTextColumn Header="Подключён" Width="110" Binding="{Binding ConnectedText}" />
+                <DataGridTextColumn Header="Оплачено до" Width="110" Binding="{Binding NextChargeText}" />
 
                 <DataGridTemplateColumn Header="Статус" Width="130">
                   <DataGridTemplateColumn.CellTemplate>

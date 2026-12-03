@@ -48,6 +48,7 @@ catch (Exception ex)
 
 ServerServices services;
 TcpServer server;
+BillingScheduler billingScheduler;
 try
 {
     var stats = new ServerStats();
@@ -67,6 +68,7 @@ try
     var dispatcher = new Dispatcher(services);
     dispatcher.RegisterAll(typeof(Dispatcher).Assembly);
     server = new TcpServer(services, dispatcher);
+    billingScheduler = new BillingScheduler(services);
 }
 catch (Exception ex)
 {
@@ -82,9 +84,10 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-Log.Info("Команды консоли: help, sessions, kick <login>, stats, stop");
+Log.Info("Команды консоли: help, sessions, kick <login>, stats, charge [force], stop");
 var serverConsole = new ServerConsole(services, () => cts.Cancel());
 var consoleTask = serverConsole.RunAsync(cts.Token);
+var billingTask = billingScheduler.RunAsync(cts.Token);
 
 var exitCode = 0;
 try
@@ -99,6 +102,8 @@ catch (Exception ex)
 }
 
 await server.StopAsync();
+cts.Cancel();
+await Task.WhenAny(billingTask, Task.Delay(TimeSpan.FromSeconds(2)));
 await Task.WhenAny(consoleTask, Task.Delay(TimeSpan.FromSeconds(1)));
 Log.Info("Сервер остановлен");
 return exitCode;

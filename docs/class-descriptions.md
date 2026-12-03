@@ -1,6 +1,6 @@
 # Описание ключевых классов
 
-Документ описывает десять классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширение S16a) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает десять классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -327,11 +327,11 @@
 
 **Особенности:** клиент нигде не работает с `Frame` напрямую — только через эти методы; коды ошибок сервера не переводятся, их текст показывается пользователю как есть (например, «Заявка взята в работу оператором Кузнецов А. В.»). Подписка на push происходит один раз в конструкторе, поэтому `ApiClient` создаётся вместе с транспортом в `AppState`.
 
-## 10. BillingService — абонентская плата за подключение (S16a)
+## 10. BillingService — абонентская плата за сервисы (S16a, S16b)
 
 **Файл:** `src/BankHub.Server/Services/BillingService.cs`, пространство имён `BankHub.Server.Services`.
 
-**Назначение:** расчёты с клиентом за онлайн-сервисы. На подэтапе S16a выполняет одну операцию — списание платы за первый месяц в момент одобрения заявки на подключение платного сервиса — и уведомляет клиента о списании. Расширение: в ТЗ v1.5 плата за сервис только отображалась.
+**Назначение:** расчёты с клиентом за онлайн-сервисы. S16a — списание платы за первый месяц в момент одобрения заявки на подключение платного сервиса. S16b — ежемесячные начисления по расписанию (`ChargeDueAsync`), приостановка обслуживания при нехватке средств (`ClientServiceStatus.Suspended`) и возобновление после пополнения счёта (`TryResumeAfterDepositAsync`). Расширение: в ТЗ v1.5 плата за сервис только отображалась.
 
 **Поля (константы):**
 
@@ -339,6 +339,7 @@
 | --- | --- | --- |
 | `BaseCurrency` | `private const string` = `"BYN"` | валюта, в которой задана плата за сервис |
 | `NoAccountMessage` | `private const string` | текст ошибки, если у клиента нет счёта в BYN |
+| `SystemIp` | `private const string` = `"system"` | значение `IpAddress` в аудите для действий планировщика (запроса клиента нет) |
 | `Ru` | `private static readonly CultureInfo` | формат сумм `N2` в русской культуре |
 
 **Свойства:** нет (класс без состояния, кроме ссылки на `ServerServices`).
@@ -353,17 +354,24 @@
 
 | Метод | Возвращает | Назначение |
 | --- | --- | --- |
-| `ChargeOnConnectAsync(BankDbContext db, Application application, Service service, int operatorUserId, DateTime now)` | `Task<FeeCharge?>` | списание платы в уже открытой транзакции решения; `null` для бесплатного сервиса; `ApiException(Conflict)`, если у клиента нет счёта в BYN; `ApiException(InsufficientFunds)` с суммой платы и остатком, если средств не хватает |
+| `ChargeOnConnectAsync(BankDbContext db, Application application, Service service, ClientService connection, int operatorUserId, DateTime now)` | `Task<FeeCharge?>` | списание платы за первый месяц в уже открытой транзакции решения и запись `ServiceCharge` со статусом «оплачено»; `null` для бесплатного сервиса; `ApiException(Conflict)`, если у клиента нет счёта в BYN; `ApiException(InsufficientFunds)` с суммой платы и остатком, если средств не хватает |
 | `PublishChargeAsync(Session session, string ip, int clientUserId, FeeCharge charge)` | `Task` | после коммита: аудит `SERVICE_FEE`, уведомление `ServiceFee` («Плата за услугу»), push `balance.changed`; сбой ловится и пишется как WARN |
+| `ChargeDueAsync(bool force, CancellationToken ct)` | `Task<ChargeRunResult>` | выбирает подключения активных и приостановленных платных сервисов, у которых `NextChargeAt` наступил (`force` — все); каждое обрабатывает отдельной транзакцией через `ChargeConnectionAsync`; возвращает число обработанных, списанных, приостановленных и сумму списаний |
+| `TryResumeAfterDepositAsync(int clientId, CancellationToken ct)` | `Task<int>` | сразу после пополнения пробует списать долг по приостановленным платным подключениям клиента; возвращает число возобновлённых сервисов |
+| `ChargeConnectionAsync(int connectionId, DateTime now, CancellationToken ct)` (private) | `Task<ChargeOutcome>` | одно начисление: списание (успех — `Paid`, `LastChargedAt`/`NextChargeAt` сдвигаются, статус возвращается в «подключён») либо запись `Failed`, `Suspended` и повтор через `RetryHours` |
+| `PublishMonthlyAsync(...)` / `PublishSuspensionAsync(...)` (private) | `Task` | после коммита: аудит `SERVICE_CHARGE`, уведомление и push `balance.changed` (списание), уведомление о приостановке — только при переходе из работы в приостановку |
 
-**Вложенная запись `FeeCharge`:** `BankTransaction Transaction`, `int AccountId`, `string AccountNumber`, `decimal BalanceAfter` — снимок списания, который передаётся из транзакции в публикацию после коммита.
+**Вложенные записи:** `FeeCharge(BankTransaction Transaction, int AccountId, string AccountNumber, decimal BalanceAfter)` — снимок списания для публикации после коммита; `ChargeRunResult(int Processed, int Charged, int Suspended, decimal Total)` — итог прогона начислений для лога и консольной команды `charge`; `ChargeOutcome(bool Processed, bool Charged, bool Suspended, decimal Amount)` (private) — результат обработки одного подключения.
 
 **Особенности:**
 
 - счёт списания выбирается среди BYN-счетов клиента с наибольшим остатком (`OrderByDescending(Balance)`), поэтому при нехватке средств на нём платить нечем в принципе;
 - плата не начисляется повторно: списание происходит только в момент перехода заявки в статус «Одобрена»;
 - изменение баланса и запись операции входят в транзакцию решения, поэтому отказ по средствам не оставляет ни подключения, ни операции;
-- `MonthlyFee` из каталога читается на момент решения: изменение тарифа администратором действует на последующие подключения.
+- `MonthlyFee` из каталога читается на момент решения: изменение тарифа администратором действует на последующие подключения;
+- ежемесячное начисление идёт в собственной транзакции на подключение: сбой одного подключения не мешает остальным, параллельные прогоны (планировщик и команда `charge`) разрешаются `DbUpdateConcurrencyException`;
+- период начислений (`PeriodDays`), интервал проверки (`CheckIntervalSeconds`) и повтор при нехватке средств (`RetryHours`) задаются секцией `Billing` в `appsettings.json`;
+- каждая попытка, в том числе неудачная, сохраняется в `ServiceCharges`: по ним видно задолженность клиента и работу планировщика.
 
 ## Сводка
 
@@ -376,6 +384,6 @@
 | `ClientConnection` | Server / сеть | `TcpServer` (по одной задаче на соединение) |
 | `Dispatcher` | Server / сеть | `TcpServer` → `ClientConnection.RunAsync` |
 | `TransferService` | Server / бизнес-логика | `TransferHandlers`, `AccountHandlers` |
-| `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение сервиса) |
+| `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

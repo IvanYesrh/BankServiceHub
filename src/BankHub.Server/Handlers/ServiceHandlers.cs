@@ -68,7 +68,9 @@ public sealed class ServiceHandlers : IHandlerGroup
             MonthlyFee = connection.Service.MonthlyFee,
             Status = connection.Status,
             ConnectedAt = connection.ConnectedAt,
-            DisconnectedAt = connection.DisconnectedAt
+            DisconnectedAt = connection.DisconnectedAt,
+            LastChargedAt = connection.LastChargedAt,
+            NextChargeAt = connection.NextChargeAt
         };
     }
 
@@ -106,8 +108,10 @@ public sealed class ServiceHandlers : IHandlerGroup
         }
 
         var clientId = RequireClientId(session);
+        // Приостановленный сервис тоже считается подключённым: заявку повторно подавать нельзя
         var connected = await db.ClientServices
-            .Where(cs => cs.ClientId == clientId && cs.Status == ClientServiceStatus.Active)
+            .Where(cs => cs.ClientId == clientId
+                         && (cs.Status == ClientServiceStatus.Active || cs.Status == ClientServiceStatus.Suspended))
             .Select(cs => cs.ServiceId)
             .ToListAsync();
         var pending = await db.Applications
@@ -149,13 +153,15 @@ public sealed class ServiceHandlers : IHandlerGroup
             throw new ApiException(ErrorCodes.Forbidden, "Подключение вам не принадлежит");
         }
 
-        if (connection.Status != ClientServiceStatus.Active)
+        if (connection.Status == ClientServiceStatus.Disconnected)
         {
             throw new ApiException(ErrorCodes.Conflict, "Сервис уже отключён");
         }
 
         connection.Status = ClientServiceStatus.Disconnected;
         connection.DisconnectedAt = DateTime.UtcNow;
+        // Начисления по отключённому сервису больше не планируются
+        connection.NextChargeAt = null;
         await db.SaveChangesAsync();
 
         await _s.Audit.WriteAsync(ctx, AuditActions.ServiceDisconnect, "ClientService", connection.Id.ToString(),

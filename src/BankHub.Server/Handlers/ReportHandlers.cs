@@ -96,19 +96,40 @@ public sealed class ReportHandlers : IHandlerGroup
             .ToListAsync();
         var createdAt = await operations.Select(t => t.CreatedAt).ToListAsync();
 
+        // Доходы от сервисов за период: по одному Paid-начислению на сервис (S16b)
+        var revenueRows = await db.ServiceCharges
+            .AsNoTracking()
+            .Where(c => c.Status == ServiceChargeStatus.Paid && c.CreatedAt >= start && c.CreatedAt < end)
+            .Select(c => new { c.ClientService.Service.Name, c.Amount })
+            .ToListAsync();
+        var services = revenueRows
+            .GroupBy(r => r.Name)
+            .Select(g => new ServiceRevenueDto
+            {
+                ServiceName = g.Key,
+                ChargesCount = g.Count(),
+                Total = g.Sum(r => r.Amount)
+            })
+            .OrderByDescending(r => r.Total)
+            .ThenBy(r => r.ServiceName)
+            .ToList();
+
         // Все валюты выводятся всегда (с нулями), чтобы таблица на клиенте была стабильной
         var byCurrency = Constants.Currencies
             .Select(currency =>
             {
                 var transfers = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.Transfer);
                 var deposits = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.Deposit);
+                var fees = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.ServiceFee);
                 return new CurrencySum
                 {
                     Currency = currency,
                     TransfersCount = transfers?.Count ?? 0,
                     TransfersSum = transfers?.Sum ?? 0m,
                     DepositsCount = deposits?.Count ?? 0,
-                    DepositsSum = deposits?.Sum ?? 0m
+                    DepositsSum = deposits?.Sum ?? 0m,
+                    FeesCount = fees?.Count ?? 0,
+                    FeesSum = fees?.Sum ?? 0m
                 };
             })
             .ToList();
@@ -119,7 +140,8 @@ public sealed class ReportHandlers : IHandlerGroup
             To = TransactionMapper.DayStartUtc(toDate),
             RejectedCount = rejected,
             ByCurrency = byCurrency,
-            ByDay = BuildByDay(createdAt, fromDate, toDate)
+            ByDay = BuildByDay(createdAt, fromDate, toDate),
+            Services = services
         };
     }
 

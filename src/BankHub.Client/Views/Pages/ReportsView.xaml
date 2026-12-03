@@ -153,7 +153,7 @@
     <!-- Раздел «Операции» -->
     <TextBlock Style="{StaticResource SectionTitle}" Margin="0,24,0,0" Text="Операции" />
 
-    <UniformGrid Columns="3" Margin="0,12,0,0">
+    <UniformGrid Columns="4" Margin="0,12,0,0">
       <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
         <StackPanel>
           <TextBlock Style="{StaticResource Caption}" Text="Успешных переводов" />
@@ -171,13 +171,22 @@
         </StackPanel>
       </Border>
 
-      <Border Style="{StaticResource Card}" Height="100" Padding="16">
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
         <StackPanel>
           <TextBlock Style="{StaticResource Caption}" Text="Отклонённых" />
           <TextBlock Style="{StaticResource Display}"
                      Margin="0,6,0,0"
                      Foreground="{StaticResource DangerBrush}"
                      Text="{Binding OperationsRejectedText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Доходы от услуг" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Text="{Binding ServicesRevenueText}" />
         </StackPanel>
       </Border>
     </UniformGrid>
@@ -196,6 +205,28 @@
             <DataGridTextColumn Header="Сумма переводов" Width="*" MinWidth="150" Binding="{Binding TransfersSumText}" />
             <DataGridTextColumn Header="Пополнений" Width="110" Binding="{Binding DepositsCount}" />
             <DataGridTextColumn Header="Сумма пополнений" Width="*" MinWidth="150" Binding="{Binding DepositsSumText}" />
+            <DataGridTextColumn Header="Плат" Width="90" Binding="{Binding FeesCount}" />
+            <DataGridTextColumn Header="Сумма плат" Width="*" MinWidth="140" Binding="{Binding FeesSumText}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Доходы от услуг" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Text="Успешные ежемесячные начисления за подключённые платные сервисы" />
+
+        <DataGrid Style="{StaticResource AppDataGrid}"
+                  Margin="0,12,0,0"
+                  ItemsSource="{Binding ServicesRevenue}"
+                  MaxHeight="240">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Сервис" Width="*" Binding="{Binding ServiceName}" />
+            <DataGridTextColumn Header="Начислений" Width="140" Binding="{Binding ChargesCount}" />
+            <DataGridTextColumn Header="Сумма" Width="*" MinWidth="160" Binding="{Binding TotalText}" />
           </DataGrid.Columns>
         </DataGrid>
       </StackPanel>
