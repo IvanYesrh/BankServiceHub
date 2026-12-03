@@ -7,7 +7,7 @@ namespace BankHub.Client.ViewModels.Pages;
 
 /// <summary>
 /// Карточка уведомления на странице «Уведомления» (п. 10.4 ТЗ): глиф по типу, заголовок,
-/// текст, дата и признак непрочитанного.
+/// текст, дата, признак непрочитанного и канал доставки (S16d).
 /// </summary>
 public sealed class NotificationRowViewModel : ViewModelBase
 {
@@ -23,6 +23,8 @@ public sealed class NotificationRowViewModel : ViewModelBase
         Title = notification.Title ?? string.Empty;
         Message = notification.Message ?? string.Empty;
         _isRead = notification.IsRead;
+        Channel = notification.Channel;
+        ChannelText = EnumRuConverter.Translate(notification.Channel);
         CreatedText = LocalDateConverter.Format(notification.CreatedAt);
         Icon = IconOf(notification.Type);
     }
@@ -32,6 +34,12 @@ public sealed class NotificationRowViewModel : ViewModelBase
 
     /// <summary>Тип уведомления.</summary>
     public NotificationType Type { get; }
+
+    /// <summary>Канал доставки: в приложении или SMS (расширение S16d).</summary>
+    public NotificationChannel Channel { get; }
+
+    /// <summary>Подпись канала для карточки: «В приложении» или «SMS».</summary>
+    public string ChannelText { get; }
 
     /// <summary>Заголовок.</summary>
     public string Title { get; }

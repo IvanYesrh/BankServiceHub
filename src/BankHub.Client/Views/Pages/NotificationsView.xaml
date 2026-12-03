@@ -121,10 +121,21 @@
                                Foreground="{StaticResource TextSecondaryBrush}"
                                Text="{Binding Message}" />
 
-                    <TextBlock Style="{StaticResource Caption}"
-                               Margin="0,6,0,0"
-                               Foreground="{StaticResource MutedBrush}"
-                               Text="{Binding CreatedText}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                      <TextBlock Style="{StaticResource Caption}"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 Text="{Binding CreatedText}" />
+
+                      <!-- Канал доставки уведомления (S16d): «В приложении» или «SMS» -->
+                      <Border Margin="8,0,0,0"
+                              Padding="6,1"
+                              CornerRadius="8"
+                              Background="{StaticResource SurfaceBrush}">
+                        <TextBlock Style="{StaticResource Caption}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="{Binding ChannelText}" />
+                      </Border>
+                    </StackPanel>
                   </StackPanel>
 
                   <Border Grid.Column="2"

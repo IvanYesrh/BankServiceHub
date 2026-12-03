@@ -27,15 +27,16 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// <summary>
 /// Каталог пунктов бокового меню по ролям в порядке п. 10.3 ТЗ.
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
-/// поэтому сейчас у клиента семь пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
-/// «Мои заявки», «Уведомления» со счётчиком непрочитанных, «Профиль»),
+/// поэтому сейчас у клиента восемь пунктов («Главная», «Счета и операции», «Перевод», «Сервисы»,
+/// «Мои заявки», «Уведомления» со счётчиком непрочитанных, «СМС-центр», «Профиль»),
 /// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции», «Отчёты» и «Профиль»,
 /// у администратора — «Обзор», «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
     // Клиент: Главная (S9b), Счета и операции (S9c), Перевод (S9d), Сервисы (S9e),
-    // Мои заявки (S9f), Уведомления (S12a, Badge = UnreadNotifications), Профиль (S9a)
+    // Мои заявки (S9f), Уведомления (S12a, Badge = UnreadNotifications), СМС-центр (S16d),
+    // Профиль (S9a)
     // Первый пункт списка открывается сразу после входа, поэтому у клиента это «Главная»
     private static readonly IReadOnlyList<MenuItemDefinition> Customer =
     [
@@ -45,6 +46,7 @@ internal static class MenuCatalog
         new(ServicesViewModel.MenuTitle, Icon("IconServices"), () => new ServicesViewModel()),
         new(MyApplicationsViewModel.MenuTitle, Icon("IconDocument"), () => new MyApplicationsViewModel()),
         new(NotificationsViewModel.MenuTitle, Icon("IconBell"), () => new NotificationsViewModel(), MenuBadge.UnreadNotifications),
+        new(SmsCenterViewModel.MenuTitle, Icon("IconMail"), () => new SmsCenterViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 

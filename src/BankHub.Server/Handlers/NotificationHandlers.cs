@@ -34,7 +34,11 @@ public sealed class NotificationHandlers : IHandlerGroup
         query.Normalize();
 
         await using var db = _s.NewDb();
-        var notifications = db.Notifications.AsNoTracking().Where(n => n.UserId == userId);
+
+        // Без фильтра отдаются уведомления в приложении: SMS-записи живут в журнале «СМС-центра» (S16d)
+        var channel = query.Channel ?? NotificationChannel.InApp;
+        var notifications = db.Notifications.AsNoTracking()
+            .Where(n => n.UserId == userId && n.Channel == channel);
         if (query.OnlyUnread)
         {
             notifications = notifications.Where(n => !n.IsRead);
@@ -49,9 +53,14 @@ public sealed class NotificationHandlers : IHandlerGroup
             .Take(query.PageSize)
             .ToListAsync();
 
+        // Телефон нужен только журналу SMS: он один на клиента и берётся из профиля
+        var phone = channel == NotificationChannel.Sms
+            ? await db.Clients.Where(c => c.UserId == userId).Select(c => c.Phone).FirstOrDefaultAsync()
+            : null;
+
         return new PagedResult<NotificationDto>
         {
-            Items = rows.Select(ToDto).ToList(),
+            Items = rows.Select(n => ToDto(n, phone)).ToList(),
             Page = query.Page,
             PageSize = query.PageSize,
             TotalCount = total
@@ -62,7 +71,9 @@ public sealed class NotificationHandlers : IHandlerGroup
     {
         var userId = ctx.RequireSession().UserId;
         await using var db = _s.NewDb();
-        return await db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
+        // SMS-записи журнала непрочитанными не бывают, поэтому счётчик считается только по каналу в приложении
+        return await db.Notifications.CountAsync(n =>
+            n.UserId == userId && n.Channel == NotificationChannel.InApp && !n.IsRead);
     }
 
     private async Task<object?> MarkReadAsync(RequestContext ctx)
@@ -93,12 +104,12 @@ public sealed class NotificationHandlers : IHandlerGroup
         var userId = ctx.RequireSession().UserId;
         await using var db = _s.NewDb();
         await db.Notifications
-            .Where(n => n.UserId == userId && !n.IsRead)
+            .Where(n => n.UserId == userId && n.Channel == NotificationChannel.InApp && !n.IsRead)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
         return null;
     }
 
-    private static NotificationDto ToDto(Notification notification)
+    private static NotificationDto ToDto(Notification notification, string? phone)
     {
         return new NotificationDto
         {
@@ -107,6 +118,8 @@ public sealed class NotificationHandlers : IHandlerGroup
             Title = notification.Title,
             Message = notification.Message,
             IsRead = notification.IsRead,
+            Channel = notification.Channel,
+            Phone = notification.Channel == NotificationChannel.Sms ? phone : null,
             CreatedAt = notification.CreatedAt
         };
     }

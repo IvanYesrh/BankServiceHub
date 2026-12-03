@@ -1,0 +1,117 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.SmsCenterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Views.Controls"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <UserControl.Resources>
+    <!-- Строка журнала: светлая карточка с иконкой события -->
+    <Style x:Key="SmsCard" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+  </UserControl.Resources>
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <!-- Панель страницы (S16d): состояние услуги, счётчик сообщений и обновление журнала -->
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="10"
+            Padding="16"
+            Margin="0,0,0,16">
+      <Grid>
+        <StackPanel Margin="0,0,120,0">
+          <TextBlock Style="{StaticResource Body}"
+                     TextWrapping="Wrap"
+                     Text="{Binding HintText}" />
+
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource MutedBrush}"
+                     Text="{Binding TotalText}" />
+        </StackPanel>
+
+        <Button Style="{StaticResource SecondaryButton}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Height="36"
+                Padding="16,0"
+                Content="Обновить"
+                Command="{Binding RefreshCommand}" />
+      </Grid>
+    </Border>
+
+    <Border Style="{StaticResource Card}" Padding="8">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource SmsCard}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <Border Width="36"
+                          Height="36"
+                          CornerRadius="18"
+                          VerticalAlignment="Top"
+                          Background="{StaticResource MutedBgBrush}">
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="{StaticResource FontSizeSubtitle}"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               Text="{Binding Icon}" />
+                  </Border>
+
+                  <StackPanel Grid.Column="1" Margin="12,0,12,0">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Body}"
+                                 FontWeight="SemiBold"
+                                 Text="{Binding EventText}" />
+
+                      <TextBlock Style="{StaticResource Caption}"
+                                 Margin="8,0,0,0"
+                                 VerticalAlignment="Center"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 Text="{Binding Phone}" />
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource Body}"
+                               Margin="0,2,0,0"
+                               TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="{Binding Message}" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                    <TextBlock Style="{StaticResource Caption}"
+                               HorizontalAlignment="Right"
+                               Foreground="{StaticResource MutedBrush}"
+                               Text="{Binding CreatedText}" />
+
+                    <TextBlock Style="{StaticResource Caption}"
+                               Margin="0,4,0,0"
+                               HorizontalAlignment="Right"
+                               Foreground="{StaticResource SuccessBrush}"
+                               Text="{Binding StatusText}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <controls:EmptyStateControl Icon="{StaticResource IconMail}"
+                                    Text="{Binding EmptyText}"
+                                    Visibility="{Binding HasItems, Converter={x:Static infra:BoolToVisibilityConverter.Instance}, ConverterParameter=invert}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

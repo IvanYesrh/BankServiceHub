@@ -1,6 +1,6 @@
 # Описание ключевых классов
 
-Документ описывает одиннадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает двенадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c), уведомления и SMS-информирование (`NotificationService`, расширение S16d) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -390,6 +390,45 @@
 
 **Особенности:** границы заданы в валюте перевода (курсовых пересчётов в учебной системе нет); нулевые границы означают «без ограничения»; клиент получает ставку и границы от сервера в `sys.ping` (`PingResult.CommissionPercent`, `CommissionMin`, `CommissionMax`), поэтому изменение настроек `Commission` в `appsettings.json` сразу меняет и расчёт на клиенте.
 
+## 12. NotificationService — уведомления и SMS-информирование (S16d)
+
+**Файл:** `src/BankHub.Server/Services/NotificationService.cs`, пространство имён `BankHub.Server.Services`.
+
+**Назначение:** единственная точка создания уведомлений: запись в `Notifications` своим контекстом БД, push `notification.new` владельцу и, с расширения S16d, дублирование сообщения на канал SMS при подключённой услуге «SMS-информирование». Расширение: в ТЗ v1.5 уведомления существуют только внутри приложения.
+
+**Поля (константы):**
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `SmsServiceName` | `public const string` = `"SMS-информирование"` | название услуги каталога, подключение которой включает SMS |
+| `SmsTitle` | `private const string` | заголовок записи журнала (в SMS заголовка нет) |
+| `SmsPrefix` | `private const string` = `"BankServiceHub: "` | префикс текста SMS |
+| `SmsMaxLength` | `private const int` = 160 | предельная длина одного SMS |
+
+**Свойства:** `SmsLengthLimit` (`static int`) — длина лимита для проверок и документации.
+
+**Конструкторы:**
+
+| Конструктор | Назначение |
+| --- | --- |
+| `NotificationService(DbContextOptions<BankDbContext> dbOptions, SessionManager sessions)` | параметры БД и менеджер сессий (push) |
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `NotifyAsync(int userId, NotificationType type, string title, string message)` | `Task<NotificationDto>` | создаёт уведомление канала `InApp`, отправляет push `notification.new`, затем пробует отправить SMS; возвращает DTO для сокета и тестов |
+| `TrySendSmsAsync(int userId, NotificationType type, string message, DateTime createdAt)` | `Task<bool>` | если у клиента подключено «SMS-информирование» (`ClientServiceStatus.Active`) и тип относится к движениям по счёту — пишет запись канала `Sms` с `IsRead = true`; `true`, если запись создана |
+| `IsSmsType(NotificationType type)` (private static) | `bool` | SMS только для `TransferIn`, `Deposit`, `ServiceFee`; решения по заявкам остаются в приложении |
+
+**Особенности:**
+
+- текст SMS усекается до 160 символов и получает префикс банка; заголовок — название услуги;
+- телефон в записи не хранится: журнал «СМС-центра» подставляет `Clients.Phone` при выдаче (`NotificationHandlers`), поэтому смена номера в профиле сразу видна в истории;
+- `IsRead = true` у SMS: непрочитанные считаются только по каналу `InApp`, «Отметить все прочитанными» журнал не меняет;
+- сбой поиска подключения или записи SMS логируется как WARN и не отменяет ни уведомление, ни саму банковскую операцию;
+- отдельного кода аудита у отправки SMS нет: она всегда сопровождает операцию, которая уже аудируется (`TRANSFER`, `DEPOSIT`, `SERVICE_FEE`, `SERVICE_CHARGE`), и не является самостоятельным действием пользователя.
+
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -403,5 +442,6 @@
 | `TransferService` | Server / бизнес-логика | `TransferHandlers`, `AccountHandlers` |
 | `CommissionCalculator` | Shared / бизнес-логика | `TransferService` (списание), `TransferViewModel` (предупреждение до отправки) |
 | `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
+| `NotificationService` | Server / бизнес-логика | `TransferService`, `BillingService`, `ApplicationHandlers` (уведомления и SMS) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

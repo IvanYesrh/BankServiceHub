@@ -76,6 +76,16 @@ public enum AuditResult
     Failure = 2
 }
 
+/// <summary>
+/// Канал доставки уведомления (расширение S16d). InApp — карточка в приложении (по умолчанию),
+/// Sms — отправленное SMS-сообщение, запись журнала «СМС-центр» (не влияет на счётчик непрочитанных).
+/// </summary>
+public enum NotificationChannel
+{
+    InApp = 1,
+    Sms = 2
+}
+
 /// <summary>Тип уведомления пользователю.</summary>
 public enum NotificationType
 {

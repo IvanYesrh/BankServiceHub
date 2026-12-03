@@ -182,6 +182,8 @@ public sealed class EnumRuConverter : IValueConverter
             ApplicationStatus.Rejected => "Отклонена",
             ApplicationType.ConnectService => "Подключение сервиса",
             ApplicationType.OpenAccount => "Открытие счёта",
+            NotificationChannel.InApp => "В приложении",
+            NotificationChannel.Sms => "SMS",
             TransactionType.Transfer => "Перевод",
             TransactionType.Deposit => "Пополнение",
             TransactionType.ServiceFee => "Плата за услугу",

@@ -9,12 +9,23 @@ public class NotificationDto
     public string Message { get; set; } = string.Empty;
     public bool IsRead { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>Канал доставки (S16d): InApp — карточка в приложении, Sms — запись «СМС-центра».</summary>
+    public NotificationChannel Channel { get; set; } = NotificationChannel.InApp;
+
+    /// <summary>Телефон получателя; заполняется только для SMS-сообщений (S16d).</summary>
+    public string? Phone { get; set; }
 }
 
 /// <summary>Запрос списка уведомлений.</summary>
 public class NotificationsQuery : PageRequest
 {
     public bool OnlyUnread { get; set; }
+
+    /// <summary>
+    /// Канал доставки (S16d): не задан — уведомления в приложении (InApp), Sms — журнал «СМС-центра».
+    /// </summary>
+    public NotificationChannel? Channel { get; set; }
 }
 
 /// <summary>Данные push-события session.terminated.</summary>

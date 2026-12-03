@@ -80,6 +80,10 @@
     <pageviews:NotificationsView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type pagevm:SmsCenterViewModel}">
+    <pageviews:SmsCenterView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type pagevm:ClientsViewModel}">
     <pageviews:ClientsView />
   </DataTemplate>

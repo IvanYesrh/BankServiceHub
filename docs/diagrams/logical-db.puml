@@ -110,6 +110,7 @@ entity "Notifications" as Notifications {
   * Title : строка(100)
   * Message : строка(400)
   * IsRead : bool
+  * Channel : NotificationChannel
   * CreatedAt : datetime
 }
 

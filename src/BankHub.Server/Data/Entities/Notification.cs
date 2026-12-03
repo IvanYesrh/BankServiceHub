@@ -20,6 +20,9 @@ public class Notification
 
     public bool IsRead { get; set; }
 
+    /// <summary>Канал доставки (S16d): InApp — карточка в приложении, Sms — отправленное SMS.</summary>
+    public NotificationChannel Channel { get; set; } = NotificationChannel.InApp;
+
     public DateTime CreatedAt { get; set; }
 
     public User User { get; set; } = null!;

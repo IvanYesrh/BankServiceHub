@@ -50,12 +50,13 @@
 | S12e | готов | AccountsViewModel.Export.cs (третья часть страницы «Счета и операции») + кнопка «Экспорт CSV» в AccountsView.xaml — выписка accounts.statement в CSV (UTF-8 с BOM, «;», ru-RU); сборка проверена заказчиком (0 ошибок). P1 закрыт |
 | S13 | готов | ReportsView.xaml(.cs) + ReportsViewModel + CurrencySumRowViewModel, пункт меню «Отчёты» (`IconChart`) четвёртым у Operator, DataTemplate — конец экранов; сборка проверена заказчиком (0 ошибок) |
 | S14a | готов | README.md (развёртывание, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации), docs/test-cases.md (TC1–TC28 с шагами и статусом «Не выполнен»), docs/db-description.md (9 таблиц, связи, ключи, денормализация, соответствие п. 5.1); проверяет человек |
-| S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов, 9 диалогов, тексты сообщений); проверяет человек |
+| S14b | готов | docs/traceability-matrix.md (29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий), docs/class-descriptions.md (9 классов), docs/screens.md (28 экранов: 16 страниц, 9 диалогов, 3 окна, и 3 контрола; тексты сообщений); проверяет человек |
 | S14c | готов | 17 из 17 диаграмм: context, usecase-customer/operator/admin, activity-login/transfer/application, er-conceptual, logical-db, physical-db, classes-server, classes-client, deployment, sequence-request-response, flow-login/transfer/application; структурная проверка 0 замечаний, рендер проверяет человек |
 | S15 | выдан | docs/review.md: методика, объём, соответствие п. 16.4, полнота по ТЗ, автопроверки, расхождения (устранены .whl, BOM, пометка README), отклонения, ограничения, чек-лист приёмки из 8 пунктов; ожидает прогона человеком |
 | S16a | готов | Тарифы: абонентская плата за подключение сервиса — `TransactionType.ServiceFee`, `NotificationType.ServiceFee`, `AuditActions.ServiceFee`, `ApplicationDto.Fee`, `BillingService`; списание в транзакции решения по заявке, уведомление и push баланса после коммита; сборка проверена заказчиком (0 ошибок) |
 | S16b | готов | Ежемесячные начисления: `ClientService.LastChargedAt`/`NextChargeAt`, таблица `ServiceCharges`, `ClientServiceStatus.Suspended`, `AuditActions.ServiceCharge`, `BillingScheduler` (фоновая проверка), команда консоли `charge [force]`, возобновление после пополнения, отчёт «Доходы от услуг»; схема БД меняется → нужен `--recreate-db`; сборка проверена заказчиком (0 ошибок, TC30 не прогонялся) |
-| S16c | выдан | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, секция `Commission` (`Percent`/`MinAmount`/`MaxAmount`), правила комиссии в `sys.ping`, расчёт до отправки и в подтверждении, отдельная операция списания, комиссии в `reports.operations`; схема БД не меняется; сборку и TC31 проверяет человек |
+| S16c | готов | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, секция `Commission` (`Percent`/`MinAmount`/`MaxAmount`), правила комиссии в `sys.ping`, расчёт до отправки и в подтверждении, отдельная операция списания, комиссии в `reports.operations`; схема БД не меняется; сборка проверена заказчиком |
+| S16d | выдан | Канал SMS: `NotificationChannel` (`InApp`/`Sms`), столбец `Notifications.Channel` с индексом `(UserId, Channel, CreatedAt)` и фильтром по каналу в `notifications.*`, `NotificationService.TrySendSmsAsync` (только при активном «SMS-информировании»), страница «СМС-центр», метка канала в «Уведомлениях»; схема БД меняется → нужен `--recreate-db`; сборку и TC32 проверяет человек |
 
 ## Расширение S16 (сверх ТЗ v1.5): доработка предметной области
 
@@ -73,8 +74,8 @@
 | --- | --- | --- | --- |
 | S16a | Тарифы: абонентская плата за первый месяц при подключении сервиса — тип операции `ServiceFee`, тип уведомления `ServiceFee`, код аудита `SERVICE_FEE`, `ApplicationDto.Fee`, `BillingService`, списание в транзакции решения, откат при нехватке средств, отображение платы в карточке заявки и в фильтрах операций | — | готов |
 | S16b | Ежемесячные начисления: поля `ClientService.LastChargedAt` и `NextChargeAt`, таблица `ServiceCharges` (период, сумма, статус), фоновый планировщик сервера, списание раз в месяц, статус `ClientServiceStatus.Suspended` при нехватке средств, отчёт «Доходы от услуг» | S16a | готов |
-| S16c | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, ставка и границы в настройках, отдельная операция списания, предупреждение с расчётом на экране «Перевод» | S16a | выдан |
-| S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | не начат |
+| S16c | Комиссия за перевод: `TransactionType.Commission`, `CommissionCalculator` в Shared, ставка и границы в настройках, отдельная операция списания, предупреждение с расчётом на экране «Перевод» | S16a | готов |
+| S16d | Канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений | — | выдан |
 | S16e | Выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период | — | не начат |
 | S16f | Одноразовые коды: порог суммы в настройках, `OtpCode`, ошибка `OTP_REQUIRED`, диалог ввода кода, выдача кода в «СМС-центре», аудит выдачи и проверки | S16d | не начат |
 | S16g | Проверка клиента (KYC): `Client.Status` (`Pending`/`Verified`), регистрация в статусе «на проверке», ограничение операций до проверки, очередь «Клиенты на проверке», действие `clients.verify` (первое расширение протокола) | — | не начат |
@@ -82,7 +83,7 @@
 | S16i | Автоплатежи: расписание (шаблон, период, следующая дата), исполнение планировщиком S16b, история исполнений | S16b, S16h | не начат |
 | S16j | Виртуальная карта: сущность `Card`, выпуск по заявке, маскированный номер, срок действия, блокировка и разблокировка | S16a | не начат |
 
-Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a и S16b собраны заказчиком, S16c (комиссия за перевод) выдан; следующий по предложению — S16d (канал SMS).
+Порядок S16b–S16j — предложение, а не утверждённый план: заказчик подтверждает каждый следующий подэтап. S16a, S16b и S16c собраны заказчиком без замечаний, S16d (канал SMS) выдан; следующий по предложению — S16e (выписка как документ).
 
 ### S16a. Тарифы: плата за подключение сервиса
 
@@ -190,6 +191,40 @@
 4. Фильтры: «Комиссия» в истории счёта и в журнале операций; в «Отчётах» под таблицей по валютам появилась подпись с комиссиями.
 5. Нехватка средств с учётом комиссии даёт плашку с требуемой суммой и комиссией, баланс не меняется.
 6. `smoke` — 40 действий, код выхода 0 (появился шаг с комиссией), `load 100 30` — без ошибок.
+
+### S16d. Канал SMS и «СМС-центр»
+
+Состав (выполнено):
+
+- `Shared/Enums.cs`: новый `NotificationChannel { InApp = 1, Sms = 2 }` — канал доставки уведомления.
+- `Shared/Dto/Notifications.cs`: `NotificationDto.Channel`, `NotificationDto.Phone` (заполняется только для канала SMS), `NotificationsQuery.Channel` (`null` — канал «в приложении»).
+- `Server/Data/Entities/Notification.cs`: свойство `Channel` с инициализатором `InApp` — существующие места создания уведомлений остаются каналом приложения.
+- `Server/Data/BankDbContext.cs`: `Channel` с `HasDefaultValue(InApp)` и индекс `(UserId, Channel, CreatedAt)` — журнал SMS выбирается по клиенту, каналу и дате.
+- `Server/Services/NotificationService.cs`: `SmsServiceName`, `TrySendSmsAsync` — при активном подключении «SMS-информирования» пишет запись канала `Sms` (телефон не дублируется, `IsRead = true`, префикс «BankServiceHub: », усечение до 160 символов); SMS отправляется только для `TransferIn`, `Deposit`, `ServiceFee`; сбой SMS не отменяет уведомление и операцию.
+- `Server/Handlers/NotificationHandlers.cs`: `notifications.list` фильтрует по каналу (`InApp` по умолчанию) и подставляет `Clients.Phone` для журнала SMS; `notifications.unreadCount` и `notifications.markAllRead` работают только с каналом `InApp`.
+- Клиент: пункт меню «СМС-центр» (`IconMail`) между «Уведомления» и «Профиль», `SmsCenterView` + `SmsCenterViewModel` + `SmsRowViewModel`, `DataTemplate`; метка канала («В приложении» / «SMS») в карточке «Уведомлений», подписи `NotificationChannel` в `EnumRuConverter`.
+- `ProtocolTester`: блок SMS в smoke — журнал пуст без услуги, список приложения не содержит SMS, заявка на «SMS-информирование» и её одобрение, пополнение счёта, затем 2+ записи канала SMS с телефоном из профиля, префиксом и лимитом длины; счётчик непрочитанных SMS не учитывает.
+- Документы: `docs/test-cases.md` (TC32), `docs/screens.md` (страница 6.7 и метка канала, кадр 11), `docs/db-description.md` (столбец `Channel`, второй индекс), `docs/traceability-matrix.md`, `docs/class-descriptions.md` (раздел 12 «NotificationService»), `docs/diagrams/logical-db.puml`, `docs/diagrams/physical-db.puml`, `docs/diagrams/classes-server.puml`, `docs/diagrams/classes-client.puml`, `README.md`.
+
+Правила, которые подэтап вводит:
+
+- SMS — не отдельное уведомление, а дублирование уже созданного: сначала запись канала `InApp` и push, затем (best effort) запись канала `Sms`;
+- SMS отправляются только при активном подключении услуги «SMS-информирование» (`ClientServiceStatus.Active`); приостановленная или отключённая услуга SMS не даёт;
+- телефон в записи не хранится: журнал берёт `Clients.Phone`, поэтому смена номера в профиле сразу видна в истории;
+- записи SMS сразу прочитаны и не входят в счётчик непрочитанных: «Отметить все прочитанными» журнал не меняет;
+- `notifications.list` без параметра `Channel` возвращает только канал «в приложении» — старый клиент и старые проверки видят прежний список;
+- SMS-информирование относится только к движениям по счёту (перевод, пополнение, плата за услугу): решения по заявкам и системные сообщения остаются в приложении;
+- отдельного кода аудита у SMS нет: отправка всегда сопровождает операцию, которая уже аудируется, и не является самостоятельным действием пользователя;
+- доставка в учебной системе считается мгновенной, поэтому статус записи — «Доставлено»; отдельного статуса и повторной отправки нет.
+
+Что проверяет человек по S16d:
+
+1. `dotnet build BankServiceHub.slnx` — 0 ошибок. **Схема БД изменилась: сервер запускается с `--recreate-db`**, иначе первый же `notifications.list` упадёт на отсутствующем столбце `Channel`.
+2. У клиента `ivanov` в меню восемь пунктов, «СМС-центр» — предпоследний; страница открывается пустым состоянием «SMS не отправлялись: услуга «SMS-информирование» не подключена…».
+3. Подать заявку на «SMS-информирование», одобрить её оператором: в «Уведомлениях» появляется «Плата за услугу» с меткой «В приложении», в «СМС-центре» — запись «Плата за услугу» с телефоном `+375291234567`, статусом «Доставлено» и счётчиком «Отправлено SMS: 1».
+4. Пополнение счёта оператором добавляет в журнал запись «Пополнение счёта»; счётчик непрочитанных учитывает только уведомления приложения; «Отметить все прочитанными» журнал не меняет.
+5. Отключить услугу: подпись меняется на «не подключена», прежние записи остаются, новые SMS не появляются.
+6. `smoke` — код выхода 0 (появился блок SMS), `load 100 30` — без ошибок.
 
 ## Выданные файлы
 
@@ -424,6 +459,11 @@
 - src/BankHub.Client/ViewModels/Pages/AccountsViewModel.Export.cs (S12e; экспорт выписки в CSV — третья часть AccountsViewModel)
 - src/BankHub.Client/ViewModels/Pages/ReportsViewModel.cs (S13; отчёты оператора: период, заявки, операции)
 - src/BankHub.Client/ViewModels/Pages/CurrencySumRowViewModel.cs (S13; строка таблицы по валютам)
+- src/BankHub.Client/ViewModels/Pages/SmsCenterViewModel.cs (S16d; «СМС-центр»: журнал SMS и состояние услуги)
+- src/BankHub.Client/ViewModels/Pages/SmsRowViewModel.cs (S16d; строка журнала SMS)
+- src/BankHub.Client/Views/Pages/SmsCenterView.xaml (S16d)
+- src/BankHub.Client/Views/Pages/SmsCenterView.xaml.cs (S16d)
+- src/BankHub.ProtocolTester/SmokeSteps.Sms.cs (S16d; блок smoke-проверок канала SMS)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml (S13)
 - src/BankHub.Client/Views/Pages/ReportsView.xaml.cs (S13)
 - README.md (S14a; развёртывание по п. 15 ТЗ, демо-данные, консоль сервера, ProtocolTester, сценарий демонстрации)
@@ -431,7 +471,7 @@
 - docs/db-description.md (S14a; описание схемы БД, связей, ключей и денормализации)
 - docs/traceability-matrix.md (S14b; 29 пожеланий, 20 функций, 29 требований, 39 ВИ, 40 действий, 5 push-событий, НФТ, пробелы покрытия)
 - docs/class-descriptions.md (S14b; 9 классов сетевого ядра: поля, свойства, конструкторы, методы)
-- docs/screens.md (S14b; 28 экранов, 9 диалогов, тексты сообщений, 16 кадров для руководства)
+- docs/screens.md (S14b; 28 экранов: 16 страниц, 9 диалогов, 3 окна, и 3 контрола; 16 кадров для руководства; в S16d добавлена страница «СМС-центр»)
 - docs/diagrams/context.puml (S14c; контекст: три роли, WPF-клиент, TCP-сервер, ProtocolTester, Shared, БД)
 - docs/diagrams/usecase-customer.puml (S14c; ВИ-1…ВИ-18, ВИ-39)
 - docs/diagrams/usecase-operator.puml (S14c; ВИ-2…ВИ-4, ВИ-19…ВИ-30, ВИ-39)
@@ -443,7 +483,7 @@
 - docs/diagrams/logical-db.puml (S14c; логическая модель: атрибуты, типы, PK/FK/UNIQUE, M:N через ClientServices)
 - docs/diagrams/physical-db.puml (S14c; физическая модель: типы SQL Server, CHECK, индексы, правила удаления)
 - docs/diagrams/classes-server.puml (S14c; 45 объявлений: сеть, обработчики, сервисы, данные, конфигурация)
-- docs/diagrams/classes-client.puml (S14c; 47 объявлений: App/AppState, сеть, инфраструктура MVVM, страницы, строки и диалоги)
+- docs/diagrams/classes-client.puml (S14c; 50 объявлений: App/AppState, сеть, инфраструктура MVVM, страницы, строки и диалоги; в S16d добавлены SmsCenterViewModel, SmsRowViewModel и NotificationRowViewModel)
 - docs/diagrams/deployment.puml (S14c; узлы клиента, сервера и СУБД, TCP 5050, брандмауэр)
 - docs/diagrams/sequence-request-response.puml (S14c; вход, запрос с токеном, push вне запроса, завершение сессии)
 - docs/diagrams/flow-login.puml (S14c; блок-схема входа с циклом повтора)
@@ -504,7 +544,7 @@ Server (S3a):
 
 Server (S3b):
 - Services/AuditService.Context.cs (вторая часть `sealed partial class AuditService`): `Task WriteAsync(RequestContext ctx, string action, string? entity = null, string? entityId = null, string? details = null, AuditResult result = AuditResult.Success)` — UserId и Login берутся из `ctx.Session` (для анонимных запросов null), IP — из `ctx.Ip`
-- Services/NotificationService (sealed): `NotificationService(DbContextOptions<BankDbContext> dbOptions, SessionManager sessions)`; `Task<NotificationDto> NotifyAsync(int userId, NotificationType type, string title, string message)` — сохраняет уведомление своим контекстом, затем push notification.new владельцу (если он в сети); заголовок усекается до 100, текст до 400 символов
+- Services/NotificationService (sealed): `const string SmsServiceName = "SMS-информирование"`, `static int SmsLengthLimit`; `NotificationService(DbContextOptions<BankDbContext> dbOptions, SessionManager sessions)`; `Task<NotificationDto> NotifyAsync(int userId, NotificationType type, string title, string message)` — сохраняет уведомление канала `InApp` своим контекстом, затем push notification.new владельцу (если он в сети) и попытку SMS; заголовок усекается до 100, текст до 400 символов; `Task<bool> TrySendSmsAsync(int userId, NotificationType type, string message, DateTime createdAt)` (S16d) — при активном подключении «SMS-информирования» и типе `TransferIn`/`Deposit`/`ServiceFee` пишет запись канала `Sms` (`IsRead = true`, префикс «BankServiceHub: », до 160 символов); ошибка логируется как WARN и не влияет на уведомление
 - Services/BillingService (sealed, расширения S16a и S16b): `BillingService(ServerServices services)`; `Task<FeeCharge?> ChargeOnConnectAsync(BankDbContext db, Application application, Service service, ClientService connection, int operatorUserId, DateTime now)` — списание платы за первый месяц в открытой транзакции решения и запись `ServiceCharge`/`Paid`, `ApiException(Conflict)` при отсутствии счёта в BYN, `ApiException(InsufficientFunds)` при нехватке средств; `Task PublishChargeAsync(Session session, string ip, int clientUserId, FeeCharge charge)` — аудит `SERVICE_FEE`, уведомление `ServiceFee` и push `balance.changed`; `Task<ChargeRunResult> ChargeDueAsync(bool force, CancellationToken ct = default)` — прогон начислений по сроку (или принудительно); `Task<int> TryResumeAfterDepositAsync(int clientId, CancellationToken ct = default)` — возобновление приостановленных сервисов после пополнения; вложенные записи `FeeCharge(BankTransaction Transaction, int AccountId, string AccountNumber, decimal BalanceAfter)` и `ChargeRunResult(int Processed, int Charged, int Suspended, decimal Total)`
 - Commission/CommissionCalculator (static, namespace BankHub.Shared, S16c): `decimal Calculate(decimal amount, decimal percent, decimal min, decimal max)` — процент от суммы с округлением до копеек и границами; `decimal TotalDebit(decimal amount, decimal commission)`; `string Describe(decimal percent, decimal min, decimal max)` — правило для интерфейса
 - Services/BillingScheduler (sealed, S16b): `BillingScheduler(ServerServices services)`; `Task RunAsync(CancellationToken ct)` — `PeriodicTimer` с интервалом `Billing:CheckIntervalSeconds`, вызывает `ChargeDueAsync(false, ct)`; ошибка отдельной проверки логируется, цикл продолжается
@@ -532,7 +572,7 @@ Server (S4c; namespace BankHub.Server.Handlers):
 - Handlers/TransactionMapper (internal static): `IQueryable<BankTransaction> WithDetails(BankDbContext db)` (AsNoTracking + счета, владельцы, инициатор); `IQueryable<BankTransaction> ApplyFilters(IQueryable<BankTransaction> query, DateTime? from, DateTime? to, TransactionType? type, TransactionStatus? status)`; `DateTime DayStartUtc(DateTime date)`; `TransactionDto ToDto(BankTransaction t, int? viewerClientId, int viewerUserId, int? accountId)` — `viewerClientId = null` означает полные имена (для `operations.list`, S5b); `accountId` заполняет Direction и BalanceAfter
 
 Server (S4d; namespace BankHub.Server.Handlers):
-- Handlers/NotificationHandlers (sealed, IHandlerGroup): `NotificationHandlers(ServerServices s)`; регистрирует `notifications.list` → `PagedResult<NotificationDto>`, `notifications.unreadCount` → `int`, `notifications.markRead`, `notifications.markAllRead` (все — Customer)
+- Handlers/NotificationHandlers (sealed, IHandlerGroup): `NotificationHandlers(ServerServices s)`; регистрирует `notifications.list` → `PagedResult<NotificationDto>`, `notifications.unreadCount` → `int`, `notifications.markRead`, `notifications.markAllRead` (все — Customer). С S16d `notifications.list` фильтрует по `NotificationsQuery.Channel` (`null` — `InApp`) и подставляет `Clients.Phone` записям канала `Sms`; `notifications.unreadCount` и `notifications.markAllRead` работают только с каналом `InApp`
 - Handlers/ServiceHandlers (sealed, IHandlerGroup): `ServiceHandlers(ServerServices s)`; регистрирует `services.list` (все роли) → `List<ServiceDto>`, `services.my`, `services.disconnect` (Customer), `services.save` (Administrator) → `ServiceDto`; `internal static ServiceDto ToServiceDto(Service service, bool isConnected = false, bool hasPendingApplication = false)`; `internal static ClientServiceDto ToClientServiceDto(ClientService connection)` (подключение с загруженным `Service`; будет использоваться в `clients.get`, S5b)
 
 Server (S5a; namespace BankHub.Server.Handlers):
@@ -679,7 +719,7 @@ Client (S11b; «Журнал аудита» администратора; ViewMo
 
 Client (S12a; «Уведомления» клиента; ViewModels — namespace BankHub.Client.ViewModels.Pages, Views — .Views.Pages):
 - NotificationsViewModel (sealed : PageViewModel): `const string MenuTitle` = «Уведомления»; `ObservableCollection<NotificationRowViewModel> Items`, `PagerViewModel Pager` (размер 20), `bool OnlyUnread` (переключатель «Только непрочитанные»: сброс пагинатора и перезагрузка), `string EmptyText` (текст пустого состояния зависит от фильтра), `bool HasItems`/`HasUnread` (последнее — «есть непрочитанные у клиента», гасит кнопку «Отметить все прочитанными»); команды `MarkReadCommand` (параметр — строка; прочитанные игнорируются) и `MarkAllReadCommand`; `LoadAsync()` — первая страница + подписка на `notification.new`, `OnLeave()` — отписка; число непрочитанных перезапрашивается (`notifications.unreadCount`) после загрузки и отметок и записывается в `ShellViewModel.Current.UnreadCount` (счётчики меню и колокольчика); push добавляет карточку в начало первой страницы (+1 к `Pager.TotalCount`), тост показывает `ShellViewModel`
-- NotificationRowViewModel (sealed : ViewModelBase): `NotificationRowViewModel(NotificationDto notification)`; `int Id`, `NotificationType Type`, `string Title`/`Message`, `string CreatedText` (`LocalDateConverter.Format`), `string Icon` (глиф по типу: ApplicationStatus → `IconDocument`, TransferIn → `IconSend`, Deposit → `IconBank`, System → `IconBell`), `bool IsRead`/`HasUnread` (инверсный), `void MarkRead()` — локальная отметка после notifications.markRead
+- NotificationRowViewModel (sealed : ViewModelBase): `NotificationRowViewModel(NotificationDto notification)`; `int Id`, `NotificationType Type`, `NotificationChannel Channel`, `string ChannelText` («В приложении»/«SMS», S16d), `string Title`/`Message`, `string CreatedText` (`LocalDateConverter.Format`), `string Icon` (глиф по типу: ApplicationStatus → `IconDocument`, TransferIn → `IconSend`, Deposit → `IconBank`, System → `IconBell`), `bool IsRead`/`HasUnread` (инверсный), `void MarkRead()` — локальная отметка после notifications.markRead
 - NotificationsView (public partial : UserControl; `x:Class` = `BankHub.Client.Views.Pages.NotificationsView`): панель (CheckBox «Только непрочитанные», кнопка «Отметить все прочитанными»), `ItemsControl` карточек-кнопок (стиль `NotificationCard` в ресурсах страницы: глиф в круге, заголовок — полужирный у непрочитанных, текст, дата, точка непрочитанного, подсветка `PrimaryLightBrush`, при наведении `MutedBgBrush`), пустое состояние, `PagerControl`. Код формы — только `InitializeComponent()`
 
 Client (S12b; «Операции» оператора; ViewModels — namespace BankHub.Client.ViewModels.Pages, Views — .Views.Pages):
@@ -712,7 +752,7 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 Документация S14b (P2, тексты без кода):
 - `docs/traceability-matrix.md` — 6 разделов: пожелания Ж-1…Ж-29, матрица «Ж → Ф → ФТ → ВИ → действия → ТК», обратная трассировка ВИ-1…ВИ-39 с подэтапами, покрытие 40 действий и 5 push-событий, НФТ п. 12, пробелы покрытия
 - `docs/class-descriptions.md` — Frame, FrameCodec, Session, SessionManager, ClientConnection, Dispatcher, TransferService, NetworkClient, ApiClient: назначение, таблицы членов, исключения, особенности, сводка «класс → слой → где используется»
-- `docs/screens.md` — схема навигации, таблица 28 экранов, разбор по экранам (элементы, действия, сообщения), диалоги, потеря соединения, тексты ошибок по кодам, 16 кадров для руководства
+- `docs/screens.md` — схема навигации, таблица экранов (16 страниц, 9 диалогов, 3 окна и 3 контрола), разбор по экранам (элементы, действия, сообщения), диалоги, потеря соединения, тексты ошибок по кодам, 16 кадров для руководства
 
 Диаграммы S14c (P2; частично, выдаются порциями):
 - `context.puml` — контекстная диаграмма (актёры, компоненты, БД, примечания о TLS и push)
@@ -1076,6 +1116,12 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S16c: проверка средств идёт по «сумма + комиссия», а суточный лимит учитывает только сумму перевода: лимит по п. 8.3 ТЗ относится к переводам, комиссия — плата банку. Правило зафиксировано в `STATE.md` и `docs/class-descriptions.md`.
 - S16c: границы комиссии задаются в валюте перевода, потому что курсов в системе нет; в `appsettings.json` это `Commission:MinAmount`/`MaxAmount` без привязки к валюте.
 - S16c: отклонённый перевод не облагается комиссией (операция `Commission` создаётся только после успешной проверки средств), поэтому у отклонённых строк сумма в истории равна сумме перевода.
+- S16d: расширение сверх ТЗ v1.5 — канал SMS. Отдельного действия протокола не появилось: `notifications.list` получил параметр `Channel`, потому что журнал SMS — тот же список уведомлений, отфильтрованный по каналу. Счётчик действий остаётся 40, но схема БД меняется (столбец `Notifications.Channel`), поэтому после обновления обязателен `--recreate-db`.
+- S16d: SMS не хранятся отдельной сущностью, а пишутся в `Notifications` с `Channel = Sms`: один список, один формат даты и одна страница «Уведомления» для приложения; «СМС-центр» — фильтр по каналу. Отдельная таблица `SmsMessages` дублировала бы поля и требовала бы второго обработчика списка.
+- S16d: записи SMS создаются сразу прочитанными, и счётчик непрочитанных считается только по каналу `InApp`. SMS нельзя «прочитать» в интерфейсе, а смешивание двух каналов в одном счётчике сбивало бы колокольчик и бейдж меню.
+- S16d: телефон в записи SMS не сохраняется, а подставляется из `Clients.Phone` при выдаче журнала: справочник номеров один, денормализации нет. Побочный эффект (после смены номера старые записи выглядят с новым номером) зафиксирован в «Известных проблемах».
+- S16d: отправка SMS не получила отдельного кода аудита. Она не является самостоятельным действием пользователя и всегда сопровождает уже аудируемую операцию (`TRANSFER`, `DEPOSIT`, `SERVICE_FEE`, `SERVICE_CHARGE`), поэтому число кодов остаётся 30, а факт SMS виден в журнале «СМС-центра».
+- S16d: SMS отправляются только для движений по счёту (`TransferIn`, `Deposit`, `ServiceFee`) — так решает правило «SMS-информирование о каждом движении средств» из описания услуги; решения по заявкам и системные сообщения остаются в приложении.
 - S16b: расширение сверх ТЗ v1.5 — ежемесячные начисления за сервисы. Схема БД меняется (новая таблица `ServiceCharges`, столбцы `LastChargedAt`/`NextChargeAt`), поэтому после обновления обязателен запуск с `--recreate-db`; миграций в проекте нет (`EnsureCreatedAsync`). Новых действий протокола нет: сроки проверяет планировщик сервера, ручной прогон — команда консоли `charge`, отчёт «Доходы от услуг» встроен в существующий `reports.operations` (`Services` и `FeesCount`/`FeesSum`). Счётчик «40 действий» и таблица п. 7 ТЗ не меняются.
 - S16b: статус подключения «приостановлен» введён вместо удаления подключения при неоплате: клиент видит задолженность и дату следующей попытки, история подключения сохраняется, отключить сервис можно и из этого статуса. Повторная заявка на приостановленный сервис отклоняется, чтобы долг не рос вторым подключением.
 - S16b: начисление выполняется отдельной транзакцией на каждое подключение (а не одной общей): сбой по одному клиенту не блокирует остальные, а параллельный прогон (планировщик и ручная команда `charge`) разрешается `DbUpdateConcurrencyException`, которая трактуется как «пропустить это подключение».
@@ -1245,15 +1291,22 @@ Client (S13; «Отчёты» оператора; ViewModels — namespace BankH
 - S16c: правила комиссии приходят клиенту в `sys.ping`; если сервер старее клиента (поля не пришли), клиент показывает «Комиссия за перевод не взимается» и не блокирует отправку — фактическую сумму всё равно считает сервер и возвращает в `TransactionDto.Commission`.
 - S16c: комиссия не учитывается в суточном лимите и не имеет отдельного счёта доходов банка: в отчёте она выводится подписью под таблицей по валютам, а не отдельной таблицей.
 - S16c: переводы в USD/EUR облагаются комиссией в той же валюте с теми же числами границ, что и BYN (0,50 и 50,00 USD) — следствие отсутствия курсов, описано в `README.md`.
+- S16d: сборка и TC32 в среде генерации не проверялись (.NET SDK нет). Схема БД изменилась (столбец `Notifications.Channel`), поэтому запуск без `--recreate-db` даст ошибку на первом `notifications.list`.
+- S16d: у `ivanov` в демо-данных «SMS-информирование» не подключено — это сделано намеренно, чтобы правило «SMS только при подключённой услуге» было видно с первого экрана; журнал наполняется после одобрения заявки (демо-шаг 9 `README.md`, TC32).
+- S16d: журнал «СМС-центра» не пагинируется — показываются последние 50 записей; для учебного объёма этого достаточно, при необходимости добавить `PagerViewModel`.
+- S16d: страница «СМС-центр» обновляется кнопкой «Обновить», без автообновления по push: `notification.new` уходит раньше записи SMS (сначала уведомление приложения, потом сообщение), поэтому автоперезагрузка по push иногда показывала бы журнал без новой записи.
+- S16d: доставка SMS имитируется мгновенной (статус всегда «Доставлено»), истории статусов и повторной отправки нет; телефон в записи не хранится — журнал показывает текущий номер из профиля, поэтому после смены номера старые записи выглядят так, будто SMS уходили на новый номер.
+- S16d: SMS-записи не аудируются отдельным кодом (сопровождают уже аудируемую операцию), поэтому число кодов аудита осталось 30.
+- S16d: исходящий перевод SMS не сопровождает: сервер по п. 10.4 ТЗ не создаёт уведомление отправителю (он видит результат операции на экране), поэтому SMS приходят на входящие переводы, пополнения и списания платы.
 - S16a: сборка и сценарий TC29 в среде генерации не проверялись (.NET SDK нет). Проверить человеку пункты «Что проверяет человек по S16a» в разделе «Расширение S16».
 - S3a–S3d: сборка и запуск проверены заказчиком, замечаний нет.
 
 ## Следующий шаг
 
-Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении) и S16b (ежемесячные начисления, задолженность, отчёт о доходах) собраны заказчиком без замечаний, S16c (комиссия за перевод) выдан и ожидает проверки человеком.
+Подэтапы S0–S15 выданы; расширение S16: S16a (тарифы при подключении), S16b (ежемесячные начисления, задолженность, отчёт о доходах) и S16c (комиссия за перевод) собраны заказчиком без замечаний, S16d (канал SMS и «СМС-центр») выдан и ожидает проверки человеком.
 
 Вне подэтапов по запросу заказчика выполнена оценка пригодности проекта для курсовой записки по методичкам кафедры (папка `Методички/` ветки `arena-main`, 10 файлов: PDF 2016 г., наброски к введению и первой главе, этапы 1–2 проектирования БД, образцы описания класса и логической схемы, `ПЗ_Пример.docx`, бланк задания) — `docs/coursework-fit.md`. Вывод: приложение как объект описания готово (техническая часть ~85–90 %), текст записки — нет (документальная часть ~40–50 %). Отсутствуют: обзор аналогов, экономическое обоснование, ER-модель в нотации Чена, протокол прогона TC1–TC28, скриншоты, листинги, вёрстка по ГОСТ. Требования расходятся: PDF 2016 г. — три главы без экономики, наброски кафедры и `ПЗ_Пример.docx` — четыре главы с экономикой; в оценке принят второй вариант, он соответствует п. 1 ТЗ. Код и ТЗ не менялись.
 
-По расширению S16 следующий по предложению подэтап — S16d (канал SMS: `Notification.Channel` (`InApp`, `Sms`), проверка подключённого «SMS-информирования», «СМС-центр» со списком отправлений, признак канала в списке уведомлений). Его состав подтверждает заказчик: порядок S16d–S16j в разделе «Расширение S16» — предложение.
+По расширению S16 следующий по предложению подэтап — S16e (выписка как документ: `StatementDto` с остатком на начало, оборотами и остатком на конец, итоги на экране, экспорт CSV и HTML за период). Его состав подтверждает заказчик: порядок S16e–S16j в разделе «Расширение S16» — предложение. S16f (одноразовые коды) опирается на S16d: код выдаётся записью в «СМС-центре».
 
-Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ), TC29 (S16a), TC30 (S16b) и TC31 (S16c) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.
+Осталось человеку (п. 16.4 ТЗ и раздел 7 `docs/review.md`): (1) `dotnet build BankServiceHub.slnx`; (2) запуск сервера с `--recreate-db`; (3) `smoke` в ProtocolTester (40 действий, код выхода 0); (4) прогон TC1–TC28 (п. 13 ТЗ), TC29 (S16a), TC30 (S16b), TC31 (S16c) и TC32 (S16d) с заполнением статусов в `docs/test-cases.md`; (5) `load 100 30` и `stats`; (6) рендер 17 диаграмм из `docs/diagrams/`; (7) 16 скриншотов по `docs/screens.md`; (8) сценарий демонстрации из `README.md`. По результатам подэтапы S13–S15 переводятся в «готов», найденные дефекты оформляются как замечания к соответствующим подэтапам.

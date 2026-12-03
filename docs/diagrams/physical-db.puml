@@ -110,6 +110,7 @@ entity "Notifications" as Notifications {
   * Title : nvarchar(100) NOT NULL
   * Message : nvarchar(400) NOT NULL
   * IsRead : bit NOT NULL DEFAULT 0
+  * Channel : int NOT NULL DEFAULT 1
   * CreatedAt : datetime2 NOT NULL
 }
 
@@ -196,6 +197,7 @@ end note
 
 note right of Notifications
   IX (UserId, IsRead)
+  IX (UserId, Channel, CreatedAt)
 end note
 
 note right of AuditLogs

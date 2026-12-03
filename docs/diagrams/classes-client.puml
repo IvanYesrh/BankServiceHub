@@ -144,6 +144,14 @@ package "Страницы клиента" {
   class ServicesViewModel
   class MyApplicationsViewModel
   class NotificationsViewModel
+  class SmsCenterViewModel {
+    + Items : ObservableCollection<SmsRowViewModel>
+    + HintText : string
+    + TotalText : string
+    + EmptyText : string
+    + IsServiceConnected : bool
+    + RefreshCommand : ICommand
+  }
   class ProfileViewModel
 }
 
@@ -170,6 +178,18 @@ package "Строки таблиц и диалоги" {
   class OperationJournalRowViewModel
   class CountRowViewModel
   class CurrencySumRowViewModel
+  class NotificationRowViewModel {
+    + Channel : NotificationChannel
+    + ChannelText : string
+    + IsRead : bool
+    + MarkRead()
+  }
+  class SmsRowViewModel {
+    + Phone : string
+    + EventText : string
+    + Message : string
+    + StatusText : string
+  }
   class ConnectServiceDialogViewModel
   class OpenAccountDialogViewModel
   class DepositDialogViewModel
@@ -200,6 +220,7 @@ PageViewModel <|-- TransferViewModel
 PageViewModel <|-- ServicesViewModel
 PageViewModel <|-- MyApplicationsViewModel
 PageViewModel <|-- NotificationsViewModel
+PageViewModel <|-- SmsCenterViewModel
 PageViewModel <|-- ProfileViewModel
 PageViewModel <|-- QueueViewModel
 PageViewModel <|-- ClientsViewModel
@@ -215,6 +236,9 @@ TransferViewModel --> ApiClient
 ServicesViewModel --> ApiClient
 MyApplicationsViewModel --> ApiClient
 NotificationsViewModel --> ApiClient
+SmsCenterViewModel --> ApiClient
+SmsCenterViewModel --> SmsRowViewModel
+NotificationsViewModel --> NotificationRowViewModel
 ProfileViewModel --> ApiClient
 QueueViewModel --> ApiClient
 ClientsViewModel --> ApiClient

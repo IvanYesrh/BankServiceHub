@@ -126,7 +126,10 @@ public class BankDbContext : DbContext
         modelBuilder.Entity<Notification>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.IsRead });
+            // Журнал «СМС-центра» выбирает записи по каналу и дате (расширение S16d)
+            e.HasIndex(x => new { x.UserId, x.Channel, x.CreatedAt });
             e.Property(x => x.IsRead).HasDefaultValue(false);
+            e.Property(x => x.Channel).HasDefaultValue(NotificationChannel.InApp);
             e.HasOne(x => x.User).WithMany(u => u.Notifications)
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });

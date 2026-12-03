@@ -171,7 +171,9 @@ package "BankHub.Server.Services" {
     + WriteAsync(userId, login, action, entity, entityId, details, result, ip)
   }
   class NotificationService {
+    + {static} SmsServiceName : string
     + NotifyAsync(userId, type, title, message)
+    + TrySendSmsAsync(userId, type, message, createdAt) : Task<bool>
   }
   class PasswordHasher <<static>> {
     + {static} Hash(password) : string
@@ -199,7 +201,10 @@ package "BankHub.Server.Data" {
   class Account
   class Application
   class BankTransaction
-  class Notification
+  class Notification {
+    + Channel : NotificationChannel
+    + IsRead : bool
+  }
   class AuditLog
   class Service
   class ClientService
