@@ -1,4 +1,7 @@
-﻿namespace BankHub.Client.ViewModels.Pages;
+﻿using System.Globalization;
+using BankHub.Client.Infrastructure;
+
+namespace BankHub.Client.ViewModels.Pages;
 
 /// <summary>
 /// Часть 2 страницы «Перевод»: поля ввода (номер получателя, сумма, назначение) и ошибки под ними,
@@ -25,7 +28,14 @@ public sealed partial class TransferViewModel
     public string AmountText
     {
         get => _amountText;
-        set => SetProperty(ref _amountText, value ?? string.Empty);
+        set
+        {
+            if (SetProperty(ref _amountText, value ?? string.Empty))
+            {
+                // Комиссия пересчитывается на лету: пользователь видит итог до подтверждения (S16c)
+                RefreshCommissionPreview();
+            }
+        }
     }
 
     /// <summary>Назначение платежа (необязательно, до 140 символов).</summary>
@@ -82,6 +92,20 @@ public sealed partial class TransferViewModel
         {
             OnPropertyChanged(hasName);
         }
+    }
+
+    // Разбор введённой суммы тем же конвертером, что и при отправке формы
+    private bool TryParseAmount(out decimal amount)
+    {
+        amount = 0m;
+        var parsed = MoneyConverter.Instance.ConvertBack(_amountText, typeof(decimal), null, CultureInfo.InvariantCulture);
+        if (parsed is not decimal value || value <= 0m)
+        {
+            return false;
+        }
+
+        amount = value;
+        return true;
     }
 
     private void ClearErrors()

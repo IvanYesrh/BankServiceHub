@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using BankHub.Client.Infrastructure;
+using BankHub.Shared;
 using BankHub.Shared.Dto;
 using BankHub.Shared.Protocol;
 
@@ -26,6 +27,15 @@ public sealed partial class TransferViewModel : PageViewModel
     private string _completedAmountText = string.Empty;
     private string _completedRecipientText = string.Empty;
     private string _completedBalanceText = string.Empty;
+    private string _completedCommissionText = string.Empty;
+
+    // Правила комиссии, полученные от сервера в sys.ping (S16c); 0 — комиссии нет
+    private decimal _commissionPercent;
+    private decimal _commissionMin;
+    private decimal _commissionMax;
+    private string _commissionText = string.Empty;
+    private string _totalText = string.Empty;
+    private bool _hasCommission;
 
     /// <summary>Создаёт страницу перевода; счета загружаются при открытии.</summary>
     public TransferViewModel()
@@ -59,6 +69,7 @@ public sealed partial class TransferViewModel : PageViewModel
 
             RefreshTargets();
             NotifyAccountFields();
+            RefreshCommissionPreview();
         }
     }
 
@@ -82,6 +93,7 @@ public sealed partial class TransferViewModel : PageViewModel
 
             OnPropertyChanged(nameof(IsExternalTransfer));
             ClearErrors();
+            RefreshCommissionPreview();
         }
     }
 
@@ -109,6 +121,42 @@ public sealed partial class TransferViewModel : PageViewModel
 
     /// <summary>Есть ли счета той же валюты для перевода между своими (иначе показывается подсказка).</summary>
     public bool HasTargetAccounts => TargetAccounts.Count > 0;
+
+    /// <summary>Правило комиссии из настроек сервера (S16c): «Комиссия 1 % от суммы, но не менее 0,50…».</summary>
+    public string CommissionHintText =>
+        $"{CommissionCalculator.Describe(_commissionPercent, _commissionMin, _commissionMax)} · "
+        + "перевод между своими счетами — без комиссии";
+
+    /// <summary>Предупреждение до отправки: «Комиссия: 1,00 BYN» (только для перевода другому клиенту).</summary>
+    public string CommissionText
+    {
+        get => _commissionText;
+        private set => SetProperty(ref _commissionText, value);
+    }
+
+    /// <summary>Предупреждение до отправки: «Итого к списанию: 101,00 BYN».</summary>
+    public string TotalText
+    {
+        get => _totalText;
+        private set => SetProperty(ref _totalText, value);
+    }
+
+    /// <summary>Показывать ли блок с комиссией: перевод другому клиенту с ненулевой комиссией.</summary>
+    public bool HasCommission
+    {
+        get => _hasCommission;
+        private set => SetProperty(ref _hasCommission, value);
+    }
+
+    /// <summary>Комиссия в панели успеха; пусто, если комиссии не было.</summary>
+    public string CompletedCommissionText
+    {
+        get => _completedCommissionText;
+        private set => SetProperty(ref _completedCommissionText, value);
+    }
+
+    /// <summary>Показывать ли строку комиссии в панели успеха.</summary>
+    public bool HasCompletedCommission => !string.IsNullOrEmpty(_completedCommissionText);
 
     /// <summary>Перевод выполнен: форма заменяется панелью успеха.</summary>
     public bool IsCompleted
@@ -169,6 +217,7 @@ public sealed partial class TransferViewModel : PageViewModel
         IsBusy = true;
         try
         {
+            await LoadCommissionRulesAsync();
             await LoadAccountsAsync();
         }
         catch (ApiException ex)
@@ -249,5 +298,54 @@ public sealed partial class TransferViewModel : PageViewModel
         OnPropertyChanged(nameof(CurrencyText));
         OnPropertyChanged(nameof(AvailableText));
         OnPropertyChanged(nameof(CanSubmit));
+    }
+
+    // Правила комиссии приходят в sys.ping: клиент считает ту же комиссию, что спишет сервер
+    private async Task LoadCommissionRulesAsync()
+    {
+        try
+        {
+            var ping = await AppState.Api.SysPingAsync();
+            _commissionPercent = ping.CommissionPercent;
+            _commissionMin = ping.CommissionMin;
+            _commissionMax = ping.CommissionMax;
+        }
+        catch (ApiException)
+        {
+            // Без правил комиссия не показывается: сумму всё равно спишет сервер и вернёт в результате
+            _commissionPercent = 0m;
+            _commissionMin = 0m;
+            _commissionMax = 0m;
+        }
+
+        OnPropertyChanged(nameof(CommissionHintText));
+        RefreshCommissionPreview();
+    }
+
+    // Комиссия для суммы и выбранного счёта: 0 для перевода между своими счетами
+    private decimal CommissionFor(decimal amount)
+    {
+        return _isOwnTransfer || _selectedAccount is null
+            ? 0m
+            : CommissionCalculator.Calculate(amount, _commissionPercent, _commissionMin, _commissionMax);
+    }
+
+    // Предупреждение с расчётом обновляется при смене суммы, счёта и вкладки
+    private void RefreshCommissionPreview()
+    {
+        var currency = _selectedAccount?.Currency;
+
+        if (!_isOwnTransfer && currency is not null && TryParseAmount(out var amount))
+        {
+            var commission = CommissionFor(amount);
+            HasCommission = commission > 0m;
+            CommissionText = $"Комиссия: {MoneyConverter.Format(commission, currency)}";
+            TotalText = $"Итого к списанию: {MoneyConverter.Format(amount + commission, currency)}";
+            return;
+        }
+
+        HasCommission = false;
+        CommissionText = string.Empty;
+        TotalText = string.Empty;
     }
 }

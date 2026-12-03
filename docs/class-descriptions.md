@@ -1,6 +1,6 @@
 # Описание ключевых классов
 
-Документ описывает десять классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
+Документ описывает одиннадцать классов, определяющих работу сетевого ядра: протокол (`Frame`, `FrameCodec`), серверную обработку соединений и сессий (`Session`, `SessionManager`, `ClientConnection`, `Dispatcher`), денежные операции (`TransferService`), расчёты с клиентами за сервисы (`BillingService`, расширения S16a и S16b), комиссию за перевод (`CommissionCalculator`, расширение S16c) и клиентскую сетевую часть (`NetworkClient`, `ApiClient`). Для каждого класса указаны назначение, поля, свойства, конструкторы и методы.
 
 Общие соглашения проекта: пространства имён повторяют папки, классы `sealed`, XML-документация и сообщения на русском, даты — UTC, асинхронные методы завершаются `Async` и принимают `CancellationToken` последним параметром (где он нужен).
 
@@ -215,7 +215,8 @@
 | `DefaultDepositPurpose` | `private const string` = «Пополнение счёта» | назначение пополнения |
 | `ConflictMessage` | `private const string` | текст ошибки `CONFLICT`, если все попытки исчерпаны |
 | `Ru` | `private static readonly CultureInfo` | `ru-RU` для форматирования сумм |
-| `_s` | `ServerServices` | доступ к БД, аудиту, уведомлениям, сессиям |
+| `_s` | `ServerServices` | доступ к БД, аудиту, уведомлениям, сессиям, настройкам (в том числе секция `Commission`, S16c) |
+| `_billing` | `BillingService` | возобновление сервисов после пополнения (S16b) |
 
 **Конструктор:** `TransferService(ServerServices services)`.
 
@@ -223,7 +224,7 @@
 
 | Метод | Возвращает | Назначение |
 | --- | --- | --- |
-| `TransferAsync(Session session, TransferRequest request, string ip)` | `Task<TransactionDto>` | перевод: валидация суммы, номера счёта и назначения; проверка владельца и существования счетов; запрет перевода на тот же счёт; проверка совпадения валют; в транзакции — проверка остатка и суточного лимита, изменение балансов, запись `BankTransaction`, коммит; затем аудит, push и DTO |
+| `TransferAsync(Session session, TransferRequest request, string ip)` | `Task<TransactionDto>` | перевод: валидация суммы, номера счёта и назначения; проверка владельца и существования счетов; запрет перевода на тот же счёт; проверка совпадения валют; расчёт комиссии по `CommissionCalculator` (0 между своими счетами); в транзакции — проверка остатка с учётом комиссии и суточного лимита, изменение балансов, запись операций `Transfer` и `Commission`, коммит; затем аудит, push и DTO с полем `Commission` |
 | `DepositAsync(Session session, DepositRequest request, string ip)` | `Task<TransactionDto>` | пополнение: проверки суммы и счёта, увеличение баланса, запись операции `Deposit`, аудит, push клиенту, DTO |
 | `RejectAsync(Session, string ip, AccountInfo, AccountInfo, decimal, string, string reason, string code, string message)` | `Task<ApiException>` (private) | сохраняет отклонённую операцию с причиной, пишет аудит и возвращает готовое исключение для `throw await …` |
 | `LoadInfoAsync(BankDbContext db, Expression<Func<Account, bool>> predicate)` | `Task<AccountInfo?>` (private static) | читает счёт с владельцем без отслеживания |
@@ -235,7 +236,7 @@
 
 **Вложенный тип:** `AccountInfo(int Id, int ClientId, int UserId, string Number, string Currency, string OwnerName)` — `private sealed record`, снимок данных счёта для проверок и DTO.
 
-**Особенности:** проверки остатка и лимита выполняются внутри транзакции по перечитанным счетам, поэтому параллельные переводы не уводят баланс в минус; при `DbUpdateConcurrencyException` (несовпадение `RowVersion`) попытка повторяется до трёх раз. Отклонённая операция сохраняется отдельной записью со статусом «Отклонена» и причиной. Действия после коммита (аудит, push) не должны превращать успешную операцию в ошибку — их сбои гасятся внутри `Publish*Async`.
+**Особенности:** проверки остатка и лимита выполняются внутри транзакции по перечитанным счетам, поэтому параллельные переводы не уводят баланс в минус; при `DbUpdateConcurrencyException` (несовпадение `RowVersion`) попытка повторяется до трёх раз. Отклонённая операция сохраняется отдельной записью со статусом «Отклонена» и причиной. Действия после коммита (аудит, push) не должны превращать успешную операцию в ошибку — их сбои гасятся внутри `Publish*Async`. Комиссия (S16c) считается один раз до транзакции: сумма и комиссия списываются одной транзакцией БД двумя операциями, поэтому в выписке видно и перевод, и плату за него, а push баланса отправляет остаток после обеих сумм; суточный лимит по-прежнему учитывает только сумму перевода.
 
 ## 8. NetworkClient — транспорт клиента
 
@@ -373,6 +374,22 @@
 - период начислений (`PeriodDays`), интервал проверки (`CheckIntervalSeconds`) и повтор при нехватке средств (`RetryHours`) задаются секцией `Billing` в `appsettings.json`;
 - каждая попытка, в том числе неудачная, сохраняется в `ServiceCharges`: по ним видно задолженность клиента и работу планировщика.
 
+## 11. CommissionCalculator — комиссия за перевод (S16c)
+
+**Файл:** `src/BankHub.Shared/Commission/CommissionCalculator.cs`, пространство имён `BankHub.Shared`, `public static class`.
+
+**Назначение:** единственный расчёт комиссии банка за перевод другому клиенту. Используется и сервером (списание), и клиентом (предупреждение с суммой до отправки), поэтому формула вынесена в общую библиотеку и не дублируется. Расширение S16c: в ТЗ v1.5 комиссия за переводы не предусмотрена.
+
+**Методы:**
+
+| Метод | Возвращает | Назначение |
+| --- | --- | --- |
+| `Calculate(decimal amount, decimal percent, decimal min, decimal max)` | `decimal` | комиссия: percent % от суммы, округление до копеек «от нуля», затем нижняя и верхняя границы; нулевая ставка или нулевая сумма → 0 |
+| `TotalDebit(decimal amount, decimal commission)` | `decimal` | итог к списанию со счёта отправителя |
+| `Describe(decimal percent, decimal min, decimal max)` | `string` | правило для интерфейса: «Комиссия 1 % от суммы, но не менее 0,50 и не более 50,00» |
+
+**Особенности:** границы заданы в валюте перевода (курсовых пересчётов в учебной системе нет); нулевые границы означают «без ограничения»; клиент получает ставку и границы от сервера в `sys.ping` (`PingResult.CommissionPercent`, `CommissionMin`, `CommissionMax`), поэтому изменение настроек `Commission` в `appsettings.json` сразу меняет и расчёт на клиенте.
+
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -384,6 +401,7 @@
 | `ClientConnection` | Server / сеть | `TcpServer` (по одной задаче на соединение) |
 | `Dispatcher` | Server / сеть | `TcpServer` → `ClientConnection.RunAsync` |
 | `TransferService` | Server / бизнес-логика | `TransferHandlers`, `AccountHandlers` |
+| `CommissionCalculator` | Shared / бизнес-логика | `TransferService` (списание), `TransferViewModel` (предупреждение до отправки) |
 | `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
 | `NetworkClient` | Client / транспорт | `AppState`, `ApiClient`, экран входа |
 | `ApiClient` | Client / API | все ViewModel-и страницы и диалоги |

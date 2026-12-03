@@ -48,13 +48,19 @@ public sealed partial class TransferService
     }
 
     // Действия после коммита: сбой любого из них не должен превращать успешную операцию в ошибку
-    private async Task PublishTransferAsync(Session session, string ip, AccountInfo payer, AccountInfo payee, BankTransaction t)
+    private async Task PublishTransferAsync(
+        Session session, string ip, AccountInfo payer, AccountInfo payee, BankTransaction t, decimal commission, decimal payerBalance)
     {
         try
         {
+            var details = $"{Money(t.Amount)} {t.Currency}: {payer.Number} → {payee.Number}";
+            if (commission > 0m)
+            {
+                details += $", комиссия {Money(commission)} {t.Currency}";
+            }
+
             await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.Transfer, "Transaction",
-                t.Id.ToString(), $"{Money(t.Amount)} {t.Currency}: {payer.Number} → {payee.Number}",
-                AuditResult.Success, ip);
+                t.Id.ToString(), details, AuditResult.Success, ip);
 
             if (payee.ClientId != payer.ClientId)
             {
@@ -62,8 +68,9 @@ public sealed partial class TransferService
                     $"Поступление {Money(t.Amount)} {t.Currency} от {MaskName(payer.OwnerName)}");
             }
 
+            // Остаток отправителя — после списания и суммы, и комиссии
             await _s.Sessions.SendToUserAsync(payer.UserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = payer.Id, Balance = t.FromBalanceAfter ?? 0m });
+                new BalanceChangedEvent { AccountId = payer.Id, Balance = payerBalance });
             await _s.Sessions.SendToUserAsync(payee.UserId, EventNames.BalanceChanged,
                 new BalanceChangedEvent { AccountId = payee.Id, Balance = t.ToBalanceAfter ?? 0m });
         }
@@ -92,7 +99,8 @@ public sealed partial class TransferService
         }
     }
 
-    private static TransactionDto ToTransferDto(BankTransaction t, AccountInfo payer, AccountInfo payee, string initiatedBy)
+    private static TransactionDto ToTransferDto(
+        BankTransaction t, AccountInfo payer, AccountInfo payee, string initiatedBy, decimal commission, decimal payerBalance)
     {
         return new TransactionDto
         {
@@ -109,8 +117,9 @@ public sealed partial class TransferService
             FromClientName = payer.OwnerName,
             ToClientName = payee.ClientId == payer.ClientId ? payee.OwnerName : MaskName(payee.OwnerName),
             Direction = "Out",
-            BalanceAfter = t.FromBalanceAfter,
-            InitiatedBy = initiatedBy
+            BalanceAfter = payerBalance,
+            InitiatedBy = initiatedBy,
+            Commission = commission
         };
     }
 

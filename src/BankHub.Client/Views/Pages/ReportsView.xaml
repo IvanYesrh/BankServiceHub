@@ -209,6 +209,12 @@
             <DataGridTextColumn Header="Сумма плат" Width="*" MinWidth="140" Binding="{Binding FeesSumText}" />
           </DataGrid.Columns>
         </DataGrid>
+
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,8,0,0"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding CommissionsText}" />
       </StackPanel>
     </Border>
 

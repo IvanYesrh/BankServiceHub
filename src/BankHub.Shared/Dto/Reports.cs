@@ -46,6 +46,12 @@ public class CurrencySum
 
     /// <summary>Сумма платы за сервисы (S16b).</summary>
     public decimal FeesSum { get; set; }
+
+    /// <summary>Число успешных списаний комиссии за переводы (S16c).</summary>
+    public int CommissionsCount { get; set; }
+
+    /// <summary>Сумма комиссий за переводы (S16c).</summary>
+    public decimal CommissionsSum { get; set; }
 }
 
 /// <summary>Доход от одного сервиса за период (S16b).</summary>

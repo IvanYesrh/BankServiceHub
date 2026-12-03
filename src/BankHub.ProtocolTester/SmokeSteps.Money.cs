@@ -98,6 +98,36 @@ internal sealed partial class SmokeSteps
             SmokeReport.Check(page.TotalCount >= 2, $"операций {page.TotalCount}, ожидалось 2+");
             return $"операций по счёту: {page.TotalCount}";
         });
+
+        // S16c: комиссия взимается только за перевод другому клиенту. Шаг последний в блоке,
+        // потому что он меняет остаток первого счёта временного клиента
+        await _report.StepAsync(ActionNames.TransfersExecute, RoleCustomer, async () =>
+        {
+            SmokeReport.Need(_depositDone && _accountA != 0, "пополнение счёта");
+
+            var clients = await _operator.CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch,
+                new ClientsQuery { PageSize = 50 });
+            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId);
+            SmokeReport.Need(other is not null, "второй клиент в системе (демо-данные)");
+
+            var detail = await _operator.CallAsync<ClientDetailDto>(ActionNames.ClientsGet, new IdRequest { Id = other!.ClientId });
+            var target = detail.Accounts.FirstOrDefault(a => a.Currency == "BYN");
+            SmokeReport.Need(target is not null, "BYN-счёт другого клиента");
+
+            var request = new TransferRequest
+            {
+                FromAccountId = _accountA,
+                ToAccountNumber = target!.Number,
+                Amount = 10m,
+                Purpose = "smoke commission"
+            };
+            var tx = await _client.CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);
+            SmokeReport.Check(tx.Status == TransactionStatus.Success && tx.Commission > 0m,
+                $"статус {tx.Status}, комиссия {tx.Commission}");
+            // 1 % от 10,00 = 0,10 ниже минимума, поэтому комиссия 0,50: 60,00 − 10,00 − 0,50 = 49,50
+            SmokeReport.Check(tx.BalanceAfter == 49.50m, $"остаток {tx.BalanceAfter}, ожидалось 49,50");
+            return $"«{other.Login}»: 10,00 BYN, комиссия {tx.Commission}";
+        });
     }
 
     private async Task NotificationsAsync()

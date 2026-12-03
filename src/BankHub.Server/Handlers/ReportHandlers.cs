@@ -121,6 +121,7 @@ public sealed class ReportHandlers : IHandlerGroup
                 var transfers = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.Transfer);
                 var deposits = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.Deposit);
                 var fees = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.ServiceFee);
+                var commissions = sums.FirstOrDefault(r => r.Currency == currency && r.Type == TransactionType.Commission);
                 return new CurrencySum
                 {
                     Currency = currency,
@@ -129,7 +130,9 @@ public sealed class ReportHandlers : IHandlerGroup
                     DepositsCount = deposits?.Count ?? 0,
                     DepositsSum = deposits?.Sum ?? 0m,
                     FeesCount = fees?.Count ?? 0,
-                    FeesSum = fees?.Sum ?? 0m
+                    FeesSum = fees?.Sum ?? 0m,
+                    CommissionsCount = commissions?.Count ?? 0,
+                    CommissionsSum = commissions?.Sum ?? 0m
                 };
             })
             .ToList();

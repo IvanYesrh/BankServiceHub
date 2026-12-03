@@ -40,6 +40,7 @@ public sealed class ReportsViewModel : PageViewModel
     private string _operationsDepositsText = "0";
     private string _operationsRejectedText = "0";
     private string _servicesRevenueText = "0,00 BYN";
+    private string _commissionsText = string.Empty;
 
     /// <summary>Создаёт страницу отчётов; по умолчанию выбраны последние 7 дней.</summary>
     public ReportsViewModel()
@@ -141,6 +142,13 @@ public sealed class ReportsViewModel : PageViewModel
     {
         get => _operationsRejectedText;
         private set => SetProperty(ref _operationsRejectedText, value);
+    }
+
+    /// <summary>Комиссии банка за переводы за период (S16c): подпись под таблицей по валютам.</summary>
+    public string CommissionsText
+    {
+        get => _commissionsText;
+        private set => SetProperty(ref _commissionsText, value);
     }
 
     /// <summary>Плитка «Доходы от услуг»: сумма успешных начислений за период.</summary>
@@ -265,6 +273,19 @@ public sealed class ReportsViewModel : PageViewModel
         Fill(OperationsByCurrency, operations.ByCurrency.Select(row => new CurrencySumRowViewModel(row)));
         Fill(OperationsByDay, operations.ByDay.Select(ToDayRow));
         Fill(ServicesRevenue, operations.Services.Select(row => new ServiceRevenueRowViewModel(row)));
+        CommissionsText = BuildCommissionsText(operations.ByCurrency);
+    }
+
+    // Комиссии берутся в валюте перевода, поэтому по каждой валюте с начислениями выводится своя пара чисел
+    private static string BuildCommissionsText(IEnumerable<CurrencySum> rows)
+    {
+        var parts = rows
+            .Where(row => row.CommissionsCount > 0)
+            .Select(row => $"{row.Currency}: {row.CommissionsCount} на {MoneyConverter.Format(row.CommissionsSum, row.Currency)}")
+            .ToList();
+        return parts.Count == 0
+            ? "Комиссии за переводы за период не начислялись"
+            : $"Комиссии за переводы — {string.Join("; ", parts)}";
     }
 
     private static int StatusCount(ApplicationsReportDto report, string statusName)

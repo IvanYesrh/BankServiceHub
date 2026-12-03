@@ -97,10 +97,10 @@ public sealed partial class AccountsViewModel
         return builder.ToString();
     }
 
-    // Контрагент: у перевода — вторая сторона (по Direction выписки), у пополнения и платы за услугу — банк
+    // Контрагент: у перевода — вторая сторона (по Direction выписки), у пополнения, платы за услугу и комиссии — банк
     private static string Counterparty(TransactionDto row)
     {
-        if (row.Type is TransactionType.Deposit or TransactionType.ServiceFee)
+        if (row.Type is TransactionType.Deposit or TransactionType.ServiceFee or TransactionType.Commission)
         {
             return "Банк";
         }

@@ -135,7 +135,12 @@ package "BankHub.Client.ViewModels" {
 package "Страницы клиента" {
   class DashboardViewModel
   class AccountsViewModel
-  class TransferViewModel
+  class TransferViewModel {
+    + CommissionHintText : string
+    + HasCommission : bool
+    + CommissionText : string
+    + TotalText : string
+  }
   class ServicesViewModel
   class MyApplicationsViewModel
   class NotificationsViewModel

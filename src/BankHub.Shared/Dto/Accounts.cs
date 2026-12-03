@@ -36,6 +36,9 @@ public class TransactionDto
     public decimal? BalanceAfter { get; set; }
 
     public string InitiatedBy { get; set; } = string.Empty;
+
+    /// <summary>Комиссия банка за перевод (расширение S16c), списанная дополнительно к сумме перевода.</summary>
+    public decimal Commission { get; set; }
 }
 
 /// <summary>Запрос списка операций с фильтрами.</summary>

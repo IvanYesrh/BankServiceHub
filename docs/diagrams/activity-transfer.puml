@@ -51,14 +51,16 @@ partition "Проверки до транзакции" {
 }
 
 partition "Транзакция БД (до MaxAttempts попыток)" {
+  :Рассчитать комиссию (S16c): 0 % между своими счетами,\nиначе процент от суммы с границами;
+
   repeat
     :Открыть транзакцию БД,\nперечитать оба счёта;
 
-    if (баланс источника меньше суммы?) then (да)
+    if (баланс источника меньше суммы с комиссией?) then (да)
       :Откат транзакции;
       :Сохранить Transaction (Rejected,\n«Недостаточно средств»);
       :Аудит TRANSFER (Failure);
-      :Ответ INSUFFICIENT_FUNDS\n«Недостаточно средств на счёте»;
+      :Ответ INSUFFICIENT_FUNDS\n«требуется сумма + комиссия»;
       stop
     endif
 
@@ -72,6 +74,10 @@ partition "Транзакция БД (до MaxAttempts попыток)" {
 
     :Списать сумму со счёта источника,\nзачислить на счёт получателя;
     :Сохранить Transaction (Success)\nс FromBalanceAfter и ToBalanceAfter;
+    if (комиссия больше нуля?) then (да)
+      :Списать комиссию со счёта источника;
+      :Сохранить Transaction (Commission);
+    endif
     :SaveChanges и Commit;
 
   repeat while (конфликт RowVersion\nи попыток меньше MaxAttempts?) is (да) not (нет)
@@ -85,11 +91,17 @@ partition "После коммита" {
     :Push notification.new;
   endif
 
-  :Push balance.changed\nвладельцу счёта источника;
+  :Push balance.changed\nвладельцу счёта источника\n(остаток после суммы и комиссии);
   :Push balance.changed\nвладельцу счёта получателя;
-  :Ответ TransactionDto (Direction = Out);
+  :Ответ TransactionDto\n(Direction = Out, Commission);
   stop
 }
+
+note right of start
+  Комиссия (S16c) взимается только за перевод
+  другому клиенту: процент от суммы с границами
+  в валюте перевода (секция Commission).
+end note
 
 note right of start
   При исчерпании MaxAttempts (3)

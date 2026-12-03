@@ -40,8 +40,21 @@ public class IdRequest
     public int Id { get; set; }
 }
 
-/// <summary>Результат sys.ping: время сервера (UTC).</summary>
+/// <summary>
+/// Результат sys.ping: время сервера (UTC) и правила комиссии за перевод (расширение S16c).
+/// Правила передаются клиенту, чтобы сумму комиссии можно было показать до отправки перевода;
+/// расчёт на клиенте и на сервере идёт одним и тем же CommissionCalculator.
+/// </summary>
 public class PingResult
 {
     public DateTime Time { get; set; }
+
+    /// <summary>Ставка комиссии в процентах от суммы перевода (0 — комиссия не берётся).</summary>
+    public decimal CommissionPercent { get; set; }
+
+    /// <summary>Минимальная комиссия в валюте перевода.</summary>
+    public decimal CommissionMin { get; set; }
+
+    /// <summary>Максимальная комиссия в валюте перевода.</summary>
+    public decimal CommissionMax { get; set; }
 }

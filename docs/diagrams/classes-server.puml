@@ -27,6 +27,12 @@ package "BankHub.Shared (общая библиотека)" {
     + {static} WriteFrameAsync(stream, frame, ct) : Task<int>
     + {static} ReadFrameAsync(stream, onBytesRead, ct) : Task<Frame?>
   }
+
+  class CommissionCalculator <<static>> {
+    + {static} Calculate(amount, percent, min, max) : decimal
+    + {static} TotalDebit(amount, commission) : decimal
+    + {static} Describe(percent, min, max) : string
+  }
 }
 
 package "BankHub.Server.Config" {
@@ -239,6 +245,7 @@ AccountHandlers --> TransferService
 TransferHandlers --> TransferService
 ApplicationHandlers --> BillingService
 BillingScheduler --> BillingService : "проверка по таймеру"
+TransferService --> CommissionCalculator : "комиссия за перевод"
 TransferService --> BillingService : "возобновление после пополнения"
 BankDbContext --> ServiceCharge
 BankDbContext --> ClientService

@@ -27,6 +27,9 @@ public sealed class ServerSettings
     /// <summary>Ежемесячные начисления за сервисы (расширение S16b).</summary>
     public BillingSection Billing { get; set; } = new();
 
+    /// <summary>Комиссия за перевод другому клиенту (расширение S16c).</summary>
+    public CommissionSection Commission { get; set; } = new();
+
     /// <summary>Загружает настройки из JSON-файла.</summary>
     /// <param name="path">Путь к appsettings.json.</param>
     public static ServerSettings Load(string path)
@@ -77,6 +80,22 @@ public sealed class BillingSection
 
     /// <summary>Через сколько часов повторять попытку при нехватке средств.</summary>
     public int RetryHours { get; set; } = 24;
+}
+
+/// <summary>
+/// Секция «Commission»: комиссия за перевод другому клиенту (расширение S16c). Перевод между
+/// своими счетами и пополнение счёта оператором комиссией не облагаются.
+/// </summary>
+public sealed class CommissionSection
+{
+    /// <summary>Ставка в процентах от суммы перевода; 0 — комиссия не взимается.</summary>
+    public decimal Percent { get; set; } = 1.0m;
+
+    /// <summary>Минимальная комиссия в валюте перевода.</summary>
+    public decimal MinAmount { get; set; } = 0.50m;
+
+    /// <summary>Максимальная комиссия в валюте перевода.</summary>
+    public decimal MaxAmount { get; set; } = 50.0m;
 }
 
 /// <summary>Секция «Limits»: суточные лимиты и число счетов.</summary>

@@ -80,6 +80,13 @@ public sealed partial class TransferService
                 ErrorCodes.CurrencyMismatch, "Перевод возможен только между счетами в одной валюте");
         }
 
+        // Комиссия (расширение S16c) берётся только за перевод другому клиенту: между своими счетами — бесплатно
+        var rules = _s.Settings.Commission;
+        var commission = toInfo.ClientId != fromInfo.ClientId
+            ? CommissionCalculator.Calculate(amount, rules.Percent, rules.MinAmount, rules.MaxAmount)
+            : 0m;
+        var totalDebit = CommissionCalculator.TotalDebit(amount, commission);
+
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             await using var db = _s.NewDb();
@@ -89,11 +96,15 @@ public sealed partial class TransferService
             var src = await db.Accounts.FirstAsync(a => a.Id == fromInfo.Id);
             var dst = await db.Accounts.FirstAsync(a => a.Id == toInfo.Id);
 
-            if (src.Balance < amount)
+            if (src.Balance < totalDebit)
             {
                 await tx.RollbackAsync();
+                var message = commission > 0m
+                    ? $"Недостаточно средств на счёте: требуется {Money(totalDebit)} {fromInfo.Currency} "
+                      + $"(перевод {Money(amount)} и комиссия {Money(commission)})"
+                    : "Недостаточно средств на счёте";
                 throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
-                    ErrorCodes.InsufficientFunds, "Недостаточно средств на счёте");
+                    ErrorCodes.InsufficientFunds, message);
             }
 
             var spent = await SpentTodayAsync(db, src.Id);
@@ -108,6 +119,7 @@ public sealed partial class TransferService
 
             src.Balance -= amount;
             dst.Balance += amount;
+            var now = DateTime.UtcNow;
             var entity = new BankTransaction
             {
                 Type = TransactionType.Transfer,
@@ -120,9 +132,29 @@ public sealed partial class TransferService
                 FromBalanceAfter = src.Balance,
                 ToBalanceAfter = dst.Balance,
                 InitiatedByUserId = session.UserId,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now
             };
             db.Transactions.Add(entity);
+
+            // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
+            if (commission > 0m)
+            {
+                src.Balance -= commission;
+                var fee = new BankTransaction
+                {
+                    Type = TransactionType.Commission,
+                    FromAccountId = src.Id,
+                    ToAccountId = null,
+                    Amount = commission,
+                    Currency = src.Currency,
+                    Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
+                    Status = TransactionStatus.Success,
+                    FromBalanceAfter = src.Balance,
+                    InitiatedByUserId = session.UserId,
+                    CreatedAt = now
+                };
+                db.Transactions.Add(fee);
+            }
 
             try
             {
@@ -135,8 +167,8 @@ public sealed partial class TransferService
                 continue;
             }
 
-            await PublishTransferAsync(session, ip, fromInfo, toInfo, entity);
-            return ToTransferDto(entity, fromInfo, toInfo, session.FullName);
+            await PublishTransferAsync(session, ip, fromInfo, toInfo, entity, commission, src.Balance);
+            return ToTransferDto(entity, fromInfo, toInfo, session.FullName, commission, src.Balance);
         }
 
         throw new ApiException(ErrorCodes.Conflict, ConflictMessage);

@@ -89,9 +89,17 @@ public sealed partial class TransferViewModel
             Purpose = purpose
         };
 
+        // Комиссия (S16c) показывается в подтверждении вместе с итогом к списанию
+        var commission = CommissionFor(amount);
+        var commissionLine = commission > 0m
+            ? $"Комиссия: {MoneyConverter.Format(commission, source.Currency)}\n"
+              + $"Итого к списанию: {MoneyConverter.Format(amount + commission, source.Currency)}\n"
+            : string.Empty;
+
         summary = $"Счёт-источник: {AccountNumberFormatter.Format(source.Number)}\n"
                   + $"Получатель: {recipientText}\n"
                   + $"Сумма: {MoneyConverter.Format(amount, source.Currency)}\n"
+                  + commissionLine
                   + $"Назначение: {purpose ?? "—"}";
         return true;
     }
@@ -140,12 +148,18 @@ public sealed partial class TransferViewModel
         CompletedBalanceText = result.BalanceAfter is { } balance
             ? $"Новый остаток: {MoneyConverter.Format(balance, result.Currency)}"
             : string.Empty;
+        CompletedCommissionText = result.Commission > 0m
+            ? $"Комиссия: {MoneyConverter.Format(result.Commission, result.Currency)}"
+            : string.Empty;
+        OnPropertyChanged(nameof(HasCompletedCommission));
         IsCompleted = true;
     }
 
     private void ResetForm()
     {
         IsCompleted = false;
+        CompletedCommissionText = string.Empty;
+        OnPropertyChanged(nameof(HasCompletedCommission));
         AmountText = string.Empty;
         Purpose = string.Empty;
         RecipientNumber = string.Empty;
