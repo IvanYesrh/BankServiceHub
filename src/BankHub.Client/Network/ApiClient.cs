@@ -126,7 +126,7 @@ public sealed class ApiClient
     public Task<TransactionDto> PaymentsExecuteAsync(PaymentRequest request) => CallAsync<TransactionDto>(ActionNames.PaymentsExecute, request);
 
     /// <summary>payments.templates: шаблоны платежей клиента (расширение S16h).</summary>
-    public Task<List<PaymentTemplateDto>> PaymentsTemplatesAsync() => CallAsync<List<PaymentTemplateDto>>(ActionNames.PaymentsTemplates);
+    public Task<List<PaymentTemplateDto>> PaymentsTemplatesAsync() => CallAsync<List<PaymentTemplateDto>>(ActionNames.PaymentsTemplates, null);
 
     /// <summary>payments.templateDelete: удаление шаблона платежа (расширение S16h).</summary>
     public Task PaymentsTemplateDeleteAsync(IdRequest request) => ExecuteAsync(ActionNames.PaymentsTemplateDelete, request);
