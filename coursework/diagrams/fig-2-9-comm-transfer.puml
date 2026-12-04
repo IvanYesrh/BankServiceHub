@@ -21,14 +21,9 @@ Api -> Net : "2: SendAsync"
 Net -> Disp : "3: кадр req"
 Disp -> H : "4: handler"
 H -> Svc : "5: TransferAsync"
-Svc -> Otp : "5.1: Issue, Verify"
+Svc -> Otp : "5.1: Verify"
 Svc -> Db : "5.2: транзакция"
 Svc -> Ses : "5.3: push"
-note bottom of Ses
-  Ответ возвращается по цепочке 6–10: TransferService,
-  TransferHandlers, Dispatcher, NetworkClient, ApiClient,
-  TransferViewModel.
-end note
 VM -[hidden]right- Api
 Api -[hidden]right- Net
 Disp -[hidden]right- H
@@ -36,9 +31,5 @@ H -[hidden]right- Svc
 Otp -[hidden]right- Db
 Db -[hidden]right- Ses
 VM -[hidden]down- Disp
-Api -[hidden]down- H
-Net -[hidden]down- Svc
 Disp -[hidden]down- Otp
-H -[hidden]down- Db
-Svc -[hidden]down- Ses
 @enduml

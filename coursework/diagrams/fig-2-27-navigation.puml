@@ -1,29 +1,24 @@
 @startuml
-title Схема навигации приложения
+title Схема навигации пользовательского интерфейса
 skinparam shadowing false
 skinparam defaultTextAlignment center
 skinparam defaultFontSize 12
 skinparam ArrowFontSize 11
 skinparam rectangleFontSize 12
 top to bottom direction
-rectangle "Окно входа\nлогин, пароль,\nнастройки подключения" as Login
-rectangle "Регистрация\nнового клиента" as Reg
-rectangle "Оболочка\nменю роли, шапка,\nобласть страницы" as Shell
-rectangle "Клиент\nГлавная\nСчета и операции\nПеревод\nПлатежи\nКарты\nАналитика\nСервисы\nМои заявки\nУведомления\nСМС-центр\nПрофиль" as C
-rectangle "Оператор\nЗаявки\nКлиенты\nОперации\nОтчёты\nАналитика банка\nПрофиль" as O
-rectangle "Администратор\nОбзор\nПользователи\nКаталог сервисов\nЖурнал аудита\nАналитика банка\nПрофиль" as A
-rectangle "Диалоги (14)\nподтверждение, выписка,\nквитанция, карточка клиента" as D
-Login -[norank]right-> Reg : «Зарегистрироваться»
-Reg -[norank]left-> Login : «Назад»
+rectangle "Окно входа и регистрации" as Login
+rectangle "Оболочка приложения (меню роли, шапка)" as Shell
+rectangle "Клиент (11 страниц):\nГлавная, Счета, Перевод,\nПлатежи, Карты, Сервисы,\nМои заявки, Аналитика" as C
+rectangle "Оператор (5 страниц):\nЗаявки, Клиенты,\nОперации, Отчёты,\nАналитика банка" as O
+rectangle "Администратор (5 страниц):\nОбзор, Пользователи,\nКаталог сервисов,\nЖурнал аудита" as A
+rectangle "Модальные диалоги (14): код OTP, выписка, квитанция, карточка клиента" as D
 Login -down-> Shell : успешный вход
-Shell -down-> C : роль клиента
-Shell -down-> O : роль оператора
-Shell -down-> A : роль администратора
-C -down-> D : открываются поверх страницы
+Shell -down-> C : клиент
+Shell -down-> O : оператор
+Shell -down-> A : администратор
+C -down-> D
 O -down-> D
 A -down-> D
-Shell -[norank]up-> Login : «Выйти», потеря соединения
-Login -[hidden,norank]right- Reg
-C -[hidden,norank]right- O
-O -[hidden,norank]right- A
+C -[hidden]right- O
+O -[hidden]right- A
 @enduml

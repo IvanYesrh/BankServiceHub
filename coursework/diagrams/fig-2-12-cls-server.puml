@@ -1,0 +1,60 @@
+@startuml
+title Диаграмма классов серверной части системы
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam classAttributeIconSize 0
+skinparam ClassFontSize 12
+skinparam ClassAttributeFontSize 11
+skinparam PackageFontSize 12
+hide empty members
+top to bottom direction
+class TcpServer {
+  +RunAsync(ct) : Task
+  +StopAsync() : Task
+}
+class ClientConnection {
+  +Id : string
+  +Session : Session?
+  +SendAsync(frame, ct) : Task
+}
+class Dispatcher {
+  +Register(action, roles, handler)
+  +HandleAsync(req, conn) : Frame
+}
+class SessionManager {
+  +Create(...) : Session
+  +GetByToken(token) : Session?
+  +SendToUserAsync(userId, ev, data)
+}
+class ServerServices {
+  +Sessions : SessionManager
+  +Audit : AuditService
+  +Notifications : NotificationService
+  +NewDb() : BankDbContext
+}
+class TransferService {
+  +TransferAsync(...)
+  +DepositAsync(...)
+}
+class PaymentService {
+  +ExecuteAsync(...)
+  +PayWithCardAsync(...)
+}
+class BillingService {
+  +ChargeOnConnectAsync(...)
+  +ChargeDueAsync(force, ct)
+}
+TcpServer -right-> ClientConnection
+ClientConnection -right-> Dispatcher
+Dispatcher -down-> SessionManager
+Dispatcher -down-> ServerServices
+ServerServices ..> TransferService
+ServerServices ..> PaymentService
+ServerServices ..> BillingService
+SessionManager -[hidden]right- ServerServices
+TransferService -[hidden]right- PaymentService
+PaymentService -[hidden]right- BillingService
+ServerServices -[hidden]down- PaymentService
+@enduml

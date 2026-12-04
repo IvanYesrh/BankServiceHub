@@ -1,0 +1,49 @@
+@startuml
+title Варианты использования оператора и администратора банка
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam packageStyle rectangle
+skinparam ActorFontSize 12
+skinparam usecaseFontSize 11
+skinparam PackageFontSize 12
+skinparam nodesep 8
+skinparam ranksep 20
+top to bottom direction
+actor "Оператор банка" as Op
+actor "Администратор" as Adm
+rectangle "BankServiceHub (служебный контур)" {
+  package "Работа оператора" as PO {
+    usecase "Очередь заявок: взять, одобрить, отклонить" as O1
+    usecase "Поиск, карточка и проверка клиента" as O2
+    usecase "Пополнение счёта, лимит, блокировка" as O3
+    usecase "Журнал операций, отчёты и аналитика" as O4
+  }
+  package "Работа администратора" as PA {
+    usecase "Создание и блокировка сотрудников" as A1
+    usecase "Сброс пароля пользователя" as A2
+    usecase "Управление каталогом сервисов" as A3
+    usecase "Журнал аудита и сводная статистика" as A4
+  }
+}
+Op --> O1
+Op --> O2
+Op --> O3
+Op --> O4
+Adm --> A1
+Adm --> A2
+Adm --> A3
+Adm --> A4
+Op -[hidden]right- Adm
+O1 -[hidden]down- O2
+O2 -[hidden]down- O3
+O3 -[hidden]down- O4
+A1 -[hidden]down- A2
+A2 -[hidden]down- A3
+A3 -[hidden]down- A4
+O1 -[hidden]right- A1
+O2 -[hidden]right- A2
+O3 -[hidden]right- A3
+O4 -[hidden]right- A4
+@enduml

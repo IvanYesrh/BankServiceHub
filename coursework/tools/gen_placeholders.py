@@ -116,6 +116,10 @@ def gen_text():
 
 
 def main():
+    keep = {file_name(s[0]) + '.png' for s in SHOTS}
+    for fn in list(os.listdir(FIG)):
+        if fn.startswith('shot-') and fn.endswith('.png') and fn not in keep:
+            os.remove(os.path.join(FIG, fn))
     for shot in SHOTS:
         draw_frame(*shot[:4])
     gen_text()

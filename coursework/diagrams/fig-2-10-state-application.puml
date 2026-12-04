@@ -5,12 +5,13 @@ skinparam defaultTextAlignment center
 skinparam defaultFontSize 12
 skinparam ArrowFontSize 11
 skinparam stateFontSize 12
-[*] --> New : подать заявку
+left to right direction
+[*] --> New : подать
 New --> InReview : взять в работу
 New --> Cancelled : отозвать
 InReview --> Approved : одобрить
 InReview --> Rejected : отклонить
-InReview --> New : вернуть в очередь
+InReview --> New : вернуть
 Cancelled --> [*]
 Rejected --> [*]
 Approved --> [*]

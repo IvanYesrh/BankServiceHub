@@ -165,7 +165,8 @@ class Flow:
         if self.last is not None:
             self._arrow((0, self.last.bottom), (0, self.y))
             if getattr(self, 'next_label', ''):
-                self._label(6, (self.last.bottom + self.y) / 2, self.next_label)
+                ly = min(self.last.bottom + GAP / 2, (self.last.bottom + self.y) / 2)
+                self._label(-5, ly, self.next_label, ha='right')
         self.next_label = ''
         n = self._draw(kind, text, 0, cy, self.w_main)
         self.y += h + GAP
@@ -188,7 +189,11 @@ class Flow:
         prev_node = None
         for node in nodes:
             if node[0] == 'merge':
-                self._path([(prev_node.cx, prev_node.bottom), (prev_node.cx, y_merge), (0, y_merge)])
+                y_m = max(y_merge, prev_node.bottom + GAP / 2)
+                self._path([(prev_node.cx, prev_node.bottom), (prev_node.cx, y_m), (0, y_m)])
+                if prev_node.kind == 'cond':
+                    self._label(prev_node.cx + 6, (prev_node.bottom + y_m) / 2, 'да')
+                self.y = max(self.y, y_m + GAP / 2)
                 return
             if node[0] == 'cond':
                 w, h = self._size('cond', node[1], self.w_side)
@@ -199,8 +204,8 @@ class Flow:
                 else:
                     cy = self.y_side + h / 2
                     self._arrow((prev_node.cx, prev_node.bottom), (prev_node.cx, self.y_side))
-                    self._label(prev_node.cx + 6, (prev_node.bottom + self.y_side) / 2,
-                                node[4] if len(node) > 4 else 'да')
+                    if len(node) > 4 and node[4]:
+                        self._label(prev_node.cx + 6, (prev_node.bottom + self.y_side) / 2, node[4])
                 d = self._draw('cond', node[1], x, cy, self.w_side)
                 # вложенная ветвь — в третьем столбце
                 nested_label = node[3] if len(node) > 3 else 'нет'
@@ -219,6 +224,8 @@ class Flow:
             else:
                 cy = self.y_side + h / 2
                 self._arrow((prev_node.cx, prev_node.bottom), (x + dx, self.y_side))
+                if prev_node.kind == 'cond':
+                    self._label(prev_node.cx + 6, (prev_node.bottom + self.y_side) / 2, 'да')
             n = self._draw(kind, text, x + dx, cy, self.w_side)
             prev_node = n
             self.y_side = cy + h / 2 + GAP
@@ -247,23 +254,29 @@ class Flow:
         cy = self.y + h / 2
         if self.last is not None:
             self._arrow((0, self.last.bottom), (0, self.y))
-            if main_label:
-                self._label(6, (self.last.bottom + self.y) / 2, main_label)
+            if getattr(self, 'next_label', ''):
+                ly = min(self.last.bottom + GAP / 2, (self.last.bottom + self.y) / 2)
+                self._label(-5, ly, self.next_label, ha='right')
+        self.next_label = ''
         d = self._draw('cond', text, 0, cy, self.w_main)
         y_merge = cy + h / 2 + GAP / 2
+        self.y += h + GAP
         if side:
             self.y_side = cy
             sgn = 1 if side_pos == 'right' else -1
             self._side(side, (d.right if sgn > 0 else d.left, cy), side_label, y_merge, sgn)
+            if self.y_side > self.y:
+                self.y = self.y_side
         if loop is not None:                      # возврат в начало цикла (условие в конце)
             self._path([(d.left, cy), (X_LOOP, cy), (X_LOOP, loop), (self.loop_node.left, loop)])
             self._label(X_LOOP + 5, (cy + loop) / 2, loop_label)
-        self.y += h + GAP
         self.last = d
         self.cond_node = d
         if while_exit:
             self.while_cond = d
             self.next_label = 'да'
+        else:
+            self.next_label = main_label
         return d
 
     def loop_start(self):
@@ -322,21 +335,14 @@ def flow_login():
     f = Flow()
     f.term('Начало')
     f.data('Ввод логина и пароля')
-    f.proc('Проверка формата данных')
-    f.cond('Данные корректны?', side=[('conn', A)])
-    f.proc('Поиск пользователя по логину')
-    f.cond('Пользователь найден?', side=[('conn', A)])
-    f.cond('Роль — клиент?', side=[('proc', 'Сотрудник: проверка сервиса не требуется'), ('merge',)])
-    f.cond('Учётная запись доступна?', side=[('conn', A)])
+    f.proc('Проверка формата и поиск пользователя')
+    f.cond('Пользователь найден и не заблокирован?', side=[('conn', A)])
     f.proc('Проверка пароля (PBKDF2)')
     f.cond('Пароль верный?', side=[
-        ('proc', 'Счётчик неудачных попыток + 1'),
-        ('cond', 'Попыток ≥ 3?', [('proc', 'Блокировка входа на 5 минут'), ('conn', A)], 'да', 'нет'),
-        ('conn', A, 42)])
-    f.proc('Сброс счётчика, время входа')
-    f.cond('Сервис «Интернет-банкинг» активен?', side=[('conn', A)])
-    f.proc('Завершение прежней сессии')
-    f.proc('Создание сессии, запись в аудит')
+        ('proc', 'Попыток + 1 (при ≥ 3 блок на 5 мин)'), ('conn', A)])
+    f.cond('Для клиента активен «Интернет-банкинг»?', side=[('conn', A)])
+    f.proc('Сброс счётчика, завершение прежней сессии')
+    f.proc('Создание сессии и запись в аудит')
     f.data('Ответ: токен, роль, ФИО')
     f.finish('Ответ клиенту: код ошибки и сообщение')
     f.save('fig-3-1-flow-login')
@@ -345,88 +351,41 @@ def flow_login():
 def flow_transfer():
     f = Flow()
     f.term('Начало')
-    f.data('Ввод: счёт списания, счёт получателя, сумма, назначение')
-    f.proc('Проверка сессии, роли, данных, валют')
+    f.data('Ввод: счета, сумма, назначение')
+    f.proc('Проверка сессии, клиента и совпадения валют')
     f.cond('Данные корректны и клиент проверен?',
            side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
-    f.proc('Расчёт комиссии: 1 %, от 0,50 до 50,00 BYN')
-    f.cond('Сумма не меньше порога подтверждения?', main_label='нет',
-           side=[('proc', 'Выдача и проверка одноразового кода'),
+    f.proc('Расчёт комиссии (1 %, 0,50–50,00)')
+    f.cond('Сумма ≥ порога подтверждения?', main_label='нет',
+           side=[('proc', 'Выдача и проверка кода OTP'),
                  ('cond', 'Код верный?', [('conn', A)]), ('merge',)], side_label='да')
-    f.proc('Проверка остатка и суточного лимита')
-    f.cond('Средств и лимита хватает?', side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
-    f.proc('Транзакция: списание, зачисление, запись операции')
+    f.cond('Остатка и суточного лимита хватает?',
+           side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
+    f.proc('Транзакция: списание, зачисление, запись')
     f.loop_start()
     f.cond('Конфликт версии и попыток < 3?', loop=f.loop_node.cy, loop_label='да',
            main_label='нет')
     f.proc('Аудит, уведомления, push balance.changed')
-    f.data('Ответ: реквизиты операции, остаток, комиссия')
+    f.data('Ответ: реквизиты, остаток, комиссия')
     f.finish('Ответ клиенту: код ошибки и сообщение')
     f.save('fig-3-2-flow-transfer')
-
-
-def flow_payment():
-    f = Flow()
-    f.term('Начало')
-    f.data('Ввод: счёт списания, поставщик, лицевой счёт, сумма')
-    f.proc('Проверка сессии, роли, данных, счёта в BYN')
-    f.cond('Данные корректны и клиент проверен?',
-           side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
-    f.cond('Сумма не меньше порога подтверждения?', main_label='нет',
-           side=[('proc', 'Выдача и проверка одноразового кода'),
-                 ('cond', 'Код верный?', [('conn', A)]), ('merge',)], side_label='да')
-    f.proc('Проверка остатка и суточного лимита')
-    f.cond('Средств и лимита хватает?', side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
-    f.proc('Транзакция: списание со счёта, запись операции')
-    f.loop_start()
-    f.cond('Конфликт версии и попыток < 3?', loop=f.loop_node.cy, loop_label='да',
-           main_label='нет')
-    f.cond('Сохранить как шаблон?', main_label='нет',
-           side=[('proc', 'Сохранение шаблона платежа'), ('merge',)], side_label='да')
-    f.cond('Задан период автоплатежа?', main_label='нет',
-           side=[('proc', 'Создание автоплатежа'), ('merge',)], side_label='да')
-    f.proc('Аудит, уведомление, push balance.changed')
-    f.data('Ответ: квитанция, остаток на счёте')
-    f.finish('Ответ клиенту: код ошибки и сообщение')
-    f.save('fig-3-3-flow-payment')
 
 
 def flow_application():
     f = Flow()
     f.term('Начало')
-    f.data('Выбор заявки из очереди, решение оператора')
-    f.proc('Проверка прав оператора и состояния заявки')
+    f.data('Выбор заявки и решение оператора')
+    f.proc('Проверка прав и статуса заявки')
     f.cond('Заявка свободна?', side=[('conn', A)])
-    f.proc('Статус «На рассмотрении», назначение оператора')
-    f.cond('Заявка одобрена?', side=[('proc', 'Статус «Отклонена», причина отказа'), ('merge',)])
-    f.cond('Сервис платный?', side=[('proc', 'Открытие счёта клиенту'), ('merge',)])
+    f.cond('Заявка одобрена?', side=[('proc', 'Статус «Отклонена», причина'), ('merge',)])
+    f.cond('Заявка на платный сервис?', side=[('proc', 'Открытие счёта / бесплатный сервис'), ('merge',)])
     f.proc('Списание платы за первый месяц')
     f.cond('Списание выполнено?',
-           side=[('proc', 'Сервис приостановлен, повтор через 24 часа'), ('merge',)])
-    f.proc('Подключение сервиса клиенту')
-    f.proc('Аудит, уведомление, push application.changed')
-    f.data('Ответ: статус заявки, комментарий оператора')
+           side=[('proc', 'Сервис приостановлен, повтор 24 ч'), ('merge',)])
+    f.proc('Подключение сервиса, аудит и push')
+    f.data('Ответ: статус заявки и комментарий')
     f.finish('Ответ оператору: код ошибки и сообщение')
     f.save('fig-3-4-flow-application')
-
-
-def flow_card():
-    f = Flow()
-    f.term('Начало')
-    f.data('Выбор счёта для выпуска карты')
-    f.proc('Проверка сессии, роли и данных клиента')
-    f.cond('Клиент проверен?', side=[('conn', A)])
-    f.cond('Сервис «Виртуальная карта» активен?', side=[('conn', A)])
-    f.cond('Счёт принадлежит клиенту?', side=[('conn', A)])
-    f.cond('Карт меньше трёх и на счёт карты нет?', side=[('conn', A)])
-    f.proc('Генерация номера (16 цифр, Луна) и CVV')
-    f.loop_start()
-    f.cond('Номер уникален?', loop=f.loop_node.cy, loop_label='нет', main_label='да')
-    f.proc('Срок 3 года, хеш CVV (PBKDF2)')
-    f.proc('Сохранение карты, запись в аудит')
-    f.data('Ответ: маска номера, срок, CVV')
-    f.finish('Ответ клиенту: код ошибки и сообщение')
-    f.save('fig-3-5-flow-card')
 
 
 def flow_billing():
@@ -434,16 +393,54 @@ def flow_billing():
     f.term('Начало')
     f.proc('Планировщик: выбор подключений по сроку')
     f.cond('Есть подключения к обработке?', while_exit=True, main_label='')
-    f.proc('Выбор счёта клиента в BYN с наибольшим остатком')
-    f.cond('Остаток не меньше абонентской платы?',
-           side=[('proc', 'Статус «Приостановлена», повтор через 24 ч'),
+    f.proc('Выбор счёта клиента в BYN с макс. остатком')
+    f.cond('Остаток ≥ абонентской платы?',
+           side=[('proc', 'Статус «Приостановлена», повтор 24 ч'),
                  ('merge',)])
-    f.proc('Списание платы, начисление «Оплачено»')
-    f.proc('Статус «Подключена», срок + 30 дней')
+    f.proc('Списание платы, срок + 30 дней')
     f.loop_end()
     f.proc('Сводка: обработано, списано, сумма')
     f.finish()
     f.save('fig-3-6-flow-billing')
+
+
+def flow_payment():
+    f = Flow()
+    f.term('Начало')
+    f.data('Ввод: счёт BYN, поставщик, лицевой счёт, сумма')
+    f.proc('Проверка сессии, верификации и счёта BYN')
+    f.cond('Данные корректны и средства в лимите?',
+           side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
+    f.cond('Сумма ≥ порога подтверждения?', main_label='нет',
+           side=[('proc', 'Выдача и проверка кода OTP'),
+                 ('cond', 'Код верный?', [('conn', A)]), ('merge',)], side_label='да')
+    f.proc('Транзакция: списание со счёта, запись')
+    f.loop_start()
+    f.cond('Конфликт версии и попыток < 3?', loop=f.loop_node.cy, loop_label='да',
+           main_label='нет')
+    f.cond('Сохранить шаблон / автоплатёж?', main_label='нет',
+           side=[('proc', 'Запись шаблона и расписания'), ('merge',)], side_label='да')
+    f.proc('Аудит, уведомление, push balance.changed')
+    f.data('Ответ: квитанция, остаток на счёте')
+    f.finish('Ответ клиенту: код ошибки и сообщение')
+    f.save('fig-3-3-flow-payment')
+
+
+def flow_card():
+    f = Flow()
+    f.term('Начало')
+    f.data('Выбор счёта для выпуска карты')
+    f.proc('Проверка сессии и верификации клиента')
+    f.cond('Активна услуга «Виртуальная карта»?', side=[('conn', A)])
+    f.cond('Карт < 3 и на счёт карты нет?', side=[('conn', A)])
+    f.proc('Генерация номера (16 цифр, Луна) и CVV')
+    f.loop_start()
+    f.cond('Номер уникален?', loop=f.loop_node.cy, loop_label='нет', main_label='да')
+    f.proc('Срок 3 года, хеш CVV (PBKDF2), запись в БД')
+    f.proc('Запись в журнал аудита')
+    f.data('Ответ: маска номера, срок, одноразовый CVV')
+    f.finish('Ответ клиенту: код ошибки и сообщение')
+    f.save('fig-3-5-flow-card')
 
 
 def main():

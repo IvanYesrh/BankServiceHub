@@ -1,0 +1,57 @@
+@startuml
+title Диаграмма классов клиентского приложения
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam classAttributeIconSize 0
+skinparam ClassFontSize 12
+skinparam ClassAttributeFontSize 11
+skinparam PackageFontSize 12
+hide empty members
+top to bottom direction
+class AppState {
+  +{static} Network : NetworkClient
+  +{static} Api : ApiClient
+  +{static} CurrentUser : UserDto?
+  +{static} Token : string?
+}
+class ApiClient {
+  +AuthLoginAsync(req)
+  +AccountsMyAsync()
+  +TransfersExecuteAsync(req)
+}
+class NetworkClient {
+  +ConnectAsync(host, port) : Task
+  +SendAsync(action, data, token) : Frame
+  +event PushReceived : Action
+}
+class FrameCodec {
+  +{static} WriteFrameAsync(...) : int
+  +{static} ReadFrameAsync(...) : Frame?
+}
+abstract class ViewModelBase {
+  +IsBusy : bool
+  #SetProperty(field, value) : bool
+}
+abstract class PageViewModel {
+  +Title : string
+  +LoadAsync() : Task
+}
+abstract class DialogViewModel {
+  +Title : string
+  +ConfirmAsync() : bool
+}
+class DialogService {
+  +ShowAsync(vm) : bool
+}
+AppState -right-> ApiClient
+ApiClient -right-> NetworkClient
+NetworkClient -right..> FrameCodec
+PageViewModel -up-|> ViewModelBase
+DialogViewModel -up-|> ViewModelBase
+DialogService -left-> DialogViewModel
+AppState -[hidden]down- ViewModelBase
+ViewModelBase -[hidden]right- PageViewModel
+PageViewModel -[hidden]right- DialogViewModel
+@enduml

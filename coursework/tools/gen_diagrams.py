@@ -28,25 +28,16 @@ start
 |Клиент|
 :Вход или регистрация;
 |Приложение|
-:Открытие оболочки;
-|Клиент|
-:Выбор операции;
-|Приложение|
-:Отправка запроса;
+:Открытие оболочки и отправка запроса;
 |Сервер|
 :Проверка сессии и прав;
 if (Нужен код подтверждения?) then (да)
-  :Выдача одноразового кода;
-  |Клиент|
-  :Ввод кода;
-  |Сервер|
-  :Проверка кода;
+  :Выдача и проверка\nодноразового кода;
 else (нет)
 endif
-:Операция в транзакции;
-:Запись в журнал аудита;
+:Операция в транзакции,\nзапись в журнал аудита;
 |Приложение|
-:Обновление экрана;
+:Обновление экрана\nпо ответу или push-событию;
 |Клиент|
 :Получение результата;
 stop
@@ -63,96 +54,118 @@ top to bottom direction
 actor "Клиент" as Client
 actor "Оператор" as Operator
 actor "Администратор" as Admin
-rectangle " " {
+rectangle "Система BankServiceHub" {
   component "WPF-клиент\nBankHub.Client" as Wpf
   component "TCP-сервер\nBankHub.Server" as Server
   component "ProtocolTester" as Tester
   component "BankHub.Shared\n(DTO, протокол)" as Shared
-  note "Система BankServiceHub: один пользователь — одна активная сессия.\nPush-события: notification.new, balance.changed,\napplication.created, application.changed, session.terminated." as N
 }
-database "SQL Server LocalDB\n15 таблиц" as Db
+database "SQL Server LocalDB\n(15 таблиц)" as Db
 Client --> Wpf : счета, переводы,\nплатежи, заявки
 Operator --> Wpf : заявки, клиенты,\nоперации, отчёты
 Admin --> Wpf : пользователи,\nкаталог, аудит
-Wpf --> Server : TCP 5050\n4 байта длины + JSON
-Tester --> Server : TCP 5050
-Server --> Db : EF Core 10
-Wpf ..> Shared : использует
-Server ..> Shared : использует
-Tester ..> Shared : использует
-Client -[hidden,norank]right- Operator
-Operator -[hidden,norank]right- Admin
-Wpf -[hidden,norank]right- Server
-Shared -[hidden,norank]right- Tester
-Wpf -[hidden]down- Shared
-Server -[hidden]down- Tester
-Shared -[hidden]down- N
-Tester -[hidden]down- Db
+Wpf -right-> Server : TCP 5050\n(4 байта + JSON)
+Tester -up-> Server : TCP 5050
+Server -down-> Db : EF Core 10
+Wpf ..> Shared
+Server ..> Shared
+Tester ..> Shared
+Client -[hidden]right- Operator
+Operator -[hidden]right- Admin
 @enduml
 """
 
+D['fig-2-2-uc-customer'] = r"""@startuml
+title Варианты использования клиента банка
+""" + HEAD + r"""skinparam packageStyle rectangle
+skinparam ActorFontSize 12
+skinparam usecaseFontSize 11
+skinparam PackageFontSize 12
+skinparam nodesep 8
+skinparam ranksep 20
+top to bottom direction
+actor "Клиент банка" as C1
+rectangle "BankServiceHub (клиентский контур)" {
+  package "Доступ и счета" as P1 {
+    usecase "Регистрация, вход и профиль" as U1
+    usecase "Счета, история и выписка" as U2
+    usecase "Переводы и аналитика" as U3
+    usecase "Уведомления и СМС-центр" as U4
+  }
+  package "Платежи, карты и сервисы" as P2 {
+    usecase "Платежи, шаблоны, автоплатежи" as U5
+    usecase "Выпуск, блокировка и оплата картой" as U6
+    usecase "Каталог и мои сервисы" as U7
+    usecase "Подача и отзыв заявок" as U8
+  }
+}
+C1 --> U1
+C1 --> U2
+C1 --> U3
+C1 --> U4
+C1 --> U5
+C1 --> U6
+C1 --> U7
+C1 --> U8
+U1 -[hidden]down- U2
+U2 -[hidden]down- U3
+U3 -[hidden]down- U4
+U5 -[hidden]down- U6
+U6 -[hidden]down- U7
+U7 -[hidden]down- U8
+U1 -[hidden]right- U5
+U2 -[hidden]right- U6
+U3 -[hidden]right- U7
+U4 -[hidden]right- U8
+@enduml
+"""
 
-def usecase(title, actor, packages):
-    """Компактная диаграмма вариантов использования: актёр слева, пакеты в столбец."""
-    s = ['@startuml', 'title ' + title, HEAD.rstrip(),
-         'skinparam packageStyle rectangle',
-         'skinparam ActorFontSize 12',
-         'skinparam usecaseFontSize 12',
-         'skinparam PackageFontSize 12',
-         'skinparam nodesep 14',
-         'skinparam ranksep 40',
-         'left to right direction',
-         'actor "%s" as Actor' % actor,
-         'rectangle "BankServiceHub" {']
-    ids = []
-    for pi, (pname, cases) in enumerate(packages):
-        s.append('  package "%s" {' % pname)
-        for ci, case in enumerate(cases):
-            uid = 'UC%d_%d' % (pi, ci)
-            ids.append(uid)
-            s.append('    usecase "%s" as %s' % (case, uid))
-        s.append('  }')
-    s.append('}')
-    for uid in ids:
-        s.append('Actor --> %s' % uid)
-    s.append('@enduml')
-    return '\n'.join(s) + '\n'
-
-
-D['fig-2-2-uc-customer-1'] = usecase(
-    'Варианты использования клиента: доступ, счета и операции',
-    'Клиент банка',
-    [('Доступ и профиль', ['Регистрация', 'Вход и выход', 'Смена пароля',
-                           'Контактные данные', 'Уведомления', 'СМС-центр']),
-     ('Счета и операции', ['Счета и баланс', 'История операций', 'Выписка и экспорт',
-                           'Перевод между своими счетами', 'Перевод другому клиенту',
-                           'Аналитика'])])
-
-D['fig-2-3-uc-customer-2'] = usecase(
-    'Варианты использования клиента: платежи, карты, сервисы и заявки',
-    'Клиент банка',
-    [('Платежи и карты', ['Платёж поставщику', 'Шаблоны платежей', 'Автоплатежи',
-                          'Выпуск карты', 'Блокировка карты', 'Оплата с карты']),
-     ('Сервисы и заявки', ['Каталог сервисов', 'Мои сервисы', 'Заявка на сервис',
-                           'Заявка на счёт', 'Отзыв заявки'])])
-
-D['fig-2-4-uc-operator'] = usecase(
-    'Варианты использования оператора банка',
-    'Оператор банка',
-    [('Очередь заявок', ['Просмотр очереди', 'Взять в работу', 'Одобрить или отклонить',
-                         'Вернуть в очередь']),
-     ('Клиенты', ['Поиск и карточка клиента', 'Блокировка клиента',
-                  'Пополнение счёта', 'Изменение лимита', 'Проверка клиента']),
-     ('Операции и отчёты', ['Журнал операций', 'Отчёты по заявкам и операциям',
-                            'Аналитика банка'])])
-
-D['fig-2-5-uc-admin'] = usecase(
-    'Варианты использования администратора',
-    'Администратор',
-    [('Пользователи', ['Список пользователей', 'Создание сотрудника', 'Изменение сотрудника',
-                       'Блокировка пользователя', 'Сброс пароля']),
-     ('Каталог и аудит', ['Управление каталогом сервисов', 'Журнал аудита',
-                          'Сводная статистика', 'Аналитика банка'])])
+D['fig-2-3-uc-staff'] = r"""@startuml
+title Варианты использования оператора и администратора банка
+""" + HEAD + r"""skinparam packageStyle rectangle
+skinparam ActorFontSize 12
+skinparam usecaseFontSize 11
+skinparam PackageFontSize 12
+skinparam nodesep 8
+skinparam ranksep 20
+top to bottom direction
+actor "Оператор банка" as Op
+actor "Администратор" as Adm
+rectangle "BankServiceHub (служебный контур)" {
+  package "Работа оператора" as PO {
+    usecase "Очередь заявок: взять, одобрить, отклонить" as O1
+    usecase "Поиск, карточка и проверка клиента" as O2
+    usecase "Пополнение счёта, лимит, блокировка" as O3
+    usecase "Журнал операций, отчёты и аналитика" as O4
+  }
+  package "Работа администратора" as PA {
+    usecase "Создание и блокировка сотрудников" as A1
+    usecase "Сброс пароля пользователя" as A2
+    usecase "Управление каталогом сервисов" as A3
+    usecase "Журнал аудита и сводная статистика" as A4
+  }
+}
+Op --> O1
+Op --> O2
+Op --> O3
+Op --> O4
+Adm --> A1
+Adm --> A2
+Adm --> A3
+Adm --> A4
+Op -[hidden]right- Adm
+O1 -[hidden]down- O2
+O2 -[hidden]down- O3
+O3 -[hidden]down- O4
+A1 -[hidden]down- A2
+A2 -[hidden]down- A3
+A3 -[hidden]down- A4
+O1 -[hidden]right- A1
+O2 -[hidden]right- A2
+O3 -[hidden]right- A3
+O4 -[hidden]right- A4
+@enduml
+"""
 
 D['fig-2-6-act-transfer'] = r"""@startuml
 title Диаграмма деятельности: перевод средств
@@ -161,64 +174,22 @@ title Диаграмма деятельности: перевод средств
 |Сервер|
 start
 |Клиент|
-:Ввод реквизитов\nи отправка запроса;
+:Ввод реквизитов и отправка запроса;
 |Сервер|
-:Проверка сессии, роли,\nданных клиента и валют;
-if (Данные корректны?) then (нет)
+:Проверка сессии, роли, данных клиента и валют;
+if (Данные корректны и средства в пределах лимита?) then (нет)
   :Отказ, операция «Отклонена»;
   stop
 endif
-if (Сумма не меньше\nпорога подтверждения?) then (да)
-  :Запрос и проверка\nодноразового кода;
-endif
-:Расчёт комиссии, проверка\nостатка и лимита;
-if (Хватает средств и лимита?) then (нет)
-  :Отказ, операция «Отклонена»;
-  stop
+if (Сумма >= порога подтверждения?) then (да)
+  :Выдача и проверка одноразового кода;
 endif
 repeat
-  :Транзакция: списание,\nзачисление, запись операции;
-repeat while (Конфликт версии строки\nи попыток меньше трёх?) is (да) not (нет)
-:Аудит, push balance.changed,\nуведомления;
+  :Транзакция: списание суммы и комиссии,\nзачисление и запись операции;
+repeat while (Конфликт версии строки и попыток < 3?) is (да) not (нет)
+:Аудит, push balance.changed и уведомления;
 |Клиент|
-:Обновление остатков\nи истории операций;
-stop
-@enduml
-"""
-
-D['fig-2-7-act-application'] = r"""@startuml
-title Диаграмма деятельности: обработка заявки клиента
-""" + HEAD + r"""skinparam ActivityFontSize 12
-|Клиент|
-|Оператор|
-|Сервер|
-start
-|Клиент|
-:Заявка на сервис\nили открытие счёта;
-|Сервер|
-:Заявка «Новая»,\npush операторам;
-|Оператор|
-:Выбор заявки и решение;
-|Сервер|
-if (Заявка уже в работе?) then (да)
-  :Отказ: заявка\nу другого оператора;
-  stop
-endif
-:Статус «На рассмотрении»;
-if (Заявка одобрена?) then (да)
-  if (Сервис платный?) then (да)
-    :Списание платы\nза первый месяц;
-    if (Списание выполнено?) then (нет)
-      :Сервис приостановлен,\nповтор через 24 часа;
-    endif
-  endif
-  :Подключение сервиса\nили открытие счёта;
-else (нет)
-  :Статус «Отклонена»,\nпричина отказа;
-endif
-:Аудит, уведомление,\npush application.changed;
-|Клиент|
-:Получение уведомления;
+:Обновление остатков и истории операций;
 stop
 @enduml
 """
@@ -226,35 +197,23 @@ stop
 D['fig-2-8-seq-request'] = r"""@startuml
 title Последовательность обработки запроса и push-события
 """ + HEAD + r"""skinparam ParticipantFontSize 12
-skinparam sequenceMessageFontSize 12
-skinparam maxMessageSize 110
+skinparam sequenceMessageFontSize 11
+skinparam maxMessageSize 130
 autonumber
 actor "Пользователь" as User
 participant "Клиент" as Cli
 participant "Сервер" as Srv
 database "БД" as Db
-== Вход ==
-User -> Cli : логин и пароль
-Cli -> Srv : auth.login
-Srv -> Db : поиск пользователя, проверка PBKDF2
-Db --> Srv : пользователь
-Srv --> Cli : токен, роль, ФИО
-Cli -> Cli : открыть оболочку по роли
-== Запрос с токеном ==
-User -> Cli : «Выполнить перевод»
+== Вход и запрос с токеном ==
+User -> Cli : логин, пароль и операция
+Cli -> Srv : auth.login -> токен, роль
 Cli -> Srv : transfers.execute + токен
-Srv -> Srv : сессия по токену, проверка роли
-Srv -> Db : транзакция: счета, лимит, операция
+Srv -> Db : проверка сессии и транзакция перевода
 Db --> Srv : TransactionDto
 Srv --> Cli : ответ ok = true
-Cli -> Cli : «Перевод выполнен», обновить историю
-== Push-событие вне запроса ==
-Srv --> Cli : push balance.changed
-Cli -> Srv : notifications.unreadCount
-Srv --> Cli : число непрочитанных
-== Завершение сессии ==
-Srv --> Cli : push session.terminated
-Cli -> Cli : закрыть оболочку, окно входа
+== Асинхронное push-событие ==
+Srv --> Cli : push balance.changed / session.terminated
+Cli -> Cli : обновление экрана или возврат ко входу
 @enduml
 """
 
@@ -277,14 +236,9 @@ Api -> Net : "2: SendAsync"
 Net -> Disp : "3: кадр req"
 Disp -> H : "4: handler"
 H -> Svc : "5: TransferAsync"
-Svc -> Otp : "5.1: Issue, Verify"
+Svc -> Otp : "5.1: Verify"
 Svc -> Db : "5.2: транзакция"
 Svc -> Ses : "5.3: push"
-note bottom of Ses
-  Ответ возвращается по цепочке 6–10: TransferService,
-  TransferHandlers, Dispatcher, NetworkClient, ApiClient,
-  TransferViewModel.
-end note
 VM -[hidden]right- Api
 Api -[hidden]right- Net
 Disp -[hidden]right- H
@@ -292,23 +246,50 @@ H -[hidden]right- Svc
 Otp -[hidden]right- Db
 Db -[hidden]right- Ses
 VM -[hidden]down- Disp
-Api -[hidden]down- H
-Net -[hidden]down- Svc
 Disp -[hidden]down- Otp
-H -[hidden]down- Db
-Svc -[hidden]down- Ses
+@enduml
+"""
+
+D['fig-2-7-act-application'] = r"""@startuml
+title Диаграмма деятельности: обработка заявки клиента
+""" + HEAD + r"""skinparam ActivityFontSize 12
+|Клиент|
+|Оператор|
+|Сервер|
+start
+|Клиент|
+:Подача заявки на сервис или счёт;
+|Сервер|
+:Статус «Новая», push операторам;
+|Оператор|
+:Взятие заявки в работу и решение;
+|Сервер|
+if (Заявка уже занята?) then (да)
+  :Отказ: заявка у другого оператора;
+  stop
+endif
+if (Заявка одобрена?) then (да)
+  :Подключение сервиса (с оплатой 1-го месяца)\nили открытие счёта;
+else (нет)
+  :Статус «Отклонена», причина отказа;
+endif
+:Аудит, уведомление и push application.changed;
+|Клиент|
+:Получение уведомления;
+stop
 @enduml
 """
 
 D['fig-2-10-state-application'] = r"""@startuml
 title Диаграмма состояний: заявка клиента
 """ + HEAD + r"""skinparam stateFontSize 12
-[*] --> New : подать заявку
+left to right direction
+[*] --> New : подать
 New --> InReview : взять в работу
 New --> Cancelled : отозвать
 InReview --> Approved : одобрить
 InReview --> Rejected : отклонить
-InReview --> New : вернуть в очередь
+InReview --> New : вернуть
 Cancelled --> [*]
 Rejected --> [*]
 Approved --> [*]
@@ -323,23 +304,16 @@ Cancelled : Отозвана
 D['fig-2-11-state-card'] = r"""@startuml
 title Диаграмма состояний: виртуальная карта
 """ + HEAD + r"""skinparam stateFontSize 12
+left to right direction
 [*] --> Active : выпуск карты
-Active --> Blocked : клиент блокирует
-Blocked --> Active : клиент разблокирует
-Active --> Expired : срок действия истёк
-Blocked --> Expired : срок действия истёк
+Active --> Blocked : блокировка
+Blocked --> Active : разблокировка
+Active --> Expired : истёк срок
+Blocked --> Expired : истёк срок
 Expired --> [*]
 Active : Активна
 Blocked : Заблокирована
 Expired : Срок действия истёк
-note right of Active
-  Оплата с карты доступна
-  при подключённом сервисе
-end note
-note right of Blocked
-  Оплата невозможна
-  до разблокировки
-end note
 @enduml
 """
 
@@ -350,343 +324,152 @@ skinparam PackageFontSize 12
 hide empty members
 """
 
-D['fig-2-12-cls-server-net'] = r"""@startuml
-title Диаграмма классов: сетевой слой сервера
+D['fig-2-12-cls-server'] = r"""@startuml
+title Диаграмма классов серверной части системы
 """ + HEAD + CLS + r"""top to bottom direction
 class TcpServer {
-  +TcpServer(services, dispatcher)
   +RunAsync(ct) : Task
   +StopAsync() : Task
 }
 class ClientConnection {
   +Id : string
-  +RemoteAddress : string
   +Session : Session?
   +SendAsync(frame, ct) : Task
-  +RunAsync(ct) : Task
-  +Close() : void
 }
 class Dispatcher {
   +Register(action, roles, handler)
-  +RegisterAll(assembly)
-  +HandleAsync(request, connection) : Frame
-}
-interface IHandlerGroup {
-  +Register(d : Dispatcher)
-}
-class RequestContext {
-  +Request : Frame
-  +Connection : ClientConnection
-  +Services : ServerServices
-  +Session : Session?
-  +Ip : string
-  +Payload() : T
-  +RequireSession() : Session
+  +HandleAsync(req, conn) : Frame
 }
 class SessionManager {
-  +Count : int
-  +Create(userId, login, role, ...) : Session
+  +Create(...) : Session
   +GetByToken(token) : Session?
-  +TerminateAsync(session, reason, ...)
-  +SendToUserAsync(userId, event, payload)
-  +SendToRoleAsync(role, event, payload)
+  +SendToUserAsync(userId, ev, data)
 }
 class ServerServices {
-  +Settings : ServerSettings
   +Sessions : SessionManager
   +Audit : AuditService
   +Notifications : NotificationService
-  +Stats : ServerStats
   +NewDb() : BankDbContext
-}
-class Session {
-  +Token : string
-  +UserId : int
-  +Login : string
-  +Role : Role
-  +ClientId : int?
-  +LastActivityAt : DateTime
-}
-TcpServer --> ClientConnection : создаёт
-TcpServer --> Dispatcher
-ClientConnection --> Dispatcher : HandleAsync
-Dispatcher --> IHandlerGroup : регистрирует
-Dispatcher ..> RequestContext : формирует
-Dispatcher --> SessionManager : аутентификация
-RequestContext --> ServerServices
-SessionManager --> Session : управляет
-TcpServer -[hidden]right- ClientConnection
-ClientConnection -[hidden]right- Dispatcher
-IHandlerGroup -[hidden]right- RequestContext
-RequestContext -[hidden]right- SessionManager
-ServerServices -[hidden]right- Session
-TcpServer -[hidden]down- IHandlerGroup
-IHandlerGroup -[hidden]down- ServerServices
-ClientConnection -[hidden]down- RequestContext
-RequestContext -[hidden]down- Session
-Dispatcher -[hidden]down- SessionManager
-@enduml
-"""
-
-D['fig-2-13-cls-server-services'] = r"""@startuml
-title Диаграмма классов: сервисы сервера
-""" + HEAD + CLS + r"""top to bottom direction
-class BillingScheduler {
-  +RunAsync(ct) : Task
-}
-class BillingService {
-  +ChargeOnConnectAsync(...)
-  +IsServiceActiveAsync(...) : bool
-  +RequireServiceAsync(...)
-  +ChargeDueAsync(force, ct)
-  +TryResumeAfterDepositAsync(...)
-}
-class AutoPaymentScheduler {
-  +RunAsync(ct) : Task
-}
-class CardService {
-  +ListAsync(session)
-  +IssueAsync(...)
-  +RevealAsync(...)
-  +SetBlockedAsync(...)
 }
 class TransferService {
   +TransferAsync(...)
   +DepositAsync(...)
 }
 class PaymentService {
-  +ListPayeesAsync(query)
   +ExecuteAsync(...)
   +PayWithCardAsync(...)
-  +SaveScheduleAsync(...)
-  +RunDueAsync(force, ct)
 }
-class PasswordHasher {
-  +{static} Hash(password)
-  +{static} Verify(password, stored)
+class BillingService {
+  +ChargeOnConnectAsync(...)
+  +ChargeDueAsync(force, ct)
 }
-class NotificationService {
-  +NotifyAsync(userId, type, ...)
-  +SendBalanceChangedAsync(...)
-  +TrySendSmsAsync(...) : bool
-}
-class OtpService {
-  +IssueAsync(...)
-  +VerifyAsync(...)
-}
-class AuditService {
-  +WriteAsync(...)
-}
-BillingScheduler --> BillingService : вызывает
-AutoPaymentScheduler --> PaymentService : вызывает
-note bottom of AuditService
-  Все сервисы обращаются к OtpService, NotificationService
-  и AuditService через контейнер ServerServices.
-end note
-BillingScheduler -[hidden]right- BillingService
-BillingService -[hidden]right- AutoPaymentScheduler
-CardService -[hidden]right- TransferService
+TcpServer -right-> ClientConnection
+ClientConnection -right-> Dispatcher
+Dispatcher -down-> SessionManager
+Dispatcher -down-> ServerServices
+ServerServices ..> TransferService
+ServerServices ..> PaymentService
+ServerServices ..> BillingService
+SessionManager -[hidden]right- ServerServices
 TransferService -[hidden]right- PaymentService
-PasswordHasher -[hidden]right- NotificationService
-NotificationService -[hidden]right- OtpService
-BillingScheduler -[hidden]down- CardService
-CardService -[hidden]down- PasswordHasher
-PasswordHasher -[hidden]down- AuditService
-BillingService -[hidden]down- TransferService
-TransferService -[hidden]down- NotificationService
-AutoPaymentScheduler -[hidden]down- PaymentService
-PaymentService -[hidden]down- OtpService
+PaymentService -[hidden]right- BillingService
+ServerServices -[hidden]down- PaymentService
 @enduml
 """
 
-D['fig-2-14-cls-client-net'] = r"""@startuml
-title Диаграмма классов: сетевой слой клиента
+D['fig-2-14-cls-client'] = r"""@startuml
+title Диаграмма классов клиентского приложения
 """ + HEAD + CLS + r"""top to bottom direction
-class ApiClient {
-  +SysPingAsync() : PingResult
-  +AuthLoginAsync(req) : LoginResult
-  +AccountsMyAsync() : List
-  +TransfersExecuteAsync(req) : TransactionDto
-  +UnreadCountAsync() : int
-}
-class NetworkClient {
-  +IsConnected : bool
-  +event PushReceived : Action
-  +event Disconnected : Action
-  +ConnectAsync(host, port) : Task
-  +SendAsync(action, payload, token) : Frame
-  +Close() : void
-}
-class FrameCodec {
-  +{static} WriteFrameAsync(...) : int
-  +{static} ReadFrameAsync(...) : Frame?
-}
-class Frame {
-  +Type : string
-  +Id : string?
-  +Action : string?
-  +Token : string?
-  +Ok : bool?
-  +ErrorCode : string?
-  +Payload : JsonElement?
-}
 class AppState {
   +{static} Network : NetworkClient
   +{static} Api : ApiClient
   +{static} CurrentUser : UserDto?
   +{static} Token : string?
-  +{static} Reset() : void
 }
-ApiClient --> NetworkClient
-NetworkClient ..> FrameCodec
-FrameCodec --> Frame
-note bottom of AppState
-  AppState хранит ссылки на NetworkClient и ApiClient,
-  текущего пользователя и токен сессии.
-end note
-ApiClient -[hidden]right- NetworkClient
-FrameCodec -[hidden]right- Frame
-ApiClient -[hidden]down- FrameCodec
-NetworkClient -[hidden]down- Frame
-Frame -[hidden]down- AppState
-@enduml
-"""
-
-D['fig-2-15-cls-client-infra'] = r"""@startuml
-title Диаграмма классов: инфраструктура клиента
-""" + HEAD + CLS + r"""top to bottom direction
+class ApiClient {
+  +AuthLoginAsync(req)
+  +AccountsMyAsync()
+  +TransfersExecuteAsync(req)
+}
+class NetworkClient {
+  +ConnectAsync(host, port) : Task
+  +SendAsync(action, data, token) : Frame
+  +event PushReceived : Action
+}
+class FrameCodec {
+  +{static} WriteFrameAsync(...) : int
+  +{static} ReadFrameAsync(...) : Frame?
+}
 abstract class ViewModelBase {
   +IsBusy : bool
-  #OnPropertyChanged(name)
   #SetProperty(field, value) : bool
 }
 abstract class PageViewModel {
   +Title : string
   +LoadAsync() : Task
-  +OnLeave() : void
 }
 abstract class DialogViewModel {
   +Title : string
-  +ConfirmText : string
-  +CancelText : string
-  +IsDanger : bool
   +ConfirmAsync() : bool
 }
-class PagerViewModel {
-  +Page : int
-  +TotalCount : int
-  +TotalPages : int
-  +NextCommand : ICommand
-  +PrevCommand : ICommand
-  +Reset() : void
-}
-class RelayCommand {
-  +CanExecute(parameter) : bool
-  +Execute(parameter) : void
-  +RaiseCanExecuteChanged()
-}
-class AsyncRelayCommand {
-  +IsRunning : bool
-  +CanExecute(parameter) : bool
-  +Execute(parameter) : void
-  +RaiseCanExecuteChanged()
-}
 class DialogService {
-  +ShowAsync(viewModel) : bool
-  +ConfirmAsync(title, message) : bool
+  +ShowAsync(vm) : bool
 }
-class ToastService {
-  +Success(title, message)
-  +Info(title, message)
-  +Warning(title, message)
-  +Error(title, message)
-}
-PageViewModel --|> ViewModelBase
-DialogViewModel --|> ViewModelBase
-PagerViewModel --|> ViewModelBase
-DialogService --> DialogViewModel
-PagerViewModel --> RelayCommand
-PagerViewModel --> AsyncRelayCommand
-note bottom of ToastService
-  Команды RelayCommand и AsyncRelayCommand реализуют
-  интерфейс ICommand; ToastService выводит всплывающие
-  сообщения без привязки к моделям представления.
-end note
+AppState -right-> ApiClient
+ApiClient -right-> NetworkClient
+NetworkClient -right..> FrameCodec
+PageViewModel -up-|> ViewModelBase
+DialogViewModel -up-|> ViewModelBase
+DialogService -left-> DialogViewModel
+AppState -[hidden]down- ViewModelBase
 ViewModelBase -[hidden]right- PageViewModel
-RelayCommand -[hidden]right- DialogViewModel
-AsyncRelayCommand -[hidden]right- DialogService
-ViewModelBase -[hidden]down- RelayCommand
-RelayCommand -[hidden]down- AsyncRelayCommand
-PageViewModel -[hidden]down- DialogViewModel
-DialogViewModel -[hidden]down- DialogService
-DialogService -[hidden]down- ToastService
-AsyncRelayCommand -[hidden]down- PagerViewModel
-PagerViewModel -[hidden]right- ToastService
+PageViewModel -[hidden]right- DialogViewModel
 @enduml
 """
 
 D['fig-2-16-deployment'] = r"""@startuml
-title Диаграмма развёртывания
+title Диаграмма развёртывания компонентов системы
 """ + HEAD + r"""skinparam componentStyle rectangle
 skinparam ComponentFontSize 12
 skinparam NodeFontSize 12
 top to bottom direction
 node "Компьютер клиента (Windows 10/11)" {
-  component "BankHub.Client.exe\nWPF, .NET 10" as Client
-  artifact "client.settings.json\nHost, Port" as ClientCfg
+  component "BankHub.Client.exe\n(WPF, .NET 10)" as Client
+  artifact "client.settings.json" as ClientCfg
   component "ProtocolTester.exe" as Tester
 }
 node "Компьютер сервера (Windows 10/11)" {
-  component "BankHub.Server.exe\nпорт 5050" as Server
+  component "BankHub.Server.exe\n(порт 5050)" as Server
   artifact "appsettings.json" as ServerCfg
-  folder "logs\server-yyyyMMdd.log" as Logs
+  database "SQL Server LocalDB\n(БД BankServiceHub)" as Db
 }
-node "SQL Server LocalDB" {
-  database "БД BankServiceHub\n15 таблиц" as Db
-}
-Client --> ClientCfg : читает
-Server --> ServerCfg : читает
-Server --> Logs : пишет
-Client --> Server : TCP 5050\n4 байта длины + JSON
-Tester --> Server : TCP 5050
-Server --> Db : EF Core 10
-note bottom of Db
-  Первый запуск: EnsureCreated + DbSeeder.
-  Ключ --recreate-db пересоздаёт базу данных.
-end note
-Client -[hidden]right- ClientCfg
-ClientCfg -[hidden]right- Tester
-Server -[hidden]right- ServerCfg
-ServerCfg -[hidden]right- Logs
-Client -[hidden]down- Server
-Server -[hidden]down- Db
+Client -right-> ClientCfg
+Server -right-> ServerCfg
+Server -right-> Db : EF Core 10
+Client -down-> Server : TCP 5050 (4 байта + JSON)
+Tester -down-> Server : TCP 5050
 @enduml
 """
 
 D['fig-2-27-navigation'] = r"""@startuml
-title Схема навигации приложения
+title Схема навигации пользовательского интерфейса
 """ + HEAD + r"""skinparam rectangleFontSize 12
 top to bottom direction
-rectangle "Окно входа\nлогин, пароль,\nнастройки подключения" as Login
-rectangle "Регистрация\nнового клиента" as Reg
-rectangle "Оболочка\nменю роли, шапка,\nобласть страницы" as Shell
-rectangle "Клиент\nГлавная\nСчета и операции\nПеревод\nПлатежи\nКарты\nАналитика\nСервисы\nМои заявки\nУведомления\nСМС-центр\nПрофиль" as C
-rectangle "Оператор\nЗаявки\nКлиенты\nОперации\nОтчёты\nАналитика банка\nПрофиль" as O
-rectangle "Администратор\nОбзор\nПользователи\nКаталог сервисов\nЖурнал аудита\nАналитика банка\nПрофиль" as A
-rectangle "Диалоги (14)\nподтверждение, выписка,\nквитанция, карточка клиента" as D
-Login -[norank]right-> Reg : «Зарегистрироваться»
-Reg -[norank]left-> Login : «Назад»
+rectangle "Окно входа и регистрации" as Login
+rectangle "Оболочка приложения (меню роли, шапка)" as Shell
+rectangle "Клиент (11 страниц):\nГлавная, Счета, Перевод,\nПлатежи, Карты, Сервисы,\nМои заявки, Аналитика" as C
+rectangle "Оператор (5 страниц):\nЗаявки, Клиенты,\nОперации, Отчёты,\nАналитика банка" as O
+rectangle "Администратор (5 страниц):\nОбзор, Пользователи,\nКаталог сервисов,\nЖурнал аудита" as A
+rectangle "Модальные диалоги (14): код OTP, выписка, квитанция, карточка клиента" as D
 Login -down-> Shell : успешный вход
-Shell -down-> C : роль клиента
-Shell -down-> O : роль оператора
-Shell -down-> A : роль администратора
-C -down-> D : открываются поверх страницы
+Shell -down-> C : клиент
+Shell -down-> O : оператор
+Shell -down-> A : администратор
+C -down-> D
 O -down-> D
 A -down-> D
-Shell -[norank]up-> Login : «Выйти», потеря соединения
-Login -[hidden,norank]right- Reg
-C -[hidden,norank]right- O
-O -[hidden,norank]right- A
+C -[hidden]right- O
+O -[hidden]right- A
 @enduml
 """
 

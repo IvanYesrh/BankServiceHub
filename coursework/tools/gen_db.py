@@ -370,13 +370,62 @@ def gen_table_tables():
     return '\n'.join(out) + '\n'
 
 
+def gen_appendix_a():
+    """Компактный фрагмент DDL основных таблиц для Приложения А (по образцу)."""
+    core_tables = ('Users', 'Clients', 'Accounts', 'Services', 'ClientServices',
+                   'Applications', 'Transactions', 'Cards')
+    fk_map = {(child, col): (parent, ondelete) for child, col, parent, _, ondelete in RELATIONS}
+    ck_map = {tbl: [] for tbl in core_tables}
+    for tbl, ck, expr in CHECKS:
+        if tbl in ck_map:
+            ck_map[tbl].append((ck, expr))
+    out = [
+        '/* Приложение А. Основные таблицы схемы БД BankServiceHub (T-SQL) */',
+    ]
+    for t in TABLES:
+        name = t['name']
+        if name not in core_tables:
+            continue
+        out.append('CREATE TABLE dbo.%s (' % name)
+        lines = []
+        for cname, ctype, flags in t['cols']:
+            parts = [ctype]
+            if 'PK' in flags:
+                parts.append('IDENTITY(1,1) PRIMARY KEY')
+            else:
+                parts.append('NULL' if 'NULL' in flags else 'NOT NULL')
+            if 'UQ' in flags and 'PK' not in flags:
+                parts.append('UNIQUE')
+            for f in flags:
+                if f.startswith('DEF='):
+                    parts.append('DEFAULT (%s)' % f[4:])
+            if (name, cname) in fk_map:
+                parent, ondel = fk_map[(name, cname)]
+                ref = 'REFERENCES dbo.%s(Id)' % parent
+                if ondel == 'SetNull':
+                    ref += ' ON DELETE SET NULL'
+                parts.append(ref)
+            lines.append('  %-17s %s,' % (cname, ' '.join(parts)))
+        for ck, expr in ck_map[name]:
+            lines.append('  CONSTRAINT %s CHECK (%s),' % (ck, expr))
+        lines[-1] = lines[-1].rstrip(',')
+        out.extend(lines)
+        out.append(');')
+    out.append('')
+    out.append('CREATE UNIQUE INDEX UX_ClientServices_Active')
+    out.append('  ON dbo.ClientServices (ClientId, ServiceId) WHERE [Status] = 1;')
+    out.append('CREATE UNIQUE INDEX UX_Transactions_RequestKey')
+    out.append('  ON dbo.Transactions (InitiatedByUserId, RequestKey) WHERE [RequestKey] IS NOT NULL;')
+    return '\n'.join(out) + '\n'
+
+
 def main():
-    write_text(os.path.join(APPENDIX, 'appendix_a_schema.sql'), gen_sql())
+    write_text(os.path.join(APPENDIX, 'appendix_a_schema.sql'), gen_appendix_a())
     write_text(os.path.join(GEN, 'table_2_4.txt'), gen_table_relations())
     write_text(os.path.join(GEN, 'table_2_5.txt'), gen_table_tables())
     print('tables %d columns %d relations %d' % (len(TABLES), N_COLUMNS, len(RELATIONS)))
-    longest = max(len(l) for l in gen_sql().split('\n'))
-    print('sql max line %d' % longest)
+    sql = gen_appendix_a()
+    print('appendix_a lines %d, max line %d' % (sql.count('\n'), max(len(l) for l in sql.split('\n'))))
 
 
 if __name__ == '__main__':
