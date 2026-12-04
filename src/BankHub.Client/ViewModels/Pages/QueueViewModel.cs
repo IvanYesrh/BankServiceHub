@@ -24,6 +24,7 @@ public sealed partial class QueueViewModel : PageViewModel
     private readonly AsyncRelayCommand _takeCommand;
     private readonly AsyncRelayCommand _approveCommand;
     private readonly AsyncRelayCommand _rejectCommand;
+    private readonly AsyncRelayCommand _releaseCommand;
     private readonly AsyncRelayCommand _openClientCommand;
     private string _search = string.Empty;
     private int _statusIndex;
@@ -33,11 +34,12 @@ public sealed partial class QueueViewModel : PageViewModel
     public QueueViewModel()
     {
         Items = [];
-        StatusFilters = ["Все", "Новые", "В работе", "Одобренные", "Отклонённые"];
+        StatusFilters = ["Все", "Новые", "В работе", "Одобренные", "Отклонённые", "Отозванные"];
         _refreshCommand = new AsyncRelayCommand(_ => RefreshAsync());
         _takeCommand = new AsyncRelayCommand(_ => TakeInReviewAsync());
         _approveCommand = new AsyncRelayCommand(_ => DecideAsync(approve: true));
         _rejectCommand = new AsyncRelayCommand(_ => DecideAsync(approve: false));
+        _releaseCommand = new AsyncRelayCommand(_ => ReleaseAsync());
         _openClientCommand = new AsyncRelayCommand(_ => OpenClientAsync());
         Pager = new PagerViewModel(ReloadForPagerAsync, PageSize);
     }
@@ -70,7 +72,7 @@ public sealed partial class QueueViewModel : PageViewModel
         }
     }
 
-    /// <summary>Индекс фильтра по статусу: 0 — все, 1 — новые, 2 — в работе, 3 — одобренные, 4 — отклонённые.</summary>
+    /// <summary>Индекс фильтра по статусу: 0 — все, 1 — новые, 2 — в работе, 3 — одобренные, 4 — отклонённые, 5 — отозванные.</summary>
     public int StatusIndex
     {
         get => _statusIndex;
@@ -126,6 +128,9 @@ public sealed partial class QueueViewModel : PageViewModel
     /// <summary>Кнопка «Отклонить» (DangerButton, комментарий обязателен).</summary>
     public ICommand RejectCommand => _rejectCommand;
 
+    /// <summary>Кнопка «Вернуть в очередь» для заявки в работе у текущего оператора (расширение S17).</summary>
+    public ICommand ReleaseCommand => _releaseCommand;
+
     /// <summary>Кнопка «Карточка клиента» — ClientDetailDialog для клиента заявки.</summary>
     public ICommand OpenClientCommand => _openClientCommand;
 
@@ -134,6 +139,8 @@ public sealed partial class QueueViewModel : PageViewModel
     {
         AppState.Api.ApplicationCreated -= OnApplicationCreated;
         AppState.Api.ApplicationCreated += OnApplicationCreated;
+        AppState.Api.ApplicationChanged -= OnApplicationChanged;
+        AppState.Api.ApplicationChanged += OnApplicationChanged;
 
         IsBusy = true;
         try
@@ -155,6 +162,13 @@ public sealed partial class QueueViewModel : PageViewModel
     public override void OnLeave()
     {
         AppState.Api.ApplicationCreated -= OnApplicationCreated;
+        AppState.Api.ApplicationChanged -= OnApplicationChanged;
+    }
+
+    // Статус заявки изменился на сервере (возврат в очередь, отзыв клиентом): строка обновляется
+    private void OnApplicationChanged(ApplicationChangedEvent e)
+    {
+        _ = RefreshRowAsync(e.ApplicationId);
     }
 
     // Новая заявка от клиента: строка добавляется в начало, если подходит под фильтр (п. 10.5 ТЗ)
@@ -165,7 +179,9 @@ public sealed partial class QueueViewModel : PageViewModel
             return;
         }
 
-        Items.Insert(0, new QueueItemViewModel(application, CurrentOperatorId));
+        // Приоритетные заявки остаются первыми: новая обычная заявка встаёт после них
+        var position = Items.TakeWhile(i => i.IsPriority).Count();
+        Items.Insert(position, new QueueItemViewModel(application, CurrentOperatorId));
         if (Items.Count > PageSize)
         {
             Items.RemoveAt(Items.Count - 1);
@@ -247,6 +263,7 @@ public sealed partial class QueueViewModel : PageViewModel
         2 => ApplicationStatus.InReview,
         3 => ApplicationStatus.Approved,
         4 => ApplicationStatus.Rejected,
+        5 => ApplicationStatus.Cancelled,
         _ => null
     };
 }

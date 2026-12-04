@@ -119,7 +119,8 @@ internal sealed partial class SmokeSteps
 
             var clients = await _operator.CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch,
                 new ClientsQuery { PageSize = 50 });
-            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId);
+            // S17: перевод другому клиенту возможен только проверенному и не заблокированному получателю
+            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId && c.Verification == ClientStatus.Verified);
             SmokeReport.Need(other is not null, "второй клиент в системе (демо-данные)");
 
             var detail = await _operator.CallAsync<ClientDetailDto>(ActionNames.ClientsGet, new IdRequest { Id = other!.ClientId });

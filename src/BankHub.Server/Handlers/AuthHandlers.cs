@@ -14,7 +14,9 @@ namespace BankHub.Server.Handlers;
 /// <summary>Аутентификация: auth.login, auth.register, auth.logout, auth.changePassword.</summary>
 public sealed class AuthHandlers : IHandlerGroup
 {
-    private const string BaseServiceName = "Интернет-банкинг";
+    /// <summary>Бесплатные сервисы, которые подключаются каждому новому клиенту автоматически.</summary>
+    private static readonly string[] BaseServiceNames = [ServiceNames.InternetBanking, ServiceNames.Push];
+
     private const string BaseCurrency = "BYN";
     private const string ReplacedReason = "Выполнен вход с другого устройства";
 
@@ -97,6 +99,19 @@ public sealed class AuthHandlers : IHandlerGroup
         if (user.Role == Role.Customer)
         {
             clientId = await db.Clients.Where(c => c.UserId == user.Id).Select(c => (int?)c.Id).FirstOrDefaultAsync();
+
+            // «Интернет-банкинг» — базовый сервис: без него вход в клиентское приложение невозможен (S17)
+            var internetBanking = clientId is { } id
+                                  && await db.ClientServices.AsNoTracking().AnyAsync(cs => cs.ClientId == id
+                                      && cs.Status == ClientServiceStatus.Active
+                                      && cs.Service.Name == ServiceNames.InternetBanking);
+            if (!internetBanking)
+            {
+                await WriteFailureAsync(ctx, user.Id, user.Login, "Не подключён сервис «Интернет-банкинг»");
+                throw new ApiException(ErrorCodes.ServiceNotActive,
+                    "Доступ к интернет-банкингу закрыт: услуга «Интернет-банкинг» не подключена или приостановлена. "
+                    + "Обратитесь в банк.");
+            }
         }
 
         // Сессия на этом же соединении заменяется без push, сессия на другом устройстве получает session.terminated
@@ -196,8 +211,8 @@ public sealed class AuthHandlers : IHandlerGroup
             OpenedAt = now
         });
 
-        var service = await db.Services.FirstOrDefaultAsync(s => s.Name == BaseServiceName);
-        if (service is not null)
+        var baseServices = await db.Services.Where(s => BaseServiceNames.Contains(s.Name)).ToListAsync();
+        foreach (var service in baseServices)
         {
             client.ClientServices.Add(new ClientService
             {
@@ -206,16 +221,18 @@ public sealed class AuthHandlers : IHandlerGroup
                 ConnectedAt = now
             });
         }
-        else
+
+        if (baseServices.Count < BaseServiceNames.Length)
         {
-            Log.Warn($"Сервис «{BaseServiceName}» не найден в каталоге: новому клиенту {user.Login} он не подключён");
+            Log.Warn($"Базовые сервисы найдены не полностью ({baseServices.Count} из {BaseServiceNames.Length}): "
+                     + $"новому клиенту {user.Login} подключены не все");
         }
 
         user.Notifications.Add(new Notification
         {
             Type = NotificationType.System,
             Title = "Добро пожаловать в BankServiceHub!",
-            Message = "Профиль создан: открыт счёт в BYN, подключён сервис «Интернет-банкинг». "
+            Message = "Профиль создан: открыт счёт в BYN, подключены «Интернет-банкинг» и «Push-уведомления». "
                       + "Переводы станут доступны после проверки данных сотрудником банка.",
             IsRead = false,
             CreatedAt = now

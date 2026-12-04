@@ -72,10 +72,8 @@ public sealed partial class TransferService
             }
 
             // Остаток отправителя — после списания и суммы, и комиссии
-            await _s.Sessions.SendToUserAsync(payer.UserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = payer.Id, Balance = payerBalance });
-            await _s.Sessions.SendToUserAsync(payee.UserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = payee.Id, Balance = t.ToBalanceAfter ?? 0m });
+            await _s.Notifications.SendBalanceChangedAsync(payer.UserId, payer.Id, payerBalance);
+            await _s.Notifications.SendBalanceChangedAsync(payee.UserId, payee.Id, t.ToBalanceAfter ?? 0m);
         }
         catch (Exception ex)
         {
@@ -93,8 +91,7 @@ public sealed partial class TransferService
 
             await _s.Notifications.NotifyAsync(account.UserId, NotificationType.Deposit, "Пополнение счёта",
                 $"Счёт {account.Number} пополнен на {Money(t.Amount)} {t.Currency}");
-            await _s.Sessions.SendToUserAsync(account.UserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = account.Id, Balance = t.ToBalanceAfter ?? 0m });
+            await _s.Notifications.SendBalanceChangedAsync(account.UserId, account.Id, t.ToBalanceAfter ?? 0m);
         }
         catch (Exception ex)
         {

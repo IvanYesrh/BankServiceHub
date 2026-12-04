@@ -1,0 +1,43 @@
+@startuml
+title Варианты использования клиента: платежи, карты, сервисы и заявки
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam packageStyle rectangle
+skinparam ActorFontSize 12
+skinparam usecaseFontSize 12
+skinparam PackageFontSize 12
+skinparam nodesep 14
+skinparam ranksep 40
+left to right direction
+actor "Клиент банка" as Actor
+rectangle "BankServiceHub" {
+  package "Платежи и карты" {
+    usecase "Платёж поставщику" as UC0_0
+    usecase "Шаблоны платежей" as UC0_1
+    usecase "Автоплатежи" as UC0_2
+    usecase "Выпуск карты" as UC0_3
+    usecase "Блокировка карты" as UC0_4
+    usecase "Оплата с карты" as UC0_5
+  }
+  package "Сервисы и заявки" {
+    usecase "Каталог сервисов" as UC1_0
+    usecase "Мои сервисы" as UC1_1
+    usecase "Заявка на сервис" as UC1_2
+    usecase "Заявка на счёт" as UC1_3
+    usecase "Отзыв заявки" as UC1_4
+  }
+}
+Actor --> UC0_0
+Actor --> UC0_1
+Actor --> UC0_2
+Actor --> UC0_3
+Actor --> UC0_4
+Actor --> UC0_5
+Actor --> UC1_0
+Actor --> UC1_1
+Actor --> UC1_2
+Actor --> UC1_3
+Actor --> UC1_4
+@enduml

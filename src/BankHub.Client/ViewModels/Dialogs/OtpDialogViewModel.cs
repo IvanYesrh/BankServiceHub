@@ -6,25 +6,82 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Client.ViewModels.Dialogs;
 
 /// <summary>
-/// Диалог подтверждения перевода одноразовым кодом (расширение S16f). Открывается, когда сервер ответил
-/// OTP_REQUIRED: код уже лежит в «СМС-центре», клиент вводит его здесь, а диалог сам повторяет перевод
-/// с кодом. Неверный код показывается под полем, прочие бизнес-ошибки — плашкой и на странице перевода.
+/// Диалог подтверждения операции одноразовым кодом (расширение S16f). Открывается, когда сервер ответил
+/// OTP_REQUIRED: код уже лежит в «СМС-центре», клиент вводит его здесь, а диалог сам повторяет операцию
+/// с кодом. С расширения S17 диалог общий для перевода, платежа и оплаты с карты: повторяемое действие
+/// передаётся функцией. Неверный код показывается под полем, прочие бизнес-ошибки — плашкой.
 /// </summary>
 public sealed class OtpDialogViewModel : DialogViewModel
 {
-    private readonly TransferRequest _request;
+    private readonly Func<string, Task<TransactionDto>> _submit;
     private string _code = string.Empty;
     private string? _codeError;
     private string? _failureMessage;
 
-    /// <summary>Создаёт диалог для перевода, который сервер не выполнил без кода.</summary>
-    /// <param name="request">Запрос перевода без кода: остальные поля повторяются как есть.</param>
+    /// <summary>Создаёт диалог для операции, которую сервер не выполнил без кода.</summary>
+    /// <param name="submit">Повторяет операцию с введённым кодом и возвращает результат.</param>
     /// <param name="summary">Параметры операции одной строкой (счёт, получатель, сумма).</param>
-    public OtpDialogViewModel(TransferRequest request, string summary)
+    public OtpDialogViewModel(Func<string, Task<TransactionDto>> submit, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(submit);
+        _submit = submit;
+        SummaryText = summary ?? string.Empty;
+    }
+
+    /// <summary>Диалог для перевода: запрос повторяется с кодом и тем же ключом идемпотентности.</summary>
+    public static OtpDialogViewModel ForTransfer(TransferRequest request, string summary)
     {
         ArgumentNullException.ThrowIfNull(request);
-        _request = request;
-        SummaryText = summary ?? string.Empty;
+        return new OtpDialogViewModel(
+            code => AppState.Api.TransfersExecuteAsync(new TransferRequest
+            {
+                FromAccountId = request.FromAccountId,
+                ToAccountNumber = request.ToAccountNumber,
+                Amount = request.Amount,
+                Purpose = request.Purpose,
+                Code = code,
+                RequestId = request.RequestId
+            }),
+            summary);
+    }
+
+    /// <summary>Диалог для платежа в пользу поставщика услуг (расширение S17).</summary>
+    public static OtpDialogViewModel ForPayment(PaymentRequest request, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new OtpDialogViewModel(
+            code => AppState.Api.PaymentsExecuteAsync(new PaymentRequest
+            {
+                AccountId = request.AccountId,
+                PayeeId = request.PayeeId,
+                PayerAccount = request.PayerAccount,
+                Amount = request.Amount,
+                Purpose = request.Purpose,
+                SaveTemplate = request.SaveTemplate,
+                RepeatDays = request.RepeatDays,
+                Code = code,
+                RequestId = request.RequestId
+            }),
+            summary);
+    }
+
+    /// <summary>Диалог для оплаты с виртуальной карты (расширение S17).</summary>
+    public static OtpDialogViewModel ForCardPay(CardPayRequest request, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new OtpDialogViewModel(
+            code => AppState.Api.CardsPayAsync(new CardPayRequest
+            {
+                CardId = request.CardId,
+                Cvv = request.Cvv,
+                PayeeId = request.PayeeId,
+                PayerAccount = request.PayerAccount,
+                Amount = request.Amount,
+                Purpose = request.Purpose,
+                Code = code,
+                RequestId = request.RequestId
+            }),
+            summary);
     }
 
     /// <inheritdoc />
@@ -47,7 +104,7 @@ public sealed class OtpDialogViewModel : DialogViewModel
     /// <summary>Правило ввода кода под полем.</summary>
     public string CodeHintText => $"Цифры из SMS, {Constants.OtpCodeLength} символов";
 
-    /// <summary>Выполненный перевод; заполняется после успешной проверки кода.</summary>
+    /// <summary>Выполненная операция; заполняется после успешной проверки кода.</summary>
     public TransactionDto? Result { get; private set; }
 
     /// <summary>Введённый код: только цифры, не длиннее допустимого.</summary>
@@ -94,8 +151,8 @@ public sealed class OtpDialogViewModel : DialogViewModel
     public bool HasFailure => !string.IsNullOrEmpty(_failureMessage);
 
     /// <summary>
-    /// Проверяет формат кода и повторяет transfers.execute с кодом. Неверный код оставляет диалог
-    /// открытым с ошибкой под полем; остальные ошибки — плашкой, а на странице перевода — над кнопкой.
+    /// Проверяет формат кода и повторяет операцию с кодом. Неверный код оставляет диалог открытым
+    /// с ошибкой под полем; остальные ошибки — плашкой, а на странице — над кнопкой или тостом.
     /// </summary>
     public override async Task<bool> ConfirmAsync()
     {
@@ -111,14 +168,7 @@ public sealed class OtpDialogViewModel : DialogViewModel
 
         try
         {
-            Result = await AppState.Api.TransfersExecuteAsync(new TransferRequest
-            {
-                FromAccountId = _request.FromAccountId,
-                ToAccountNumber = _request.ToAccountNumber,
-                Amount = _request.Amount,
-                Purpose = _request.Purpose,
-                Code = code
-            });
+            Result = await _submit(code);
             return true;
         }
         catch (ApiException ex) when (ex.Code is ErrorCodes.Validation or ErrorCodes.OtpRequired)

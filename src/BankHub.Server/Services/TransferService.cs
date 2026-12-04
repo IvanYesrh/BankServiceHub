@@ -80,6 +80,25 @@ public sealed partial class TransferService
 
             toInfo = await LoadInfoAsync(lookup, a => a.Number == toNumber)
                      ?? throw new ApiException(ErrorCodes.NotFound, "Счёт получателя не найден");
+
+            // Перевод другому клиенту возможен, только если получатель обслуживается банком (расширение S17)
+            if (toInfo.ClientId != fromInfo.ClientId)
+            {
+                var recipient = await lookup.Clients
+                    .Where(c => c.Id == toInfo.ClientId)
+                    .Select(c => new { c.Verification, AccountStatus = c.User.Status })
+                    .FirstOrDefaultAsync();
+                if (recipient is null || recipient.AccountStatus != UserStatus.Active)
+                {
+                    throw new ApiException(ErrorCodes.AccountBlocked, "Счёт получателя заблокирован банком");
+                }
+
+                if (recipient.Verification != ClientStatus.Verified)
+                {
+                    throw new ApiException(ErrorCodes.ClientNotVerified,
+                        "Получатель ещё не прошёл проверку данных сотрудником банка. Перевод будет доступен после проверки.");
+                }
+            }
         }
 
         if (toInfo.Id == fromInfo.Id)
@@ -100,107 +119,187 @@ public sealed partial class TransferService
             : 0m;
         var totalDebit = CommissionCalculator.TotalDebit(amount, commission);
 
-        // Подтверждение кодом (S16f): до проверок остатка, чтобы отказ не создавал отклонённую операцию
-        var otpThreshold = _s.Settings.Otp.Threshold;
+        // Повтор запроса с тем же ключом (S17): операция уже выполнена, второй раз деньги не списываются
+        var requestKey = RequestKey.Normalize(request.RequestId);
+        if (requestKey is not null)
+        {
+            var replay = await FindReplayAsync(session, requestKey, fromInfo, toInfo);
+            if (replay is not null)
+            {
+                return replay;
+            }
+        }
+
+        // Проверки остатка и лимита до выдачи кода (S17): отказ фиксируется отклонённой операцией,
+        // а код подтверждения на заведомо невыполнимый перевод не выдаётся
+        await using (var pre = _s.NewDb())
+        {
+            var current = await pre.Accounts.AsNoTracking().FirstAsync(a => a.Id == fromInfo.Id);
+            if (current.Balance < totalDebit)
+            {
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
+                    ErrorCodes.InsufficientFunds, InsufficientMessage(commission, totalDebit, fromInfo.Currency));
+            }
+
+            var spentBefore = await SpentTodayAsync(pre, current.Id);
+            if (spentBefore + amount > current.DailyLimit)
+            {
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
+                    ErrorCodes.LimitExceeded, LimitMessage(current.DailyLimit - spentBefore, fromInfo.Currency));
+            }
+        }
+
+        // Подтверждение кодом (S16f): порог зависит от валюты счёта, код привязан к счёту получателя (S17)
+        var otpThreshold = _s.Settings.Otp.For(fromInfo.Currency);
         if (otpThreshold > 0m && amount >= otpThreshold)
         {
             var otpDetails = $"{Money(amount)} {fromInfo.Currency}: {fromInfo.Number} → {toInfo.Number}";
             if (string.IsNullOrWhiteSpace(request.Code))
             {
-                await _otp.IssueAsync(session, amount, otpDetails, ip);
+                await _otp.IssueAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, otpDetails, ip);
                 throw new ApiException(ErrorCodes.OtpRequired,
                     $"Перевод на сумму от {Money(otpThreshold)} {fromInfo.Currency} подтверждается одноразовым кодом "
                     + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
             }
 
-            await _otp.VerifyAsync(session, amount, request.Code.Trim(), otpDetails, ip);
+            await _otp.VerifyAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, request.Code.Trim(),
+                otpDetails, ip);
         }
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            await using var db = _s.NewDb();
-            await using var tx = await db.Database.BeginTransactionAsync();
-
-            // Счета перечитываются внутри транзакции: проверки идут по актуальным остаткам
-            var src = await db.Accounts.FirstAsync(a => a.Id == fromInfo.Id);
-            var dst = await db.Accounts.FirstAsync(a => a.Id == toInfo.Id);
-
-            if (src.Balance < totalDebit)
+            var duplicate = false;
+            await using (var db = _s.NewDb())
             {
-                await tx.RollbackAsync();
-                var message = commission > 0m
-                    ? $"Недостаточно средств на счёте: требуется {Money(totalDebit)} {fromInfo.Currency} "
-                      + $"(перевод {Money(amount)} и комиссия {Money(commission)})"
-                    : "Недостаточно средств на счёте";
-                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
-                    ErrorCodes.InsufficientFunds, message);
-            }
+                await using var tx = await db.Database.BeginTransactionAsync();
 
-            var spent = await SpentTodayAsync(db, src.Id);
-            if (spent + amount > src.DailyLimit)
-            {
-                await tx.RollbackAsync();
-                var remaining = Math.Max(0m, src.DailyLimit - spent);
-                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
-                    ErrorCodes.LimitExceeded,
-                    $"Превышен суточный лимит. Остаток лимита: {Money(remaining)} {fromInfo.Currency}");
-            }
+                // Счета перечитываются внутри транзакции: проверки идут по актуальным остаткам
+                var src = await db.Accounts.FirstAsync(a => a.Id == fromInfo.Id);
+                var dst = await db.Accounts.FirstAsync(a => a.Id == toInfo.Id);
 
-            src.Balance -= amount;
-            dst.Balance += amount;
-            var now = DateTime.UtcNow;
-            var entity = new BankTransaction
-            {
-                Type = TransactionType.Transfer,
-                FromAccountId = src.Id,
-                ToAccountId = dst.Id,
-                Amount = amount,
-                Currency = src.Currency,
-                Purpose = purpose,
-                Status = TransactionStatus.Success,
-                FromBalanceAfter = src.Balance,
-                ToBalanceAfter = dst.Balance,
-                InitiatedByUserId = session.UserId,
-                CreatedAt = now
-            };
-            db.Transactions.Add(entity);
-
-            // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
-            if (commission > 0m)
-            {
-                src.Balance -= commission;
-                var fee = new BankTransaction
+                if (src.Balance < totalDebit)
                 {
-                    Type = TransactionType.Commission,
+                    await tx.RollbackAsync();
+                    throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
+                        ErrorCodes.InsufficientFunds, InsufficientMessage(commission, totalDebit, fromInfo.Currency));
+                }
+
+                var spent = await SpentTodayAsync(db, src.Id);
+                if (spent + amount > src.DailyLimit)
+                {
+                    await tx.RollbackAsync();
+                    throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
+                        ErrorCodes.LimitExceeded, LimitMessage(src.DailyLimit - spent, fromInfo.Currency));
+                }
+
+                src.Balance -= amount;
+                dst.Balance += amount;
+                var now = DateTime.UtcNow;
+                var entity = new BankTransaction
+                {
+                    Type = TransactionType.Transfer,
                     FromAccountId = src.Id,
-                    ToAccountId = null,
-                    Amount = commission,
+                    ToAccountId = dst.Id,
+                    Amount = amount,
                     Currency = src.Currency,
-                    Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
+                    Purpose = purpose,
                     Status = TransactionStatus.Success,
                     FromBalanceAfter = src.Balance,
+                    ToBalanceAfter = dst.Balance,
                     InitiatedByUserId = session.UserId,
-                    CreatedAt = now
+                    CreatedAt = now,
+                    RequestKey = requestKey
                 };
-                db.Transactions.Add(fee);
+                db.Transactions.Add(entity);
+
+                // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
+                if (commission > 0m)
+                {
+                    src.Balance -= commission;
+                    var fee = new BankTransaction
+                    {
+                        Type = TransactionType.Commission,
+                        FromAccountId = src.Id,
+                        ToAccountId = null,
+                        Amount = commission,
+                        Currency = src.Currency,
+                        Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
+                        Status = TransactionStatus.Success,
+                        FromBalanceAfter = src.Balance,
+                        InitiatedByUserId = session.UserId,
+                        CreatedAt = now
+                    };
+                    db.Transactions.Add(fee);
+                }
+
+                try
+                {
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
+                    continue;
+                }
+                catch (DbUpdateException) when (requestKey is not null)
+                {
+                    // Параллельный повтор того же запроса: второй из них упрётся в уникальный индекс ключа
+                    duplicate = true;
+                }
+
+                if (!duplicate)
+                {
+                    await PublishTransferAsync(session, ip, fromInfo, toInfo, entity, commission, src.Balance);
+                    return ToTransferDto(entity, fromInfo, toInfo, session.FullName, commission, src.Balance);
+                }
             }
 
-            try
+            var existing = await FindReplayAsync(session, requestKey!, fromInfo, toInfo);
+            if (existing is not null)
             {
-                await db.SaveChangesAsync();
-                await tx.CommitAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
-                continue;
+                return existing;
             }
 
-            await PublishTransferAsync(session, ip, fromInfo, toInfo, entity, commission, src.Balance);
-            return ToTransferDto(entity, fromInfo, toInfo, session.FullName, commission, src.Balance);
+            throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
         }
 
         throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+
+    // Повтор запроса с тем же ключом: возвращает уже созданную операцию, не списывая деньги второй раз
+    private async Task<TransactionDto?> FindReplayAsync(
+        Session session, string requestKey, AccountInfo fromInfo, AccountInfo toInfo)
+    {
+        await using var db = _s.NewDb();
+        var entity = await db.Transactions.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.InitiatedByUserId == session.UserId
+                                      && t.RequestKey == requestKey
+                                      && t.Type == TransactionType.Transfer);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        // Комиссия детерминирована суммой и текущими правилами, отдельной операцией она уже записана
+        var rules = _s.Settings.Commission;
+        var commission = toInfo.ClientId != fromInfo.ClientId
+            ? CommissionCalculator.Calculate(entity.Amount, rules.Percent, rules.MinAmount, rules.MaxAmount)
+            : 0m;
+        return ToTransferDto(entity, fromInfo, toInfo, session.FullName, commission, entity.FromBalanceAfter ?? 0m);
+    }
+
+    private static string InsufficientMessage(decimal commission, decimal totalDebit, string currency)
+    {
+        return commission > 0m
+            ? $"Недостаточно средств на счёте: требуется {Money(totalDebit)} {currency} "
+              + $"(перевод {Money(totalDebit - commission)} и комиссия {Money(commission)})"
+            : "Недостаточно средств на счёте";
+    }
+
+    private static string LimitMessage(decimal remaining, string currency)
+    {
+        return $"Превышен суточный лимит. Остаток лимита: {Money(Math.Max(0m, remaining))} {currency}";
     }
 
     /// <summary>Пополняет счёт (операция оператора): увеличивает баланс и сохраняет операцию Deposit.</summary>

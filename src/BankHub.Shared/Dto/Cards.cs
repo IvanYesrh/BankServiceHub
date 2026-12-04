@@ -52,3 +52,65 @@ public class CardBlockRequest
     /// <summary>Причина блокировки (необязательно, до Constants.CardBlockReasonMaxLength символов).</summary>
     public string? Reason { get; set; }
 }
+
+/// <summary>
+/// Реквизиты карты для её владельца (cards.reveal, расширение S17): полный номер и срок действия.
+/// CVV не хранится в открытом виде и повторно не показывается — только один раз при выпуске.
+/// </summary>
+public class CardRevealDto
+{
+    public int Id { get; set; }
+
+    /// <summary>Полный 16-значный номер карты.</summary>
+    public string Number { get; set; } = string.Empty;
+
+    public string HolderName { get; set; } = string.Empty;
+
+    /// <summary>Срок действия в формате MM.yyyy.</summary>
+    public string Expiry { get; set; } = string.Empty;
+
+    public string Currency { get; set; } = string.Empty;
+
+    public string AccountNumber { get; set; } = string.Empty;
+
+    public CardStatus Status { get; set; }
+}
+
+/// <summary>
+/// Результат выпуска карты (cards.issue): сама карта и её CVV. CVV передаётся только в этом ответе —
+/// на сервере хранится лишь его хеш, поэтому второй раз показать код нельзя.
+/// </summary>
+public class IssueCardResult
+{
+    public CardDto Card { get; set; } = new();
+
+    /// <summary>Трёхзначный код проверки карты (показывается один раз).</summary>
+    public string Cvv { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Оплата с виртуальной карты в пользу поставщика услуг (cards.pay, расширение S17): деньги списываются
+/// со счёта, к которому привязана карта. CVV обязателен, как при оплате в интернете.
+/// </summary>
+public class CardPayRequest
+{
+    public int CardId { get; set; }
+
+    /// <summary>CVV карты, известный только её владельцу.</summary>
+    public string Cvv { get; set; } = string.Empty;
+
+    public int PayeeId { get; set; }
+
+    /// <summary>Лицевой счёт плательщика у поставщика услуг.</summary>
+    public string PayerAccount { get; set; } = string.Empty;
+
+    public decimal Amount { get; set; }
+
+    public string? Purpose { get; set; }
+
+    /// <summary>Одноразовый код подтверждения, если сумма достигает порога.</summary>
+    public string? Code { get; set; }
+
+    /// <summary>Ключ идемпотентности: повтор запроса с тем же ключом не создаёт вторую операцию.</summary>
+    public string? RequestId { get; set; }
+}

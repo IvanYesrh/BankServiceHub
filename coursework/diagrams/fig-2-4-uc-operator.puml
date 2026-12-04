@@ -1,0 +1,47 @@
+@startuml
+title Варианты использования оператора банка
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam packageStyle rectangle
+skinparam ActorFontSize 12
+skinparam usecaseFontSize 12
+skinparam PackageFontSize 12
+skinparam nodesep 14
+skinparam ranksep 40
+left to right direction
+actor "Оператор банка" as Actor
+rectangle "BankServiceHub" {
+  package "Очередь заявок" {
+    usecase "Просмотр очереди" as UC0_0
+    usecase "Взять в работу" as UC0_1
+    usecase "Одобрить или отклонить" as UC0_2
+    usecase "Вернуть в очередь" as UC0_3
+  }
+  package "Клиенты" {
+    usecase "Поиск и карточка клиента" as UC1_0
+    usecase "Блокировка клиента" as UC1_1
+    usecase "Пополнение счёта" as UC1_2
+    usecase "Изменение лимита" as UC1_3
+    usecase "Проверка клиента" as UC1_4
+  }
+  package "Операции и отчёты" {
+    usecase "Журнал операций" as UC2_0
+    usecase "Отчёты по заявкам и операциям" as UC2_1
+    usecase "Аналитика банка" as UC2_2
+  }
+}
+Actor --> UC0_0
+Actor --> UC0_1
+Actor --> UC0_2
+Actor --> UC0_3
+Actor --> UC1_0
+Actor --> UC1_1
+Actor --> UC1_2
+Actor --> UC1_3
+Actor --> UC1_4
+Actor --> UC2_0
+Actor --> UC2_1
+Actor --> UC2_2
+@enduml

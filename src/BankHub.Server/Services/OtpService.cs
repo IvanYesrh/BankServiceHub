@@ -11,13 +11,18 @@ namespace BankHub.Server.Services;
 
 /// <summary>
 /// Одноразовые коды подтверждения операций (расширение S16f). Сервер выдаёт код, когда сумма перевода
-/// достигает порога из настроек, отправляет его записью канала SMS в «СМС-центр» и проверяет при повторном
-/// запросе с кодом: срок действия, соответствие суммы и ограниченное число попыток.
+/// или платежа достигает порога из настроек, отправляет его записью канала SMS в «СМС-центр» и проверяет
+/// при повторном запросе с кодом: срок действия, назначение, сумму, получателя и число попыток.
+/// С расширения S17 код привязан к получателю операции: код, выданный на один перевод или платёж,
+/// нельзя применить к операции в пользу другого получателя.
 /// </summary>
 public sealed class OtpService
 {
     /// <summary>Назначение кода — подтверждение перевода.</summary>
     public const string TransferPurpose = "TRANSFER";
+
+    /// <summary>Назначение кода — подтверждение платежа в пользу поставщика услуг (расширение S17).</summary>
+    public const string PaymentPurpose = "PAYMENT";
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -30,82 +35,87 @@ public sealed class OtpService
     }
 
     /// <summary>
-    /// Выдаёт новый код подтверждения: закрывает прежние неиспользованные коды пользователя, сохраняет
-    /// запись, отправляет текст в «СМС-центр» и пишет аудит выдачи.
+    /// Выдаёт новый код подтверждения: закрывает прежние неиспользованные коды пользователя того же
+    /// назначения, сохраняет запись, отправляет текст в «СМС-центр» и пишет аудит выдачи.
     /// </summary>
-    public async Task IssueAsync(Session session, decimal amount, string details, string ip)
+    /// <param name="purpose">Назначение кода: <see cref="TransferPurpose"/> или <see cref="PaymentPurpose"/>.</param>
+    /// <param name="amount">Сумма операции.</param>
+    /// <param name="target">Получатель операции: счёт, поставщик с лицевым счётом или карта.</param>
+    public async Task IssueAsync(Session session, string purpose, decimal amount, string target, string details, string ip)
     {
         var now = DateTime.UtcNow;
 
-        await using (var db = _s.NewDb())
+        await using var db = _s.NewDb();
+
+        // Действующий код на ту же операцию не перевыпускается: клиент может закрыть диалог, посмотреть
+        // код в «СМС-центре» и повторить запрос — в журнале не появляется лишних сообщений
+        var active = await db.OtpCodes
+            .Where(c => c.UserId == session.UserId && c.Purpose == purpose && !c.IsUsed
+                        && c.Amount == amount && c.Target == target && c.ExpiresAt > now)
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefaultAsync();
+
+        if (active is not null)
         {
-            // Действующий код на ту же сумму не перевыпускается: клиент может закрыть диалог, посмотреть
-            // код в «СМС-центре» и повторить перевод — в журнале не появляется лишних сообщений
-            var active = await db.OtpCodes
-                .Where(c => c.UserId == session.UserId && c.Purpose == TransferPurpose && !c.IsUsed
-                            && c.Amount == amount && c.ExpiresAt > now)
-                .OrderByDescending(c => c.Id)
-                .FirstOrDefaultAsync();
-
-            if (active is not null)
-            {
-                await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.OtpIssue, "OtpCode",
-                    active.Id.ToString(CultureInfo.InvariantCulture),
-                    $"{details}; действующий код уже выдан, повторно не отправлялся", AuditResult.Success, ip);
-                return;
-            }
-
-            // Действующим считается только последний код: прежние закрываются, чтобы старый код не сработал
-            var previous = await db.OtpCodes
-                .Where(c => c.UserId == session.UserId && c.Purpose == TransferPurpose && !c.IsUsed)
-                .ToListAsync();
-            foreach (var item in previous)
-            {
-                item.IsUsed = true;
-            }
-
-            var code = NextCode();
-            var expiresAt = now.AddMinutes(Constants.OtpTtlMinutes);
-            db.OtpCodes.Add(new OtpCode
-            {
-                UserId = session.UserId,
-                Code = code,
-                Purpose = TransferPurpose,
-                Amount = amount,
-                Attempts = 0,
-                IsUsed = false,
-                CreatedAt = now,
-                ExpiresAt = expiresAt
-            });
-            await db.SaveChangesAsync();
-
-            // Код подтверждения — не информационная рассылка: он уходит в журнал независимо от услуги
-            await _s.Notifications.SendSecuritySmsAsync(session.UserId,
-                $"Код подтверждения операции: {code}. Действует {Constants.OtpTtlMinutes} мин. Никому не сообщайте.",
-                now);
-
-            await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.OtpIssue, "OtpCode", null,
-                $"{details}; код действует до {expiresAt.ToLocalTime().ToString("HH:mm", Ru)}",
-                AuditResult.Success, ip);
+            await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.OtpIssue, "OtpCode",
+                active.Id.ToString(CultureInfo.InvariantCulture),
+                $"{details}; действующий код уже выдан, повторно не отправлялся", AuditResult.Success, ip);
+            return;
         }
+
+        // Действующим считается только последний код: прежние закрываются, чтобы старый код не сработал
+        var previous = await db.OtpCodes
+            .Where(c => c.UserId == session.UserId && c.Purpose == purpose && !c.IsUsed)
+            .ToListAsync();
+        foreach (var item in previous)
+        {
+            item.IsUsed = true;
+        }
+
+        var code = NextCode();
+        var expiresAt = now.AddMinutes(Constants.OtpTtlMinutes);
+        db.OtpCodes.Add(new OtpCode
+        {
+            UserId = session.UserId,
+            Code = code,
+            Purpose = purpose,
+            Amount = amount,
+            Target = target,
+            Attempts = 0,
+            IsUsed = false,
+            CreatedAt = now,
+            ExpiresAt = expiresAt
+        });
+        await db.SaveChangesAsync();
+
+        // Код подтверждения — не информационная рассылка: он уходит в журнал независимо от услуги
+        await _s.Notifications.SendSecuritySmsAsync(session.UserId,
+            $"Код подтверждения операции: {code}. Действует {Constants.OtpTtlMinutes} мин. Никому не сообщайте.",
+            now);
+
+        await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.OtpIssue, "OtpCode", null,
+            $"{details}; код действует до {expiresAt.ToLocalTime().ToString("HH:mm", Ru)}",
+            AuditResult.Success, ip);
     }
 
     /// <summary>
-    /// Проверяет код подтверждения перевода. Неверный, просроченный или отсутствующий код прерывает
-    /// операцию через <see cref="ApiException"/>; успешная проверка помечает код использованным.
+    /// Проверяет код подтверждения операции. Неверный, просроченный, выданный на другую сумму или
+    /// другого получателя код прерывает операцию через <see cref="ApiException"/>; успешная проверка
+    /// помечает код использованным.
     /// </summary>
-    public async Task VerifyAsync(Session session, decimal amount, string code, string details, string ip)
+    public async Task VerifyAsync(
+        Session session, string purpose, decimal amount, string target, string code, string details, string ip)
     {
         await using var db = _s.NewDb();
         var entity = await db.OtpCodes
-            .Where(c => c.UserId == session.UserId && c.Purpose == TransferPurpose && !c.IsUsed)
+            .Where(c => c.UserId == session.UserId && c.Purpose == purpose && !c.IsUsed)
             .OrderByDescending(c => c.Id)
             .FirstOrDefaultAsync();
 
         if (entity is null)
         {
             throw await DenyAsync(session, ip, details, "код не запрошен",
-                "Код подтверждения не запрошен или уже использован. Повторите перевод, чтобы получить новый код.");
+                "Код подтверждения не запрошен или уже использован. Повторите операцию, чтобы получить новый код.");
         }
 
         var now = DateTime.UtcNow;
@@ -114,24 +124,18 @@ public sealed class OtpService
             entity.IsUsed = true;
             await db.SaveChangesAsync();
             throw await DenyAsync(session, ip, details, "истёк срок действия",
-                $"Срок действия кода истёк ({Constants.OtpTtlMinutes} мин). Повторите перевод, чтобы получить новый код.");
+                $"Срок действия кода истёк ({Constants.OtpTtlMinutes} мин). Повторите операцию, чтобы получить новый код.");
         }
 
-        // Код привязан к сумме: чужой или изменённый перевод тем же кодом не пройдёт
-        if (!string.Equals(entity.Code, code, StringComparison.Ordinal) || entity.Amount != amount)
+        // Код привязан к операции: сумма и получатель должны совпадать с теми, на которые код выдан
+        if (!string.Equals(entity.Code, code, StringComparison.Ordinal))
         {
-            entity.Attempts++;
-            var left = Math.Max(0, Constants.OtpMaxAttempts - entity.Attempts);
-            if (left == 0)
-            {
-                entity.IsUsed = true;
-            }
+            throw await FailAttemptAsync(db, entity, session, ip, details, "неверный код");
+        }
 
-            await db.SaveChangesAsync();
-            var message = left == 0
-                ? $"Код заблокирован после {Constants.OtpMaxAttempts} неверных попыток. Повторите перевод, чтобы получить новый код."
-                : $"Неверный код подтверждения. Осталось попыток: {left}.";
-            throw await DenyAsync(session, ip, details, left == 0 ? "код заблокирован" : "неверный код", message);
+        if (entity.Amount != amount || !string.Equals(entity.Target, target, StringComparison.Ordinal))
+        {
+            throw await FailAttemptAsync(db, entity, session, ip, details, "код выдан на другую операцию");
         }
 
         entity.IsUsed = true;
@@ -140,6 +144,24 @@ public sealed class OtpService
         await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.OtpSuccess, "OtpCode",
             entity.Id.ToString(CultureInfo.InvariantCulture), $"{details}; попыток: {entity.Attempts}",
             AuditResult.Success, ip);
+    }
+
+    // Неверная попытка: счётчик увеличивается, после трёх попыток код блокируется
+    private async Task<ApiException> FailAttemptAsync(
+        BankDbContext db, OtpCode entity, Session session, string ip, string details, string reason)
+    {
+        entity.Attempts++;
+        var left = Math.Max(0, Constants.OtpMaxAttempts - entity.Attempts);
+        if (left == 0)
+        {
+            entity.IsUsed = true;
+        }
+
+        await db.SaveChangesAsync();
+        var message = left == 0
+            ? $"Код заблокирован после {Constants.OtpMaxAttempts} неверных попыток. Повторите операцию, чтобы получить новый код."
+            : $"Неверный код подтверждения. Осталось попыток: {left}.";
+        return await DenyAsync(session, ip, details, left == 0 ? "код заблокирован" : reason, message);
     }
 
     // Неудачная проверка пишется в аудит отдельным контекстом и возвращает ошибку для клиента

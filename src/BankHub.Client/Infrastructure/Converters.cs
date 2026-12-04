@@ -180,6 +180,7 @@ public sealed class EnumRuConverter : IValueConverter
             ApplicationStatus.InReview => "На рассмотрении",
             ApplicationStatus.Approved => "Одобрена",
             ApplicationStatus.Rejected => "Отклонена",
+            ApplicationStatus.Cancelled => "Отозвана",
             ApplicationType.ConnectService => "Подключение сервиса",
             ApplicationType.OpenAccount => "Открытие счёта",
             NotificationChannel.InApp => "В приложении",
@@ -266,6 +267,8 @@ internal static class StatusPalette
                 or ClientServiceStatus.Active or AuditResult.Success => Tone.Green,
             ApplicationStatus.Rejected or TransactionStatus.Rejected or UserStatus.Blocked
                 or AuditResult.Failure => Tone.Red,
+            // Отозванная клиентом заявка — не ошибка, поэтому нейтральный серый (S17)
+            ApplicationStatus.Cancelled => Tone.Gray,
             _ => Tone.Gray
         };
     }

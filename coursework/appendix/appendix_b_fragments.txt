@@ -1,0 +1,338 @@
+== Б.1. Кодекс кадров протокола (BankHub.Shared/Protocol/FrameCodec.cs)
+public static class FrameCodec
+{
+private const int HeaderSize = 4;
+public static async Task<int> WriteFrameAsync(Stream stream, Frame frame, CancellationToken ct = default)
+{
+    var json = Serializer.Serialize(frame);
+    var bodyLength = Encoding.UTF8.GetByteCount(json);
+    if (bodyLength > Constants.MaxFrameBytes)
+    {
+        throw new InvalidOperationException("Размер кадра превышает допустимый");
+    }
+    var total = HeaderSize + bodyLength;
+    var buffer = ArrayPool<byte>.Shared.Rent(total);
+    try
+    {
+        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(0, HeaderSize), (uint)bodyLength);
+        Encoding.UTF8.GetBytes(json.AsSpan(), buffer.AsSpan(HeaderSize, bodyLength));
+        await stream.WriteAsync(buffer.AsMemory(0, total), ct);
+        return total;
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
+    }
+}
+public static async Task<Frame?> ReadFrameAsync(Stream stream, Action<int>? onBytesRead = null, CancellationToken ct = default)
+{
+    var header = new byte[HeaderSize];
+    if (!await ReadExactAsync(stream, header, HeaderSize, ct))
+    {
+        return null;
+    }
+    var length = BinaryPrimitives.ReadUInt32BigEndian(header);
+    if (length == 0 || length > Constants.MaxFrameBytes)
+    {
+        throw new InvalidDataException("Недопустимый размер кадра");
+    }
+    var bodyLength = (int)length;
+    var buffer = ArrayPool<byte>.Shared.Rent(bodyLength);
+    try
+    {
+        if (!await ReadExactAsync(stream, buffer, bodyLength, ct))
+        {
+            throw new EndOfStreamException("Соединение закрыто посреди кадра");
+        }
+        onBytesRead?.Invoke(HeaderSize + bodyLength);
+        var json = Encoding.UTF8.GetString(buffer, 0, bodyLength);
+        try
+        {
+            var frame = Serializer.Deserialize<Frame>(json);
+            return frame ?? throw new InvalidDataException("Пустой кадр");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Некорректный JSON кадра", ex);
+        }
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
+    }
+}
+
+== Б.2. Диспетчер сервера: регистрация действий и обработка запроса (BankHub.Server/Net/Dispatcher.cs)
+public void Register(string action, Role[]? roles, Func<RequestContext, Task<object?>> handler)
+{
+    ArgumentException.ThrowIfNullOrWhiteSpace(action);
+    ArgumentNullException.ThrowIfNull(handler);
+    if (!_routes.TryAdd(action, new Route(roles, handler)))
+    {
+        throw new InvalidOperationException($"Действие уже зарегистрировано: {action}");
+    }
+}
+public void RegisterAll(Assembly assembly)
+{
+    ArgumentNullException.ThrowIfNull(assembly);
+    var types = assembly.GetTypes()
+        .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IHandlerGroup).IsAssignableFrom(t))
+        .OrderBy(t => t.FullName, StringComparer.Ordinal)
+        .ToArray();
+    foreach (var type in types)
+    {
+        var group = Activator.CreateInstance(type, _services) as IHandlerGroup
+                    ?? throw new InvalidOperationException($"Не удалось создать группу обработчиков {type.Name}");
+        group.Register(this);
+    }
+    Log.Info($"Групп обработчиков: {types.Length}, действий: {_routes.Count}");
+}
+public async Task<Frame> HandleAsync(Frame request, ClientConnection connection)
+{
+    var id = request.Id ?? string.Empty;
+    try
+    {
+        if (string.IsNullOrEmpty(request.Action) || !_routes.TryGetValue(request.Action, out var route))
+        {
+            throw new ApiException(ErrorCodes.BadRequest, "Неизвестное действие");
+        }
+        Session? session = null;
+        if (route.Roles is not null)
+        {
+            session = Authenticate(request, connection);
+            await CheckRoleAsync(session, route.Roles, request.Action, connection);
+            session.LastActivityAt = DateTime.UtcNow;
+        }
+        var context = new RequestContext
+        {
+            Request = request,
+            Connection = connection,
+            Services = _services,
+            Session = session
+        };
+        var result = await route.Handler(context);
+        return Frame.CreateOk(id, result);
+    }
+    catch (ApiException ex)
+    {
+        return Frame.CreateError(id, ex.Code, ex.Message);
+    }
+    catch (Exception ex)
+    {
+        Log.Error($"[{connection.Id}] Ошибка обработки действия {request.Action}", ex);
+        return Frame.CreateError(id, ErrorCodes.InternalError, "Внутренняя ошибка сервера");
+    }
+}
+
+== Б.3. Перевод средств: комиссия, проверки и транзакция с повтором (BankHub.Server/Services/TransferService.cs)
+    // Комиссия (расширение S16c) берётся только за перевод другому клиенту: между своими счетами — бесплатно
+    var rules = _s.Settings.Commission;
+    var commission = toInfo.ClientId != fromInfo.ClientId
+        ? CommissionCalculator.Calculate(amount, rules.Percent, rules.MinAmount, rules.MaxAmount)
+        : 0m;
+    var totalDebit = CommissionCalculator.TotalDebit(amount, commission);
+    // Повтор запроса с тем же ключом (S17): операция уже выполнена, второй раз деньги не списываются
+    var requestKey = RequestKey.Normalize(request.RequestId);
+    if (requestKey is not null)
+    {
+        var replay = await FindReplayAsync(session, requestKey, fromInfo, toInfo);
+        if (replay is not null)
+        {
+            return replay;
+        }
+    }
+    // Проверки остатка и лимита до выдачи кода (S17): отказ фиксируется отклонённой операцией,
+    // а код подтверждения на заведомо невыполнимый перевод не выдаётся
+    await using (var pre = _s.NewDb())
+    {
+        var current = await pre.Accounts.AsNoTracking().FirstAsync(a => a.Id == fromInfo.Id);
+        if (current.Balance < totalDebit)
+        {
+            throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
+                ErrorCodes.InsufficientFunds, InsufficientMessage(commission, totalDebit, fromInfo.Currency));
+        }
+        var spentBefore = await SpentTodayAsync(pre, current.Id);
+        if (spentBefore + amount > current.DailyLimit)
+        {
+            throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
+                ErrorCodes.LimitExceeded, LimitMessage(current.DailyLimit - spentBefore, fromInfo.Currency));
+        }
+    }
+    // Подтверждение кодом (S16f): порог зависит от валюты счёта, код привязан к счёту получателя (S17)
+    var otpThreshold = _s.Settings.Otp.For(fromInfo.Currency);
+    if (otpThreshold > 0m && amount >= otpThreshold)
+    {
+        var otpDetails = $"{Money(amount)} {fromInfo.Currency}: {fromInfo.Number} → {toInfo.Number}";
+        if (string.IsNullOrWhiteSpace(request.Code))
+        {
+            await _otp.IssueAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, otpDetails, ip);
+            throw new ApiException(ErrorCodes.OtpRequired,
+                $"Перевод на сумму от {Money(otpThreshold)} {fromInfo.Currency} подтверждается одноразовым кодом "
+                + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
+        }
+        await _otp.VerifyAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, request.Code.Trim(),
+            otpDetails, ip);
+    }
+    for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+    {
+        var duplicate = false;
+        await using (var db = _s.NewDb())
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            // Счета перечитываются внутри транзакции: проверки идут по актуальным остаткам
+            var src = await db.Accounts.FirstAsync(a => a.Id == fromInfo.Id);
+            var dst = await db.Accounts.FirstAsync(a => a.Id == toInfo.Id);
+            if (src.Balance < totalDebit)
+            {
+                await tx.RollbackAsync();
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Недостаточно средств",
+                    ErrorCodes.InsufficientFunds, InsufficientMessage(commission, totalDebit, fromInfo.Currency));
+            }
+            var spent = await SpentTodayAsync(db, src.Id);
+            if (spent + amount > src.DailyLimit)
+            {
+                await tx.RollbackAsync();
+                throw await RejectAsync(session, ip, fromInfo, toInfo, amount, purpose, "Превышен суточный лимит",
+                    ErrorCodes.LimitExceeded, LimitMessage(src.DailyLimit - spent, fromInfo.Currency));
+            }
+            src.Balance -= amount;
+            dst.Balance += amount;
+            var now = DateTime.UtcNow;
+            var entity = new BankTransaction
+            {
+                Type = TransactionType.Transfer,
+                FromAccountId = src.Id,
+                ToAccountId = dst.Id,
+                Amount = amount,
+                Currency = src.Currency,
+                Purpose = purpose,
+                Status = TransactionStatus.Success,
+                FromBalanceAfter = src.Balance,
+                ToBalanceAfter = dst.Balance,
+                InitiatedByUserId = session.UserId,
+                CreatedAt = now,
+                RequestKey = requestKey
+            };
+            db.Transactions.Add(entity);
+            // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
+            if (commission > 0m)
+            {
+                src.Balance -= commission;
+                var fee = new BankTransaction
+                {
+                    Type = TransactionType.Commission,
+                    FromAccountId = src.Id,
+                    ToAccountId = null,
+                    Amount = commission,
+                    Currency = src.Currency,
+                    Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
+                    Status = TransactionStatus.Success,
+                    FromBalanceAfter = src.Balance,
+                    InitiatedByUserId = session.UserId,
+                    CreatedAt = now
+                };
+                db.Transactions.Add(fee);
+            }
+            try
+            {
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
+                continue;
+            }
+            catch (DbUpdateException) when (requestKey is not null)
+            {
+                // Параллельный повтор того же запроса: второй из них упрётся в уникальный индекс ключа
+                duplicate = true;
+            }
+            if (!duplicate)
+            {
+                await PublishTransferAsync(session, ip, fromInfo, toInfo, entity, commission, src.Balance);
+                return ToTransferDto(entity, fromInfo, toInfo, session.FullName, commission, src.Balance);
+            }
+        }
+        var existing = await FindReplayAsync(session, requestKey!, fromInfo, toInfo);
+        if (existing is not null)
+        {
+            return existing;
+        }
+        throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+    throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+}
+
+== Б.4. Сетевой клиент: отправка запроса и ожидание ответа (BankHub.Client/Network/NetworkClient.cs)
+private async Task<Frame> SendCoreAsync(ConnectionState state, string action, object? payload, string? token)
+{
+    var frame = Frame.CreateRequest(action, payload, token);
+    var id = frame.Id!;
+    var tcs = new TaskCompletionSource<Frame>(TaskCreationOptions.RunContinuationsAsynchronously);
+    state.Pending[id] = tcs;
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Constants.RequestTimeoutSeconds));
+    try
+    {
+        // Проверка после регистрации в Pending: иначе запрос мог бы повиснуть на уже закрытом соединении
+        if (!state.IsAlive)
+        {
+            throw new ApiException(ErrorCodes.NetworkError, LostMessage);
+        }
+        using (var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, state.Cts.Token))
+        {
+            await WriteAsync(state, frame, linked.Token);
+        }
+        using var registration = timeout.Token.Register(
+            () => tcs.TrySetException(new ApiException(ErrorCodes.NetworkTimeout, TimeoutMessage)));
+        return await tcs.Task;
+    }
+    catch (OperationCanceledException)
+    {
+        // Отмена посреди записи оставляет в потоке неполный кадр, поэтому соединение закрывается
+        Abort(state, byUser: false);
+        throw timeout.IsCancellationRequested
+            ? new ApiException(ErrorCodes.NetworkTimeout, TimeoutMessage)
+            : new ApiException(ErrorCodes.NetworkError, LostMessage);
+    }
+    catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
+    {
+        Abort(state, byUser: false);
+        throw new ApiException(ErrorCodes.NetworkError, LostMessage);
+    }
+    catch (InvalidOperationException)
+    {
+        // FrameCodec отклоняет слишком большой кадр до записи в поток, соединение остаётся рабочим
+        throw new ApiException(ErrorCodes.Validation, "Размер запроса превышает допустимый");
+    }
+    finally
+    {
+        state.Pending.TryRemove(id, out _);
+    }
+}
+
+== Б.5. Базовый класс модели представления (BankHub.Client/Infrastructure/ViewModelBase.cs)
+public abstract class ViewModelBase : INotifyPropertyChanged
+{
+    private bool _isBusy;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        protected set => SetProperty(ref _isBusy, value);
+    }
+    protected void OnPropertyChanged([CallerMemberName] string? name = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+    protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+        field = value;
+        OnPropertyChanged(name);
+        return true;
+    }
+}

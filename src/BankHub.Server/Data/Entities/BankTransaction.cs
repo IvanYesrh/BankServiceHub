@@ -46,6 +46,13 @@ public class BankTransaction
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>
+    /// Ключ идемпотентности клиентского запроса (расширение S17): повтор перевода или платежа с тем же
+    /// ключом возвращает уже созданную операцию. null — операция создана не клиентским запросом.
+    /// </summary>
+    [MaxLength(64)]
+    public string? RequestKey { get; set; }
+
     public Account? FromAccount { get; set; }
 
     public Account? ToAccount { get; set; }

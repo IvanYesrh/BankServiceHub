@@ -27,10 +27,11 @@ internal sealed record MenuItemDefinition(string Title, string Icon, Func<PageVi
 /// <summary>
 /// Каталог пунктов бокового меню по ролям в порядке п. 10.3 ТЗ.
 /// По правилу п. 10.3 пункт добавляется в том подэтапе, в котором появляется его страница,
-/// поэтому сейчас у клиента десять пунктов («Главная», «Счета и операции», «Перевод», «Платежи» (S16h),
-/// «Карты» (S16j), «Сервисы», «Мои заявки», «Уведомления» со счётчиком непрочитанных, «СМС-центр», «Профиль»),
-/// у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции», «Отчёты» и «Профиль»,
-/// у администратора — «Обзор», «Пользователи», «Каталог сервисов», «Журнал аудита» и «Профиль».
+/// поэтому сейчас у клиента одиннадцать пунктов («Главная», «Счета и операции», «Перевод», «Платежи» (S16h),
+/// «Карты» (S16j), «Аналитика» (S17), «Сервисы», «Мои заявки», «Уведомления» со счётчиком непрочитанных,
+/// «СМС-центр», «Профиль»), у оператора — «Заявки» (со счётчиком новых), «Клиенты», «Операции», «Отчёты»,
+/// «Аналитика банка» (S17) и «Профиль», у администратора — «Обзор», «Аналитика банка» (S17), «Пользователи»,
+/// «Каталог сервисов», «Журнал аудита» и «Профиль».
 /// </summary>
 internal static class MenuCatalog
 {
@@ -45,6 +46,7 @@ internal static class MenuCatalog
         new(TransferViewModel.MenuTitle, Icon("IconSend"), () => new TransferViewModel()),
         new(PaymentsViewModel.MenuTitle, Icon("IconDownload"), () => new PaymentsViewModel()),
         new(CardsViewModel.MenuTitle, Icon("IconCard"), () => new CardsViewModel()),
+        new(AnalyticsViewModel.MenuTitle, Icon("IconChart"), () => new AnalyticsViewModel()),
         new(ServicesViewModel.MenuTitle, Icon("IconServices"), () => new ServicesViewModel()),
         new(MyApplicationsViewModel.MenuTitle, Icon("IconDocument"), () => new MyApplicationsViewModel()),
         new(NotificationsViewModel.MenuTitle, Icon("IconBell"), () => new NotificationsViewModel(), MenuBadge.UnreadNotifications),
@@ -53,22 +55,24 @@ internal static class MenuCatalog
     ];
 
     // Оператор: Заявки (S10c, Badge = NewApplications), Клиенты (S10b), Операции (S12b),
-    // Отчёты (S13), Профиль (S9a)
+    // Отчёты (S13), Аналитика банка (S17), Профиль (S9a)
     private static readonly IReadOnlyList<MenuItemDefinition> Operator =
     [
         new(QueueViewModel.MenuTitle, Icon("IconDocument"), () => new QueueViewModel(), MenuBadge.NewApplications),
         new(ClientsViewModel.MenuTitle, Icon("IconUsers"), () => new ClientsViewModel()),
         new(OperationsViewModel.MenuTitle, Icon("IconClock"), () => new OperationsViewModel()),
         new(ReportsViewModel.MenuTitle, Icon("IconChart"), () => new ReportsViewModel()),
+        new(BankAnalyticsViewModel.MenuTitle, Icon("IconChart"), () => new BankAnalyticsViewModel()),
         new("Профиль", Icon("IconUser"), () => new ProfileViewModel())
     ];
 
-    // Администратор: Обзор (S12d), Пользователи (S11a), Каталог сервисов (S12c),
-    // Журнал аудита (S11b), Профиль (S9a)
+    // Администратор: Обзор (S12d), Аналитика банка (S17), Пользователи (S11a),
+    // Каталог сервисов (S12c), Журнал аудита (S11b), Профиль (S9a)
     // Первый пункт открывается сразу после входа, поэтому у администратора это «Обзор»
     private static readonly IReadOnlyList<MenuItemDefinition> Administrator =
     [
         new(AdminDashboardViewModel.MenuTitle, Icon("IconHome"), () => new AdminDashboardViewModel()),
+        new(BankAnalyticsViewModel.MenuTitle, Icon("IconChart"), () => new BankAnalyticsViewModel()),
         new(UsersViewModel.MenuTitle, Icon("IconUsers"), () => new UsersViewModel()),
         new(ServicesAdminViewModel.MenuTitle, Icon("IconServices"), () => new ServicesAdminViewModel()),
         new(AuditViewModel.MenuTitle, Icon("IconDocument"), () => new AuditViewModel()),

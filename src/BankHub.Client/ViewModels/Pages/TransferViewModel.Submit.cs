@@ -58,7 +58,7 @@ public sealed partial class TransferViewModel
         }
         catch (ApiException ex) when (ex.Code == ErrorCodes.OtpRequired)
         {
-            var dialog = new OtpDialogViewModel(request, summary);
+            var dialog = OtpDialogViewModel.ForTransfer(request, summary);
             if (await DialogService.Instance.ShowAsync(dialog))
             {
                 return dialog.Result;
@@ -116,7 +116,9 @@ public sealed partial class TransferViewModel
             FromAccountId = source.Id,
             ToAccountNumber = recipientNumber,
             Amount = amount,
-            Purpose = purpose
+            Purpose = purpose,
+            // Один ключ на попытку перевода: повтор с тем же ключом не создаст вторую операцию (S17)
+            RequestId = Guid.NewGuid().ToString("N")
         };
 
         // Комиссия (S16c) показывается в подтверждении вместе с итогом к списанию

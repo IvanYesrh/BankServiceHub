@@ -15,14 +15,31 @@
                      VerticalAlignment="Center"
                      FontWeight="SemiBold"
                      Text="{Binding TitleText}" />
-          <Border Style="{StaticResource Badge}"
-                  HorizontalAlignment="Right"
-                  Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
-            <TextBlock VerticalAlignment="Center"
-                       Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
-                       Text="{Binding StatusText}" />
-          </Border>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <!-- Приоритетная заявка клиента с «Премиум-поддержкой 24/7» (расширение S17) -->
+            <Border Style="{StaticResource Badge}"
+                    Margin="0,0,8,0"
+                    Background="{StaticResource WarningBgBrush}"
+                    Visibility="{Binding IsPriority, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}">
+              <TextBlock VerticalAlignment="Center"
+                         Foreground="{StaticResource WarningBrush}"
+                         Text="Премиум" />
+            </Border>
+            <Border Style="{StaticResource Badge}"
+                    Background="{Binding Status, Converter={x:Static infra:StatusBackgroundConverter.Instance}}">
+              <TextBlock VerticalAlignment="Center"
+                         Foreground="{Binding Status, Converter={x:Static infra:StatusForegroundConverter.Instance}}"
+                         Text="{Binding StatusText}" />
+            </Border>
+          </StackPanel>
         </Grid>
+
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource WarningBrush}"
+                   TextWrapping="Wrap"
+                   Text="{Binding PriorityText}"
+                   Visibility="{Binding IsPriority, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
 
         <Grid Margin="0,16,0,0">
           <Grid.ColumnDefinitions>
@@ -141,6 +158,16 @@
                    Text="{Binding InReviewOtherText}"
                    Visibility="{Binding IsInReviewOther, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
 
+        <!-- Возврат в очередь: заявка в работе у текущего оператора (расширение S17) -->
+        <Button Style="{StaticResource SecondaryButton}"
+                Height="36"
+                Margin="0,16,0,0"
+                HorizontalAlignment="Left"
+                MinWidth="160"
+                Content="Вернуть в очередь"
+                Command="{Binding DataContext.ReleaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                Visibility="{Binding IsInReviewMine, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+
         <!-- Взятие в работу доступно только новой заявке -->
         <Button Style="{StaticResource SecondaryButton}"
                 Height="36"
@@ -238,6 +265,18 @@
               <DataGridTextColumn Header="Тип" Width="130" Binding="{Binding TypeText}" />
               <DataGridTextColumn Header="Объект" Width="120" Binding="{Binding ObjectText}" />
               <DataGridTextColumn Header="Подана" Width="110" Binding="{Binding SubmittedText}" />
+
+              <DataGridTemplateColumn Header="Приоритет" Width="90">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Style="{StaticResource Caption}"
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource WarningBrush}"
+                               Text="Премиум"
+                               Visibility="{Binding IsPriority, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
 
               <DataGridTemplateColumn Header="Статус" Width="130">
                 <DataGridTemplateColumn.CellTemplate>

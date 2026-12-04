@@ -1,6 +1,6 @@
 ﻿namespace BankHub.Shared.Protocol;
 
-/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 51 действие.</summary>
+/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 57 действий.</summary>
 public static class ActionNames
 {
     public const string SysPing = "sys.ping";
@@ -32,6 +32,12 @@ public static class ActionNames
     public const string ApplicationsGet = "applications.get";
     public const string ApplicationsTakeInReview = "applications.takeInReview";
     public const string ApplicationsDecide = "applications.decide";
+
+    /// <summary>Вернуть заявку из работы в очередь (оператор, расширение S17).</summary>
+    public const string ApplicationsRelease = "applications.release";
+
+    /// <summary>Отменить свою заявку, пока она не взята в работу (клиент, расширение S17).</summary>
+    public const string ApplicationsCancel = "applications.cancel";
 
     public const string ClientsSearch = "clients.search";
     public const string ClientsGet = "clients.get";
@@ -70,6 +76,12 @@ public static class ActionNames
     /// <summary>Блокировка или разблокировка виртуальной карты (расширение S16j).</summary>
     public const string CardsSetBlocked = "cards.setBlocked";
 
+    /// <summary>Реквизиты карты для её владельца: полный номер и срок действия (расширение S17).</summary>
+    public const string CardsReveal = "cards.reveal";
+
+    /// <summary>Оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
+    public const string CardsPay = "cards.pay";
+
     public const string OperationsList = "operations.list";
 
     public const string NotificationsList = "notifications.list";
@@ -88,4 +100,10 @@ public static class ActionNames
     public const string UsersResetPassword = "users.resetPassword";
 
     public const string AuditList = "audit.list";
+
+    /// <summary>Аналитика клиента по счёту: доходы, расходы, динамика по дням (расширение S17).</summary>
+    public const string AnalyticsPersonal = "analytics.personal";
+
+    /// <summary>Аналитика банка: клиенты, операции, доходы от сервисов (расширение S17).</summary>
+    public const string AnalyticsBank = "analytics.bank";
 }

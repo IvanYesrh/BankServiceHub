@@ -1,0 +1,16 @@
+{
+  "name": "coursework-plantuml-render",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Рендер диаграмм PlantUML без Java (движок @plantuml/core + jsdom + @napi-rs/canvas)",
+  "scripts": {
+    "render": "bash render_all.sh ../../diagrams/*.puml"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.80",
+    "@plantuml/core": "1.2026.10",
+    "@resvg/resvg-js": "^2.6.2",
+    "jsdom": "^27.0.0"
+  }
+}

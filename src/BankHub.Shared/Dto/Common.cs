@@ -63,4 +63,18 @@ public class PingResult
     /// 0 — подтверждение кодом не требуется.
     /// </summary>
     public decimal OtpThreshold { get; set; }
+
+    /// <summary>
+    /// Порог для счетов в иностранной валюте (USD, EUR): в BYN и в валюте пороги разные,
+    /// чтобы 1000 USD не подтверждались так же, как 1000 BYN (расширение S17).
+    /// </summary>
+    public decimal OtpForeignThreshold { get; set; }
+
+    /// <summary>Порог подтверждения для валюты счёта.</summary>
+    public decimal ThresholdFor(string currency)
+    {
+        return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase)
+            ? OtpThreshold
+            : OtpForeignThreshold;
+    }
 }

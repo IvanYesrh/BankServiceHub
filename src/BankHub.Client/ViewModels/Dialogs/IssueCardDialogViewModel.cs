@@ -36,6 +36,9 @@ public sealed class IssueCardDialogViewModel : DialogViewModel
         set => SetProperty(ref _selectedAccount, value);
     }
 
+    /// <summary>Выпущенная карта и её CVV; заполняется после успешного выпуска.</summary>
+    public IssueCardResult? Result { get; private set; }
+
     /// <summary>Подсказка о правилах выпуска.</summary>
     public string RulesText =>
         $"Одна карта на счёт. Срок действия — {Constants.CardValidityYears} года, "
@@ -50,7 +53,7 @@ public sealed class IssueCardDialogViewModel : DialogViewModel
             return false;
         }
 
-        await AppState.Api.CardsIssueAsync(new IssueCardRequest { AccountId = SelectedAccount.Id });
+        Result = await AppState.Api.CardsIssueAsync(new IssueCardRequest { AccountId = SelectedAccount.Id });
         return true;
     }
 }

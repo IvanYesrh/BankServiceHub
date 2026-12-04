@@ -18,7 +18,7 @@ public sealed class AuditViewModel : PageViewModel
 
     private const int PageSize = 50;
 
-    // Список действий — п. 8.7 ТЗ и коды расширений S16a–S16j; сервер фильтрует по точному коду
+    // Список действий — п. 8.7 ТЗ и коды расширений S16a–S16j и S17; сервер фильтрует по точному коду
     private static readonly (string Code, string Title)[] ActionList =
     [
         (AuditActions.LoginSuccess, "Вход выполнен"),
@@ -44,6 +44,8 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.ApplicationReview, "Заявка взята в работу"),
         (AuditActions.ApplicationApprove, "Заявка одобрена"),
         (AuditActions.ApplicationReject, "Заявка отклонена"),
+        (AuditActions.ApplicationRelease, "Возврат заявки в очередь"),
+        (AuditActions.ApplicationCancel, "Отзыв заявки клиентом"),
         (AuditActions.ClientBlock, "Блокировка клиента"),
         (AuditActions.ClientUnblock, "Разблокировка клиента"),
         (AuditActions.ClientVerify, "Проверка клиента"),
@@ -54,6 +56,8 @@ public sealed class AuditViewModel : PageViewModel
         (AuditActions.CardIssue, "Выпуск карты"),
         (AuditActions.CardBlock, "Блокировка карты"),
         (AuditActions.CardUnblock, "Разблокировка карты"),
+        (AuditActions.CardReveal, "Показ реквизитов карты"),
+        (AuditActions.CardPay, "Оплата с карты"),
         (AuditActions.UserCreate, "Создание сотрудника"),
         (AuditActions.UserUpdate, "Изменение сотрудника"),
         (AuditActions.UserBlock, "Блокировка сотрудника"),
@@ -92,7 +96,7 @@ public sealed class AuditViewModel : PageViewModel
     /// <summary>Записи журнала для текущей страницы пагинатора.</summary>
     public ObservableCollection<AuditRowViewModel> Logs { get; }
 
-    /// <summary>Варианты фильтра по действию: «Все» и 28 кодов из п. 8.7 с русским пояснением.</summary>
+    /// <summary>Варианты фильтра по действию: «Все» и 45 кодов с русским пояснением.</summary>
     public ObservableCollection<string> ActionFilters { get; }
 
     /// <summary>Варианты фильтра по результату: «Все», «Успешно», «Ошибка».</summary>

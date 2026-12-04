@@ -24,7 +24,8 @@ public sealed class QueueItemViewModel : ViewModelBase
         IsInReviewMine = application.Status == ApplicationStatus.InReview
                          && application.OperatorId == currentOperatorId;
         IsInReviewOther = application.Status == ApplicationStatus.InReview && !IsInReviewMine;
-        IsFinal = application.Status is ApplicationStatus.Approved or ApplicationStatus.Rejected;
+        IsFinal = application.Status is ApplicationStatus.Approved or ApplicationStatus.Rejected
+            or ApplicationStatus.Cancelled;
         CanDecide = IsNew || IsInReviewMine;
         ObjectText = application.Type == ApplicationType.OpenAccount
             ? string.IsNullOrEmpty(application.Currency) ? Empty : $"Счёт в {application.Currency}"
@@ -93,6 +94,12 @@ public sealed class QueueItemViewModel : ViewModelBase
 
     /// <summary>Решение возможно: заявка новая или в работе у текущего оператора.</summary>
     public bool CanDecide { get; }
+
+    /// <summary>Заявка клиента с активным сервисом «Премиум-поддержка 24/7» (расширение S17).</summary>
+    public bool IsPriority => Application.IsPriority;
+
+    /// <summary>Подпись приоритета для карточки заявки.</summary>
+    public string PriorityText => "Премиум-поддержка: заявка рассматривается первой";
 
     /// <summary>Текст «В работе у {ФИО}» для заявки другого оператора.</summary>
     public string InReviewOtherText => $"В работе у {TextOrEmpty(Application.OperatorName)}";

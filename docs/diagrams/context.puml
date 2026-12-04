@@ -17,7 +17,7 @@ rectangle "BankServiceHub" {
   component "Общая библиотека\nBankHub.Shared\n(DTO, протокол, валидация)" as Shared
 }
 
-database "SQL Server LocalDB\nБД «BankServiceHub»\n9 таблиц" as Db
+database "SQL Server LocalDB\nБД «BankServiceHub»\n15 таблиц" as Db
 
 Client --> Wpf : вход, счета, переводы,\nзаявки, уведомления
 Operator --> Wpf : очередь заявок, клиенты,\nоперации, отчёты

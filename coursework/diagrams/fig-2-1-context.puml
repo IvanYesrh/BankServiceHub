@@ -1,0 +1,39 @@
+@startuml
+title Контекстная диаграмма системы BankServiceHub
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam componentStyle rectangle
+skinparam actorStyle awesome
+skinparam ComponentFontSize 12
+top to bottom direction
+actor "Клиент" as Client
+actor "Оператор" as Operator
+actor "Администратор" as Admin
+rectangle " " {
+  component "WPF-клиент\nBankHub.Client" as Wpf
+  component "TCP-сервер\nBankHub.Server" as Server
+  component "ProtocolTester" as Tester
+  component "BankHub.Shared\n(DTO, протокол)" as Shared
+  note "Система BankServiceHub: один пользователь — одна активная сессия.\nPush-события: notification.new, balance.changed,\napplication.created, application.changed, session.terminated." as N
+}
+database "SQL Server LocalDB\n15 таблиц" as Db
+Client --> Wpf : счета, переводы,\nплатежи, заявки
+Operator --> Wpf : заявки, клиенты,\nоперации, отчёты
+Admin --> Wpf : пользователи,\nкаталог, аудит
+Wpf --> Server : TCP 5050\n4 байта длины + JSON
+Tester --> Server : TCP 5050
+Server --> Db : EF Core 10
+Wpf ..> Shared : использует
+Server ..> Shared : использует
+Tester ..> Shared : использует
+Client -[hidden,norank]right- Operator
+Operator -[hidden,norank]right- Admin
+Wpf -[hidden,norank]right- Server
+Shared -[hidden,norank]right- Tester
+Wpf -[hidden]down- Shared
+Server -[hidden]down- Tester
+Shared -[hidden]down- N
+Tester -[hidden]down- Db
+@enduml

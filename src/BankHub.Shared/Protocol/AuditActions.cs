@@ -39,6 +39,12 @@ public static class AuditActions
     public const string ApplicationReview = "APPLICATION_REVIEW";
     public const string ApplicationApprove = "APPLICATION_APPROVE";
     public const string ApplicationReject = "APPLICATION_REJECT";
+
+    /// <summary>Возврат заявки из работы в очередь (оператор, расширение S17).</summary>
+    public const string ApplicationRelease = "APPLICATION_RELEASE";
+
+    /// <summary>Отзыв заявки клиентом (расширение S17).</summary>
+    public const string ApplicationCancel = "APPLICATION_CANCEL";
     public const string ClientBlock = "CLIENT_BLOCK";
     public const string ClientUnblock = "CLIENT_UNBLOCK";
 
@@ -65,6 +71,12 @@ public static class AuditActions
 
     /// <summary>Разблокировка виртуальной карты клиентом (расширение S16j).</summary>
     public const string CardUnblock = "CARD_UNBLOCK";
+
+    /// <summary>Показ полных реквизитов карты её владельцу (расширение S17).</summary>
+    public const string CardReveal = "CARD_REVEAL";
+
+    /// <summary>Оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
+    public const string CardPay = "CARD_PAY";
 
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";

@@ -1,0 +1,37 @@
+@startuml
+title Последовательность обработки запроса и push-события
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam ParticipantFontSize 12
+skinparam sequenceMessageFontSize 12
+skinparam maxMessageSize 110
+autonumber
+actor "Пользователь" as User
+participant "Клиент" as Cli
+participant "Сервер" as Srv
+database "БД" as Db
+== Вход ==
+User -> Cli : логин и пароль
+Cli -> Srv : auth.login
+Srv -> Db : поиск пользователя, проверка PBKDF2
+Db --> Srv : пользователь
+Srv --> Cli : токен, роль, ФИО
+Cli -> Cli : открыть оболочку по роли
+== Запрос с токеном ==
+User -> Cli : «Выполнить перевод»
+Cli -> Srv : transfers.execute + токен
+Srv -> Srv : сессия по токену, проверка роли
+Srv -> Db : транзакция: счета, лимит, операция
+Db --> Srv : TransactionDto
+Srv --> Cli : ответ ok = true
+Cli -> Cli : «Перевод выполнен», обновить историю
+== Push-событие вне запроса ==
+Srv --> Cli : push balance.changed
+Cli -> Srv : notifications.unreadCount
+Srv --> Cli : число непрочитанных
+== Завершение сессии ==
+Srv --> Cli : push session.terminated
+Cli -> Cli : закрыть оболочку, окно входа
+@enduml

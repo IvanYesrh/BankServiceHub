@@ -1,0 +1,27 @@
+[table cols=6%,22%,22%,24%,16%,10% align=l,l] Связи между таблицами базы данных
+| № | Главная таблица | Подчинённая таблица | Внешний ключ | Тип связи | Удаление |
+| 1 | Users | Clients | UserId | 1 : 0..1 | Restrict |
+| 2 | Users | Clients | VerifiedByUserId | 1 : 0..M | Restrict |
+| 3 | Clients | ClientServices | ClientId | 1 : 0..M | Restrict |
+| 4 | Services | ClientServices | ServiceId | 1 : 0..M | Restrict |
+| 5 | ClientServices | ServiceCharges | ClientServiceId | 1 : 0..M | Restrict |
+| 6 | Transactions | ServiceCharges | TransactionId | 0..1 : 0..M | SetNull |
+| 7 | Clients | Accounts | ClientId | 1 : 0..M | Restrict |
+| 8 | Clients | Applications | ClientId | 1 : 0..M | Restrict |
+| 9 | Services | Applications | ServiceId | 0..1 : 0..M | Restrict |
+| 10 | Users | Applications | OperatorId | 0..1 : 0..M | Restrict |
+| 11 | Clients | PaymentTemplates | ClientId | 1 : 0..M | Restrict |
+| 12 | Payees | PaymentTemplates | PayeeId | 1 : 0..M | Restrict |
+| 13 | Clients | AutoPayments | ClientId | 1 : 0..M | Restrict |
+| 14 | Accounts | AutoPayments | AccountId | 1 : 0..M | Restrict |
+| 15 | Payees | AutoPayments | PayeeId | 1 : 0..M | Restrict |
+| 16 | Clients | Cards | ClientId | 1 : 0..M | Restrict |
+| 17 | Accounts | Cards | AccountId | 1 : 0..M | Restrict |
+| 18 | Accounts | Transactions | FromAccountId | 0..1 : 0..M | Restrict |
+| 19 | Accounts | Transactions | ToAccountId | 0..1 : 0..M | Restrict |
+| 20 | Users | Transactions | InitiatedByUserId | 1 : 0..M | Restrict |
+| 21 | Payees | Transactions | PayeeId | 0..1 : 0..M | Restrict |
+| 22 | Users | Notifications | UserId | 1 : 0..M | Restrict |
+| 23 | Users | OtpCodes | UserId | 1 : 0..M | Restrict |
+| 24 | Users | AuditLogs | UserId | 0..1 : 0..M | SetNull |
+[/table]

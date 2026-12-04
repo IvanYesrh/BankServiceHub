@@ -7,8 +7,9 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Server.Handlers;
 
 /// <summary>
-/// Виртуальные карты клиента (расширение S16j): cards.my, cards.issue, cards.setBlocked — только роль
-/// Customer: карта принадлежит клиенту, у сотрудников профиля клиента нет. Бизнес-логика — в CardService.
+/// Виртуальные карты клиента (расширение S16j): cards.my, cards.issue, cards.setBlocked, а также
+/// cards.reveal и cards.pay (расширение S17) — только роль Customer: карта принадлежит клиенту,
+/// у сотрудников профиля клиента нет. Бизнес-логика — в CardService.
 /// </summary>
 public sealed class CardHandlers : IHandlerGroup
 {
@@ -26,6 +27,8 @@ public sealed class CardHandlers : IHandlerGroup
         d.Register(ActionNames.CardsMy, [Role.Customer], ListAsync);
         d.Register(ActionNames.CardsIssue, [Role.Customer], IssueAsync);
         d.Register(ActionNames.CardsSetBlocked, [Role.Customer], SetBlockedAsync);
+        d.Register(ActionNames.CardsReveal, [Role.Customer], RevealAsync);
+        d.Register(ActionNames.CardsPay, [Role.Customer], PayAsync);
     }
 
     private async Task<object?> ListAsync(RequestContext ctx)
@@ -44,5 +47,17 @@ public sealed class CardHandlers : IHandlerGroup
     {
         var session = ctx.RequireSession();
         return await _cards.SetBlockedAsync(session, ctx.Payload<CardBlockRequest>(), ctx.Ip);
+    }
+
+    private async Task<object?> RevealAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        return await _cards.RevealAsync(session, ctx.Payload<IdRequest>().Id, ctx.Ip);
+    }
+
+    private async Task<object?> PayAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        return await _cards.PayAsync(session, ctx.Payload<CardPayRequest>(), ctx.Ip);
     }
 }

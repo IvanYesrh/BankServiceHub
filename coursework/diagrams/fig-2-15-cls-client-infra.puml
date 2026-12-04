@@ -1,0 +1,80 @@
+@startuml
+title Диаграмма классов: инфраструктура клиента
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam classAttributeIconSize 0
+skinparam ClassFontSize 12
+skinparam ClassAttributeFontSize 11
+skinparam PackageFontSize 12
+hide empty members
+top to bottom direction
+abstract class ViewModelBase {
+  +IsBusy : bool
+  #OnPropertyChanged(name)
+  #SetProperty(field, value) : bool
+}
+abstract class PageViewModel {
+  +Title : string
+  +LoadAsync() : Task
+  +OnLeave() : void
+}
+abstract class DialogViewModel {
+  +Title : string
+  +ConfirmText : string
+  +CancelText : string
+  +IsDanger : bool
+  +ConfirmAsync() : bool
+}
+class PagerViewModel {
+  +Page : int
+  +TotalCount : int
+  +TotalPages : int
+  +NextCommand : ICommand
+  +PrevCommand : ICommand
+  +Reset() : void
+}
+class RelayCommand {
+  +CanExecute(parameter) : bool
+  +Execute(parameter) : void
+  +RaiseCanExecuteChanged()
+}
+class AsyncRelayCommand {
+  +IsRunning : bool
+  +CanExecute(parameter) : bool
+  +Execute(parameter) : void
+  +RaiseCanExecuteChanged()
+}
+class DialogService {
+  +ShowAsync(viewModel) : bool
+  +ConfirmAsync(title, message) : bool
+}
+class ToastService {
+  +Success(title, message)
+  +Info(title, message)
+  +Warning(title, message)
+  +Error(title, message)
+}
+PageViewModel --|> ViewModelBase
+DialogViewModel --|> ViewModelBase
+PagerViewModel --|> ViewModelBase
+DialogService --> DialogViewModel
+PagerViewModel --> RelayCommand
+PagerViewModel --> AsyncRelayCommand
+note bottom of ToastService
+  Команды RelayCommand и AsyncRelayCommand реализуют
+  интерфейс ICommand; ToastService выводит всплывающие
+  сообщения без привязки к моделям представления.
+end note
+ViewModelBase -[hidden]right- PageViewModel
+RelayCommand -[hidden]right- DialogViewModel
+AsyncRelayCommand -[hidden]right- DialogService
+ViewModelBase -[hidden]down- RelayCommand
+RelayCommand -[hidden]down- AsyncRelayCommand
+PageViewModel -[hidden]down- DialogViewModel
+DialogViewModel -[hidden]down- DialogService
+DialogService -[hidden]down- ToastService
+AsyncRelayCommand -[hidden]down- PagerViewModel
+PagerViewModel -[hidden]right- ToastService
+@enduml

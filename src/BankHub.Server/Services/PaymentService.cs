@@ -29,11 +29,15 @@ public sealed class PaymentService
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
     private readonly ServerServices _s;
+    private readonly BillingService _billing;
+    private readonly OtpService _otp;
 
     /// <summary>Создаёт сервис платежей поверх общих служб сервера.</summary>
     public PaymentService(ServerServices services)
     {
         _s = services;
+        _billing = new BillingService(services);
+        _otp = new OtpService(services);
     }
 
     /// <summary>Справочник активных поставщиков услуг с поиском по названию и коду и фильтром по категории.</summary>
@@ -143,6 +147,12 @@ public sealed class PaymentService
                     "Операции по счетам доступны после проверки данных сотрудником банка. Проверка выполняется в отделении или по обращению.");
             }
 
+            // Расписание автоплатежей — функция платного сервиса «Автоплатежи» (расширение S17)
+            if (request.RepeatDays > 0)
+            {
+                await _billing.RequireServiceAsync(lookup, clientId, ServiceNames.AutoPayments);
+            }
+
             payee = await lookup.Payees.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PayeeId && p.IsActive)
                     ?? throw new ApiException(ErrorCodes.NotFound, "Поставщик услуг не найден");
             account = await LoadAccountAsync(lookup, request.AccountId)
@@ -164,77 +174,262 @@ public sealed class PaymentService
             ? $"Платёж: {payee.Name}, лицевой счёт {payerAccount}"
             : request.Purpose.Trim();
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        var order = new PaymentOrder(clientId, account, payee, payerAccount, amount, purpose, request.SaveTemplate,
+            request.RepeatDays, request.Code, RequestKey.Normalize(request.RequestId), AuditActions.Payment, null);
+        return await ExecuteCoreAsync(session, ip, order);
+    }
+
+    /// <summary>
+    /// Оплата с виртуальной карты (cards.pay, расширение S17): деньги списываются со счёта, к которому
+    /// привязана карта. Проверяются сервис «Виртуальная карта», срок действия и блокировка карты, CVV,
+    /// поставщик, остаток и суточный лимит; от порога суммы требуется одноразовый код.
+    /// </summary>
+    public async Task<TransactionDto> PayWithCardAsync(Session session, CardPayRequest request, string ip)
+    {
+        var payerAccount = request.PayerAccount?.Trim() ?? string.Empty;
+        var cvv = request.Cvv?.Trim() ?? string.Empty;
+        var error = Validators.Amount(request.Amount)
+                    ?? Validators.PayerAccount(payerAccount)
+                    ?? Validators.Purpose(request.Purpose)
+                    ?? (cvv.Length == 3 && cvv.All(char.IsAsciiDigit) ? null : "CVV карты — три цифры");
+        if (error is not null)
         {
-            await using var db = _s.NewDb();
-            await using var tx = await db.Database.BeginTransactionAsync();
+            throw new ApiException(ErrorCodes.Validation, error);
+        }
 
-            // Счёт перечитывается внутри транзакции: проверки идут по актуальному остатку
-            var src = await db.Accounts.FirstAsync(a => a.Id == account.Id);
+        var clientId = RequireClientId(session);
+        var now = DateTime.UtcNow;
 
-            if (src.Balance < amount)
+        Payee payee;
+        PayeeInfo account;
+        Card card;
+        await using (var lookup = _s.NewDb())
+        {
+            // S16g: до проверки клиента банком денежные операции запрещены
+            var verification = await lookup.Clients
+                .Where(c => c.Id == clientId)
+                .Select(c => (ClientStatus?)c.Verification)
+                .FirstOrDefaultAsync();
+            if (verification != ClientStatus.Verified)
             {
-                await tx.RollbackAsync();
-                throw await RejectAsync(session, ip, account, payee, amount, payerAccount, purpose,
+                throw new ApiException(ErrorCodes.ClientNotVerified,
+                    "Операции по счетам доступны после проверки данных сотрудником банка. Проверка выполняется в отделении или по обращению.");
+            }
+
+            // Оплата картой — функция платного сервиса «Виртуальная карта» (расширение S17)
+            await _billing.RequireServiceAsync(lookup, clientId, ServiceNames.VirtualCard);
+
+            card = await lookup.Cards.AsNoTracking()
+                       .FirstOrDefaultAsync(c => c.Id == request.CardId && c.ClientId == clientId)
+                   ?? throw new ApiException(ErrorCodes.NotFound, "Карта не найдена");
+            if (card.ExpiresAt <= now)
+            {
+                throw new ApiException(ErrorCodes.Conflict, "Срок действия карты истёк");
+            }
+
+            if (card.Status == CardStatus.Blocked)
+            {
+                throw new ApiException(ErrorCodes.Conflict, "Карта заблокирована: оплата невозможна");
+            }
+
+            // CVV хранится только как хеш: сверка идёт по PBKDF2, сам код сервер не знает
+            if (!PasswordHasher.Verify(cvv, card.CvvHash))
+            {
+                await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.CardPay, "Card",
+                    card.Id.ToString(CultureInfo.InvariantCulture), "Отказ: неверный CVV", AuditResult.Failure, ip);
+                throw new ApiException(ErrorCodes.Validation, "Неверный CVV карты");
+            }
+
+            payee = await lookup.Payees.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PayeeId && p.IsActive)
+                    ?? throw new ApiException(ErrorCodes.NotFound, "Поставщик услуг не найден");
+            account = await LoadAccountAsync(lookup, card.AccountId)
+                      ?? throw new ApiException(ErrorCodes.NotFound, "Счёт не найден");
+            if (account.ClientId != clientId)
+            {
+                throw new ApiException(ErrorCodes.Forbidden, "Счёт не принадлежит вам");
+            }
+        }
+
+        if (account.Currency != PaymentCurrency)
+        {
+            throw new ApiException(ErrorCodes.CurrencyMismatch,
+                $"Оплата с карты в пользу поставщиков выполняется только с карты в {PaymentCurrency}");
+        }
+
+        var mask = $"**** **** **** {card.Number[^4..]}";
+        var amount = request.Amount;
+        var purpose = string.IsNullOrWhiteSpace(request.Purpose)
+            ? $"Оплата с карты {mask}: {payee.Name}, лицевой счёт {payerAccount}"
+            : request.Purpose.Trim();
+
+        var order = new PaymentOrder(clientId, account, payee, payerAccount, amount, purpose, false, 0, request.Code,
+            RequestKey.Normalize(request.RequestId), AuditActions.CardPay, $"с карты {mask}");
+        return await ExecuteCoreAsync(session, ip, order);
+    }
+
+    // Общая часть платежа со счёта и с карты: повтор по ключу, проверки, код подтверждения и списание
+    private async Task<TransactionDto> ExecuteCoreAsync(Session session, string ip, PaymentOrder order)
+    {
+        var account = order.Account;
+        var payee = order.Payee;
+        var amount = order.Amount;
+        var requestKey = order.RequestKey;
+
+        // Повтор запроса с тем же ключом (S17): платёж уже выполнен, второй раз деньги не списываются
+        if (requestKey is not null)
+        {
+            var replay = await FindReplayAsync(session, requestKey, payee, account);
+            if (replay is not null)
+            {
+                return replay;
+            }
+        }
+
+        // Проверки остатка и лимита до выдачи кода (S17): отказ фиксируется отклонённой операцией,
+        // а код подтверждения на заведомо невыполнимый платёж не выдаётся
+        await using (var pre = _s.NewDb())
+        {
+            var current = await pre.Accounts.AsNoTracking().FirstAsync(a => a.Id == account.Id);
+            if (current.Balance < amount)
+            {
+                throw await RejectAsync(session, ip, account, payee, amount, order.PayerAccount, order.Purpose,
                     "Недостаточно средств", ErrorCodes.InsufficientFunds, "Недостаточно средств на счёте");
             }
 
-            var spent = await TransferService.SpentTodayAsync(db, src.Id);
-            if (spent + amount > src.DailyLimit)
+            var spentBefore = await TransferService.SpentTodayAsync(pre, current.Id);
+            if (spentBefore + amount > current.DailyLimit)
             {
-                await tx.RollbackAsync();
-                var remaining = Math.Max(0m, src.DailyLimit - spent);
-                throw await RejectAsync(session, ip, account, payee, amount, payerAccount, purpose,
+                var remaining = Math.Max(0m, current.DailyLimit - spentBefore);
+                throw await RejectAsync(session, ip, account, payee, amount, order.PayerAccount, order.Purpose,
                     "Превышен суточный лимит", ErrorCodes.LimitExceeded,
-                    $"Превышен суточный лимит. Остаток лимита: {Money(remaining)} {src.Currency}");
+                    $"Превышен суточный лимит. Остаток лимита: {Money(remaining)} {current.Currency}");
+            }
+        }
+
+        // Подтверждение кодом (S17): порог зависит от валюты счёта, код привязан к поставщику и лицевому счёту
+        var threshold = _s.Settings.Otp.For(account.Currency);
+        if (threshold > 0m && amount >= threshold)
+        {
+            var target = order.Source is null
+                ? $"{payee.Id}:{order.PayerAccount}"
+                : $"{order.Source}:{payee.Id}:{order.PayerAccount}";
+            var otpDetails = $"{Money(amount)} {account.Currency}: {account.Number} → {payee.Name}, "
+                             + $"лицевой счёт {order.PayerAccount}";
+            if (string.IsNullOrWhiteSpace(order.Code))
+            {
+                await _otp.IssueAsync(session, OtpService.PaymentPurpose, amount, target, otpDetails, ip);
+                throw new ApiException(ErrorCodes.OtpRequired,
+                    $"Платёж на сумму от {Money(threshold)} {account.Currency} подтверждается одноразовым кодом "
+                    + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
             }
 
-            src.Balance -= amount;
-            var now = DateTime.UtcNow;
-            var entity = new BankTransaction
-            {
-                Type = TransactionType.Payment,
-                FromAccountId = src.Id,
-                ToAccountId = null,
-                PayeeId = payee.Id,
-                PayerAccount = payerAccount,
-                Amount = amount,
-                Currency = src.Currency,
-                Purpose = purpose,
-                Status = TransactionStatus.Success,
-                FromBalanceAfter = src.Balance,
-                InitiatedByUserId = session.UserId,
-                CreatedAt = now
-            };
-            db.Transactions.Add(entity);
+            await _otp.VerifyAsync(session, OtpService.PaymentPurpose, amount, target, order.Code.Trim(), otpDetails, ip);
+        }
 
-            if (request.SaveTemplate)
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            var duplicate = false;
+            await using (var db = _s.NewDb())
             {
-                await UpsertTemplateAsync(db, clientId, payee.Id, payerAccount, amount, now);
+                await using var tx = await db.Database.BeginTransactionAsync();
+
+                // Счёт перечитывается внутри транзакции: проверки идут по актуальному остатку
+                var src = await db.Accounts.FirstAsync(a => a.Id == account.Id);
+
+                if (src.Balance < amount)
+                {
+                    await tx.RollbackAsync();
+                    throw await RejectAsync(session, ip, account, payee, amount, order.PayerAccount, order.Purpose,
+                        "Недостаточно средств", ErrorCodes.InsufficientFunds, "Недостаточно средств на счёте");
+                }
+
+                var spent = await TransferService.SpentTodayAsync(db, src.Id);
+                if (spent + amount > src.DailyLimit)
+                {
+                    await tx.RollbackAsync();
+                    var remaining = Math.Max(0m, src.DailyLimit - spent);
+                    throw await RejectAsync(session, ip, account, payee, amount, order.PayerAccount, order.Purpose,
+                        "Превышен суточный лимит", ErrorCodes.LimitExceeded,
+                        $"Превышен суточный лимит. Остаток лимита: {Money(remaining)} {src.Currency}");
+                }
+
+                src.Balance -= amount;
+                var now = DateTime.UtcNow;
+                var entity = new BankTransaction
+                {
+                    Type = TransactionType.Payment,
+                    FromAccountId = src.Id,
+                    ToAccountId = null,
+                    PayeeId = payee.Id,
+                    PayerAccount = order.PayerAccount,
+                    Amount = amount,
+                    Currency = src.Currency,
+                    Purpose = order.Purpose,
+                    Status = TransactionStatus.Success,
+                    FromBalanceAfter = src.Balance,
+                    InitiatedByUserId = session.UserId,
+                    CreatedAt = now,
+                    RequestKey = requestKey
+                };
+                db.Transactions.Add(entity);
+
+                if (order.SaveTemplate)
+                {
+                    await UpsertTemplateAsync(db, order.ClientId, payee.Id, order.PayerAccount, amount, now);
+                }
+
+                // Период автоплатежа (S16i): расписание создаётся той же транзакцией, что и платёж
+                if (order.RepeatDays > 0)
+                {
+                    await UpsertScheduleAsync(db, order.ClientId, src.Id, payee.Id, order.PayerAccount, amount,
+                        order.RepeatDays, now);
+                }
+
+                try
+                {
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
+                    continue;
+                }
+                catch (DbUpdateException) when (requestKey is not null)
+                {
+                    // Параллельный повтор того же запроса: второй из них упрётся в уникальный индекс ключа
+                    duplicate = true;
+                }
+
+                if (!duplicate)
+                {
+                    await PublishAsync(session, ip, order, entity);
+                    return ToDto(entity, payee, account, session.FullName);
+                }
             }
 
-            // Период автоплатежа (S16i): расписание создаётся той же транзакцией, что и платёж
-            if (request.RepeatDays > 0)
+            var existing = await FindReplayAsync(session, requestKey!, payee, account);
+            if (existing is not null)
             {
-                await UpsertScheduleAsync(db, clientId, src.Id, payee.Id, payerAccount, amount, request.RepeatDays, now);
+                return existing;
             }
 
-            try
-            {
-                await db.SaveChangesAsync();
-                await tx.CommitAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Счёт изменён параллельно: транзакция откатится при освобождении, попытка повторяется
-                continue;
-            }
-
-            await PublishAsync(session, ip, account, payee, entity, amount, payerAccount, request.SaveTemplate, request.RepeatDays);
-            return ToDto(entity, payee, account, session.FullName);
+            throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
         }
 
         throw new ApiException(ErrorCodes.Conflict, ConflictMessage);
+    }
+
+    // Повтор запроса с тем же ключом: возвращает уже созданный платёж, не списывая деньги второй раз
+    private async Task<TransactionDto?> FindReplayAsync(
+        Session session, string requestKey, Payee payee, PayeeInfo account)
+    {
+        await using var db = _s.NewDb();
+        var entity = await db.Transactions.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.InitiatedByUserId == session.UserId
+                                      && t.RequestKey == requestKey
+                                      && t.Type == TransactionType.Payment);
+        return entity is null ? null : ToDto(entity, payee, account, session.FullName);
     }
 
     // Шаблон один на пару «поставщик + лицевой счёт»: повторный платёж обновляет сумму и дату
@@ -303,31 +498,39 @@ public sealed class PaymentService
     }
 
     // Действия после коммита: сбой любого из них не должен превращать успешный платёж в ошибку
-    private async Task PublishAsync(
-        Session session, string ip, PayeeInfo account, Payee payee, BankTransaction t, decimal amount,
-        string payerAccount, bool saveTemplate, int repeatDays)
+    private async Task PublishAsync(Session session, string ip, PaymentOrder order, BankTransaction t)
     {
+        var account = order.Account;
+        var payee = order.Payee;
+        var amount = order.Amount;
+        var payerAccount = order.PayerAccount;
+
         try
         {
             var details = $"{Money(amount)} {t.Currency}: {account.Number} → {payee.Name}, лицевой счёт {payerAccount}";
-            if (saveTemplate)
+            if (order.Source is not null)
+            {
+                details += $"; {order.Source}";
+            }
+
+            if (order.SaveTemplate)
             {
                 details += "; шаблон сохранён";
             }
 
-            if (repeatDays > 0)
+            if (order.RepeatDays > 0)
             {
-                details += $"; автоплатёж каждые {repeatDays} дн.";
+                details += $"; автоплатёж каждые {order.RepeatDays} дн.";
             }
 
-            await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.Payment, "Transaction",
+            await _s.Audit.WriteAsync(session.UserId, session.Login, order.AuditAction, "Transaction",
                 t.Id.ToString(CultureInfo.InvariantCulture), details, AuditResult.Success, ip);
 
-            await _s.Notifications.NotifyAsync(session.UserId, NotificationType.Payment, "Платёж выполнен",
+            await _s.Notifications.NotifyAsync(session.UserId, NotificationType.Payment,
+                order.Source is null ? "Платёж выполнен" : "Оплата с карты выполнена",
                 $"{payee.Name}: {Money(amount)} {t.Currency}, лицевой счёт {payerAccount}");
 
-            await _s.Sessions.SendToUserAsync(session.UserId, EventNames.BalanceChanged,
-                new BalanceChangedEvent { AccountId = account.Id, Balance = t.FromBalanceAfter ?? 0m });
+            await _s.Notifications.SendBalanceChangedAsync(session.UserId, account.Id, t.FromBalanceAfter ?? 0m);
         }
         catch (Exception ex)
         {
@@ -401,6 +604,13 @@ public sealed class PaymentService
         {
             throw new ApiException(ErrorCodes.Validation,
                 $"Период автоплатежа: {string.Join(", ", Constants.AutoPaymentPeriods)} дней");
+        }
+
+        // Создание и включение автоплатежа требуют активного сервиса; выключить существующий можно всегда
+        if (request.Id == 0 || request.IsActive)
+        {
+            await using var check = _s.NewDb();
+            await _billing.RequireServiceAsync(check, clientId, ServiceNames.AutoPayments);
         }
 
         await using var db = _s.NewDb();
@@ -596,15 +806,22 @@ public sealed class PaymentService
             .Select(c => (ClientStatus?)c.Verification)
             .FirstOrDefaultAsync(ct);
 
-        string? failure = verification != ClientStatus.Verified
-            ? "Клиент не прошёл проверку банком"
-            : schedule.Account.ClientId != schedule.ClientId
-                ? "Счёт списания не принадлежит клиенту"
-                : schedule.Account.Currency != PaymentCurrency
-                    ? $"Платежи выполняются только со счёта в {PaymentCurrency}"
-                    : schedule.Account.Balance < schedule.Amount
-                        ? "Недостаточно средств"
-                        : null;
+        // Автоплатёж исполняется, только пока сервис «Автоплатежи» активен (расширение S17)
+        var serviceActive = await _billing.IsServiceActiveAsync(db, schedule.ClientId, ServiceNames.AutoPayments, ct);
+
+        string? failure = !serviceActive
+            ? $"Сервис «{ServiceNames.AutoPayments}» не подключён или приостановлен"
+            : verification != ClientStatus.Verified
+                ? "Клиент не прошёл проверку банком"
+                : !schedule.Payee.IsActive
+                    ? "Поставщик услуг больше не обслуживается"
+                    : schedule.Account.ClientId != schedule.ClientId
+                        ? "Счёт списания не принадлежит клиенту"
+                        : schedule.Account.Currency != PaymentCurrency
+                            ? $"Платежи выполняются только со счёта в {PaymentCurrency}"
+                            : schedule.Account.Balance < schedule.Amount
+                                ? "Недостаточно средств"
+                                : null;
 
         if (failure is null)
         {
@@ -619,7 +836,9 @@ public sealed class PaymentService
         {
             schedule.LastRunAt = now;
             schedule.LastResult = Truncate(failure, 100);
-            schedule.NextRunAt = retry;
+
+            // Без активного сервиса повторять попытку через сутки бессмысленно: ждём следующий период
+            schedule.NextRunAt = serviceActive ? retry : now.AddDays(period);
 
             try
             {
@@ -703,8 +922,7 @@ public sealed class PaymentService
 
             if (balance is { } value)
             {
-                await _s.Sessions.SendToUserAsync(userId, EventNames.BalanceChanged,
-                    new BalanceChangedEvent { AccountId = account.Id, Balance = value });
+                await _s.Notifications.SendBalanceChangedAsync(userId, account.Id, value);
             }
         }
         catch (Exception ex)
@@ -788,6 +1006,15 @@ public sealed class PaymentService
 
     /// <summary>Минимальные сведения о счёте списания, нужные платежу.</summary>
     private sealed record PayeeInfo(int Id, int ClientId, string Number, string Currency);
+
+    /// <summary>
+    /// Параметры платежа, общие для оплаты со счёта и с карты: счёт, поставщик, лицевой счёт, сумма,
+    /// назначение, шаблон и расписание, код подтверждения, ключ идемпотентности, код аудита и источник
+    /// оплаты (маска карты или null).
+    /// </summary>
+    private sealed record PaymentOrder(
+        int ClientId, PayeeInfo Account, Payee Payee, string PayerAccount, decimal Amount, string Purpose,
+        bool SaveTemplate, int RepeatDays, string? Code, string? RequestKey, string AuditAction, string? Source);
 
     /// <summary>Итог прогона автоплатежей: обработано расписаний, выполнено, отклонено, сумма списаний.</summary>
     public sealed record AutoPaymentRunResult(int Processed, int Executed, int Failed, decimal Total);

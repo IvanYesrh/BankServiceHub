@@ -1,0 +1,69 @@
+<UserControl x:Class="BankHub.Client.Views.Dialogs.CardPayDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
+
+  <!-- Содержимое диалога оплаты с карты (расширение S17): заголовок, ошибку сервера и кнопки рисует DialogWindow -->
+  <StackPanel Width="440">
+
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="8"
+            Padding="16"
+            Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Карта" />
+        <TextBlock Style="{StaticResource Body}"
+                   FontFamily="Consolas"
+                   Text="{Binding Card.MaskedNumber}" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,4,0,0"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   Text="{Binding Card.AccountText}" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock Style="{StaticResource FieldLabel}" Text="Поставщик услуг" />
+    <ComboBox Style="{StaticResource AppComboBox}"
+              ItemsSource="{Binding Payees}"
+              SelectedItem="{Binding SelectedPayee, Mode=TwoWay}"
+              DisplayMemberPath="Name" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,12,0,4" Text="Лицевой счёт у поставщика" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="30"
+             Text="{Binding PayerAccount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Номер договора, счёта или квартиры"
+             infra:Hint.HasError="{Binding HasPayerAccountError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PayerAccountError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,12,0,4" Text="Сумма, BYN" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             Text="{Binding AmountText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="0,00"
+             infra:Hint.HasError="{Binding HasAmountError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AmountError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,12,0,4" Text="CVV" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="3"
+             FontFamily="Consolas"
+             Text="{Binding Cvv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Три цифры с оборота карты"
+             infra:Hint.HasError="{Binding HasCvvError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding CvvError}" />
+
+    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,12,0,4" Text="Назначение (необязательно)" />
+    <TextBox Style="{StaticResource AppTextBox}"
+             MaxLength="140"
+             Text="{Binding Purpose, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+             infra:Hint.Text="Например: оплата за интернет"
+             infra:Hint.HasError="{Binding HasPurposeError}" />
+    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding PurposeError}" />
+
+    <TextBlock Style="{StaticResource Caption}"
+               Margin="0,8,0,0"
+               TextWrapping="Wrap"
+               Foreground="{StaticResource TextSecondaryBrush}"
+               Text="{Binding OtpHintText}" />
+  </StackPanel>
+</UserControl>

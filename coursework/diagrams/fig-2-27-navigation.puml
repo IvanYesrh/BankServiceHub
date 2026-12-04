@@ -1,0 +1,29 @@
+@startuml
+title Схема навигации приложения
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam rectangleFontSize 12
+top to bottom direction
+rectangle "Окно входа\nлогин, пароль,\nнастройки подключения" as Login
+rectangle "Регистрация\nнового клиента" as Reg
+rectangle "Оболочка\nменю роли, шапка,\nобласть страницы" as Shell
+rectangle "Клиент\nГлавная\nСчета и операции\nПеревод\nПлатежи\nКарты\nАналитика\nСервисы\nМои заявки\nУведомления\nСМС-центр\nПрофиль" as C
+rectangle "Оператор\nЗаявки\nКлиенты\nОперации\nОтчёты\nАналитика банка\nПрофиль" as O
+rectangle "Администратор\nОбзор\nПользователи\nКаталог сервисов\nЖурнал аудита\nАналитика банка\nПрофиль" as A
+rectangle "Диалоги (14)\nподтверждение, выписка,\nквитанция, карточка клиента" as D
+Login -[norank]right-> Reg : «Зарегистрироваться»
+Reg -[norank]left-> Login : «Назад»
+Login -down-> Shell : успешный вход
+Shell -down-> C : роль клиента
+Shell -down-> O : роль оператора
+Shell -down-> A : роль администратора
+C -down-> D : открываются поверх страницы
+O -down-> D
+A -down-> D
+Shell -[norank]up-> Login : «Выйти», потеря соединения
+Login -[hidden,norank]right- Reg
+C -[hidden,norank]right- O
+O -[hidden,norank]right- A
+@enduml

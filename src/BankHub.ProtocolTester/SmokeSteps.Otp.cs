@@ -19,8 +19,11 @@ internal sealed partial class SmokeSteps
         {
             var ping = await _client.CallAsync<PingResult>(ActionNames.SysPing, anonymous: true);
             SmokeReport.Check(ping.OtpThreshold > 0m, $"порог подтверждения {ping.OtpThreshold}, ожидалось больше нуля");
+            // S17: для иностранной валюты действует отдельный порог, и он тоже должен быть задан
+            SmokeReport.Check(ping.OtpForeignThreshold > 0m,
+                $"порог для иностранной валюты {ping.OtpForeignThreshold}, ожидалось больше нуля");
             _otpAmount = ping.OtpThreshold;
-            return $"порог подтверждения {ping.OtpThreshold:N2}";
+            return $"пороги подтверждения: BYN {ping.OtpThreshold:N2}, иностранная валюта {ping.OtpForeignThreshold:N2}";
         });
 
         await _report.StepAsync(ActionNames.ClientsGet, RoleOperator, async () =>
@@ -28,7 +31,8 @@ internal sealed partial class SmokeSteps
             SmokeReport.Need(_clientId != 0, "регистрация временного клиента");
             var clients = await _operator.CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch,
                 new ClientsQuery { PageSize = 50 });
-            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId);
+            // S17: перевод другому клиенту возможен только проверенному и не заблокированному получателю
+            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId && c.Verification == ClientStatus.Verified);
             SmokeReport.Need(other is not null, "второй клиент в системе (демо-данные)");
 
             var detail = await _operator.CallAsync<ClientDetailDto>(ActionNames.ClientsGet, new IdRequest { Id = other!.ClientId });

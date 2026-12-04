@@ -40,4 +40,10 @@ public sealed class ApplicationRowViewModel
 
     /// <summary>Комментарий оператора; пустая строка, если решения ещё нет.</summary>
     public string OperatorCommentText => Application.OperatorComment ?? string.Empty;
+
+    /// <summary>Заявку можно отозвать: она ещё не взята в работу (расширение S17).</summary>
+    public bool CanCancel => Application.Status == ApplicationStatus.New;
+
+    /// <summary>У клиента активен сервис «Премиум-поддержка 24/7»: заявка рассматривается в приоритетном порядке.</summary>
+    public bool IsPriority => Application.IsPriority;
 }

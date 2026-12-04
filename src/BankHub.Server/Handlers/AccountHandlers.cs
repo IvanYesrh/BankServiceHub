@@ -23,12 +23,14 @@ public sealed class AccountHandlers : IHandlerGroup
 
     private readonly ServerServices _s;
     private readonly TransferService _transfers;
+    private readonly BillingService _billing;
 
     /// <summary>Создаёт группу обработчиков.</summary>
     public AccountHandlers(ServerServices s)
     {
         _s = s;
         _transfers = new TransferService(s);
+        _billing = new BillingService(s);
     }
 
     /// <summary>Регистрирует действия группы.</summary>
@@ -131,6 +133,12 @@ public sealed class AccountHandlers : IHandlerGroup
 
         await using var db = _s.NewDb();
         await EnsureOwnAccountAsync(db, request.AccountId, clientId);
+
+        // Сохранение выписки в файл — функция сервиса «Электронные выписки» (расширение S17)
+        if (request.ForExport)
+        {
+            await _billing.RequireServiceAsync(db, clientId, ServiceNames.EStatements);
+        }
 
         var account = await db.Accounts.AsNoTracking()
             .FirstAsync(a => a.Id == request.AccountId);
