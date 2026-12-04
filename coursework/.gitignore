@@ -1,0 +1,4 @@
+# Кеш сборки (методички, python-пакеты) и промежуточные файлы
+_cache/
+diagrams/svg/
+tools/node/node_modules/

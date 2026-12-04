@@ -1,0 +1,74 @@
+{
+ "fig-1-1-process": [
+  456.8,
+  639.8
+ ],
+ "fig-2-1-context": [
+  513.0,
+  558.8
+ ],
+ "fig-2-10-state-application": [
+  262.5,
+  417.0
+ ],
+ "fig-2-11-state-card": [
+  368.2,
+  389.2
+ ],
+ "fig-2-12-cls-server-net": [
+  507.8,
+  510.0
+ ],
+ "fig-2-13-cls-server-services": [
+  557.2,
+  478.5
+ ],
+ "fig-2-14-cls-client-net": [
+  469.5,
+  441.0
+ ],
+ "fig-2-15-cls-client-infra": [
+  502.5,
+  536.2
+ ],
+ "fig-2-16-deployment": [
+  593.2,
+  476.2
+ ],
+ "fig-2-2-uc-customer-1": [
+  388.5,
+  558.0
+ ],
+ "fig-2-27-navigation": [
+  459.0,
+  441.8
+ ],
+ "fig-2-3-uc-customer-2": [
+  443.2,
+  516.0
+ ],
+ "fig-2-4-uc-operator": [
+  328.5,
+  639.8
+ ],
+ "fig-2-5-uc-admin": [
+  324.0,
+  490.5
+ ],
+ "fig-2-6-act-transfer": [
+  333.8,
+  829.5
+ ],
+ "fig-2-7-act-application": [
+  606.0,
+  828.0
+ ],
+ "fig-2-8-seq-request": [
+  392.2,
+  756.8
+ ],
+ "fig-2-9-comm-transfer": [
+  575.2,
+  308.2
+ ]
+}

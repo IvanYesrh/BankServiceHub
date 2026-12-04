@@ -1,0 +1,40 @@
+@startuml
+title Диаграмма развёртывания
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam componentStyle rectangle
+skinparam ComponentFontSize 12
+skinparam NodeFontSize 12
+top to bottom direction
+node "Компьютер клиента (Windows 10/11)" {
+  component "BankHub.Client.exe\nWPF, .NET 10" as Client
+  artifact "client.settings.json\nHost, Port" as ClientCfg
+  component "ProtocolTester.exe" as Tester
+}
+node "Компьютер сервера (Windows 10/11)" {
+  component "BankHub.Server.exe\nпорт 5050" as Server
+  artifact "appsettings.json" as ServerCfg
+  folder "logs\server-yyyyMMdd.log" as Logs
+}
+node "SQL Server LocalDB" {
+  database "БД BankServiceHub\n15 таблиц" as Db
+}
+Client --> ClientCfg : читает
+Server --> ServerCfg : читает
+Server --> Logs : пишет
+Client --> Server : TCP 5050\n4 байта длины + JSON
+Tester --> Server : TCP 5050
+Server --> Db : EF Core 10
+note bottom of Db
+  Первый запуск: EnsureCreated + DbSeeder.
+  Ключ --recreate-db пересоздаёт базу данных.
+end note
+Client -[hidden]right- ClientCfg
+ClientCfg -[hidden]right- Tester
+Server -[hidden]right- ServerCfg
+ServerCfg -[hidden]right- Logs
+Client -[hidden]down- Server
+Server -[hidden]down- Db
+@enduml
