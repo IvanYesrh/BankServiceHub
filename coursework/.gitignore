@@ -2,3 +2,4 @@
 _cache/
 diagrams/svg/
 tools/node/node_modules/
+__pycache__/
