@@ -19,7 +19,7 @@ node "Компьютер сервера\nWindows 10/11" as ServerNode {
 }
 
 node "SQL Server\nLocalDB или Express" as DbNode {
-  database "БД BankServiceHub\n9 таблиц" as Db
+  database "БД BankServiceHub\n15 таблиц" as Db
 }
 
 Client --> ClientCfg : "читает"

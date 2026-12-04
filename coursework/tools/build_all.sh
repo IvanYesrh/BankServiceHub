@@ -14,4 +14,6 @@ python3 gen_db_figs.py
 python3 gen_er_chen.py
 python3 gen_figs.py
 python3 gen_placeholders.py
+python3 gen_appendix_b.py
 echo "рисунков: $(ls "$ROOT/coursework/figures"/*.png | wc -l)"
+python3 build_docx.py | head -4

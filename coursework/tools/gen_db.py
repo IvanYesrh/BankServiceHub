@@ -351,8 +351,7 @@ def gen_sql():
 
 # ----------------------------------------------------------------------------- таблицы текста
 def gen_table_relations():
-    out = ['[table cols=6%,22%,22%,24%,16%,10% align=left]',
-           'Связи между таблицами базы данных']
+    out = ['[table cols=6%,22%,22%,24%,16%,10% align=l,l] Связи между таблицами базы данных']
     out.append('| № | Главная таблица | Подчинённая таблица | Внешний ключ | Тип связи | Удаление |')
     for i, (child, col, parent, card, ondelete) in enumerate(RELATIONS, 1):
         out.append('| %d | %s | %s | %s | %s | %s |' % (i, parent, child, col, card, ondelete))
@@ -361,8 +360,7 @@ def gen_table_relations():
 
 
 def gen_table_tables():
-    out = ['[table cols=6%,19%,41%,10%,12%,12% align=left]',
-           'Состав таблиц базы данных']
+    out = ['[table cols=6%,19%,41%,10%,12%,12% align=l,l] Состав таблиц базы данных']
     out.append('| № | Таблица | Назначение | Столбцов | Первичный ключ | Внешних ключей |')
     for i, t in enumerate(TABLES, 1):
         fk = sum(1 for r in RELATIONS if r[0] == t['name'])

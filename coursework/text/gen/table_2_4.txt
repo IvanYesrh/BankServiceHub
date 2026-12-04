@@ -1,5 +1,4 @@
-[table cols=6%,22%,22%,24%,16%,10% align=left]
-Связи между таблицами базы данных
+[table cols=6%,22%,22%,24%,16%,10% align=l,l] Связи между таблицами базы данных
 | № | Главная таблица | Подчинённая таблица | Внешний ключ | Тип связи | Удаление |
 | 1 | Users | Clients | UserId | 1 : 0..1 | Restrict |
 | 2 | Users | Clients | VerifiedByUserId | 1 : 0..M | Restrict |
