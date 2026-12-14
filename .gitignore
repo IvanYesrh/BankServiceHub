@@ -25,3 +25,7 @@ Thumbs.db
 
 # Случайные загрузки pip
 *.whl
+
+# Python
+.venv/
+__pycache__/
