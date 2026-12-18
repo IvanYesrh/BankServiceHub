@@ -3,6 +3,10 @@ bin/
 obj/
 publish/
 
+# Окружение Python
+.venv/
+__pycache__/
+
 # Visual Studio
 .vs/
 *.user

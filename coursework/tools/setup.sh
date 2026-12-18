@@ -11,7 +11,7 @@ CACHE="$ROOT/coursework/_cache"
 mkdir -p "$CACHE/pkgs" "$CACHE/metodichki"
 
 if [ ! -d "$CACHE/pkgs/docx" ]; then
-  pip3 install -q --target "$CACHE/pkgs" python-docx matplotlib Pillow pymupdf
+  pip3 install -q --target "$CACHE/pkgs" python-docx matplotlib Pillow pymupdf python-pptx
 fi
 if [ ! -d "$HERE/node/node_modules/@plantuml/core" ]; then
   (cd "$HERE/node" && npm install --no-audit --no-fund)
