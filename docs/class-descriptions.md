@@ -217,7 +217,7 @@
 | `Ru` | `private static readonly CultureInfo` | `ru-RU` для форматирования сумм |
 | `_s` | `ServerServices` | доступ к БД, аудиту, уведомлениям, сессиям, настройкам (в том числе секция `Commission`, S16c) |
 | `_billing` | `BillingService` | возобновление сервисов после пополнения (S16b) |
-| `_otp` | `OtpService` | выдача и проверка одноразового кода подтверждения (S16f, S17) |
+| `_otp` | `OtpService` | выдача и проверка одноразового кода подтверждения (S16f–S18) |
 
 **Конструктор:** `TransferService(ServerServices services)`.
 
@@ -226,20 +226,20 @@
 | Метод | Возвращает | Назначение |
 | --- | --- | --- |
 | `TransferAsync(Session session, TransferRequest request, string ip)` | `Task<TransactionDto>` | перевод: валидация суммы, номера счёта и назначения; проверка владельца и существования счетов; запрет перевода на тот же счёт; проверка совпадения валют; расчёт комиссии по `CommissionCalculator` (0 между своими счетами); в транзакции — проверка остатка с учётом комиссии и суточного лимита, изменение балансов, запись операций `Transfer` и `Commission`, коммит; затем аудит, push и DTO с полем `Commission` |
-| `DepositAsync(Session session, DepositRequest request, string ip)` | `Task<TransactionDto>` | пополнение: проверки суммы и счёта, увеличение баланса, запись операции `Deposit`, аудит, push клиенту, DTO |
+| `DepositAsync(Session session, DepositRequest request, string ip)` | `Task<TransactionDto>` | пополнение: проверки суммы и счёта, списание со счёта банка в валюте счёта клиента и зачисление на счёт клиента в одной транзакции (S18), запись операции `Deposit` с `FromBankAccountId`, аудит, push клиенту, DTO |
 | `FindReplayAsync(Session session, string requestKey, AccountInfo from, AccountInfo to)` | `Task<TransactionDto?>` (private) | повтор запроса с тем же ключом идемпотентности: возвращает уже созданную операцию, деньги второй раз не списываются (S17) |
 | `InsufficientMessage(...)`, `LimitMessage(...)` | `string` (private static) | тексты ошибок остатка и лимита с суммами и валютой счёта |
 | `RejectAsync(Session, string ip, AccountInfo, AccountInfo, decimal, string, string reason, string code, string message)` | `Task<ApiException>` (private) | сохраняет отклонённую операцию с причиной, пишет аудит и возвращает готовое исключение для `throw await …` |
 | `LoadInfoAsync(BankDbContext db, Expression<Func<Account, bool>> predicate)` | `Task<AccountInfo?>` (private static) | читает счёт с владельцем без отслеживания |
 | `SpentTodayAsync(...)` | `Task<decimal>` (в `TransferService.Helpers.cs`) | сумма успешных переводов со счёта за текущие сутки (по локальному времени сервера) |
 | `PublishTransferAsync(...)`, `PublishDepositAsync(...)` | `Task` (private) | аудит, `balance.changed` обоим владельцам, `notification.new` получателю и инициатору |
-| `ToTransferDto(...)`, `ToDepositDto(...)` | `TransactionDto` (private static) | собирают DTO с именами сторон и маскировкой чужих ФИО |
+| `ToTransferDto(...)`, `ToDepositDto(...)` | `TransactionDto` (private static) | собирают DTO с именами сторон и маскировкой чужих ФИО; у пополнения отправитель — «Банк» и номер счёта банка (S18) |
 | `Money(decimal value)` | `string` (private static) | форматирует сумму «1 200,50» |
 | `MaskName(string fullName)` | `string` (`internal static`) | «Иванов И. И.» для показа чужих имён |
 
 **Вложенный тип:** `AccountInfo(int Id, int ClientId, int UserId, string Number, string Currency, string OwnerName)` — `private sealed record`, снимок данных счёта для проверок и DTO.
 
-**Особенности (S17):** запрос принимает `RequestId` — ключ идемпотентности (`RequestKey.Normalize`, до 64 символов); повтор с тем же ключом возвращает созданную операцию. Проверки остатка и лимита выполняются до выдачи кода подтверждения, поэтому код не выдаётся на заведомо невыполнимый перевод. Порог подтверждения зависит от валюты счёта (`Otp.Threshold` для BYN, `Otp.ForeignThreshold` для остальных валют), а код привязан к счёту получателя. Проверки остатка и лимита выполняются внутри транзакции по перечитанным счетам, поэтому параллельные переводы не уводят баланс в минус; при `DbUpdateConcurrencyException` (несовпадение `RowVersion`) попытка повторяется до трёх раз. Отклонённая операция сохраняется отдельной записью со статусом «Отклонена» и причиной. Действия после коммита (аудит, push) не должны превращать успешную операцию в ошибку — их сбои гасятся внутри `Publish*Async`. Комиссия (S16c) считается один раз до транзакции: сумма и комиссия списываются одной транзакцией БД двумя операциями, поэтому в выписке видно и перевод, и плату за него, а push баланса отправляет остаток после обеих сумм; суточный лимит по-прежнему учитывает только сумму перевода.
+**Особенности (S17):** запрос принимает `RequestId` — ключ идемпотентности (`RequestKey.Normalize`, до 64 символов); повтор с тем же ключом возвращает созданную операцию. Проверки остатка и лимита выполняются до выдачи кода подтверждения, поэтому код не выдаётся на заведомо невыполнимый перевод. Порог подтверждения зависит от валюты счёта (`Otp.Threshold` для BYN, `Otp.ForeignThreshold` для остальных валют), а код привязан к счёту получателя; с расширения S18 оба порога равны 0 — код нужен для любой суммы. Комиссия за перевод другому клиенту с расширения S18 — отдельная операция с получателем на счёте банка (`ToBankAccountId`), а пополнение — перевод со счёта банка (`FromBankAccountId`). Проверки остатка и лимита выполняются внутри транзакции по перечитанным счетам, поэтому параллельные переводы не уводят баланс в минус; при `DbUpdateConcurrencyException` (несовпадение `RowVersion`) попытка повторяется до трёх раз. Отклонённая операция сохраняется отдельной записью со статусом «Отклонена» и причиной. Действия после коммита (аудит, push) не должны превращать успешную операцию в ошибку — их сбои гасятся внутри `Publish*Async`. Комиссия (S16c) считается один раз до транзакции: сумма и комиссия списываются одной транзакцией БД двумя операциями, поэтому в выписке видно и перевод, и плату за него, а push баланса отправляет остаток после обеих сумм; суточный лимит по-прежнему учитывает только сумму перевода.
 
 ## 8. NetworkClient — транспорт клиента
 
@@ -287,7 +287,7 @@
 
 **Файл:** `src/BankHub.Client/Network/ApiClient.cs`, пространство имён `BankHub.Client.Network`.
 
-**Назначение:** обёртка над `NetworkClient`: один метод на каждое из 41 действия протокола (`clients.verify` добавлено расширением S16g), автоматическая подстановка токена из `AppState.Token`, превращение `ok = false` в `ApiException`, разбор push-кадров в типизированные события.
+**Назначение:** обёртка над `NetworkClient`: один метод на каждое из 60 действий протокола (последние три — `cards.cvvRequest`, `bank.accounts`, `bank.transactions` — добавлены расширением S18), автоматическая подстановка токена из `AppState.Token`, превращение `ok = false` в `ApiException`, разбор push-кадров в типизированные события.
 
 **Поле:** `_network` (`NetworkClient`) — транспорт, на push-кадры которого подписывается конструктор.
 
@@ -303,7 +303,7 @@
 | `ApplicationChanged` | `ApplicationChangedEvent` | push `application.changed` |
 | `ApplicationCreated` | `ApplicationDto` | push `application.created` (оператор) |
 
-**Методы (40, по одному на действие):**
+**Методы (60, по одному на действие; в таблице — основные группы):**
 
 | Группа | Методы | Возвращают |
 | --- | --- | --- |
@@ -314,6 +314,10 @@
 | Сервисы | `ServicesListAsync`, `ServicesMyAsync`, `ServicesDisconnectAsync`, `ServicesSaveAsync` | `List<ServiceDto>`, `List<ClientServiceDto>`, `Task`, `ServiceDto` |
 | Заявки | `ApplicationsCreateAsync`, `ApplicationsMyAsync`, `ApplicationsQueueAsync`, `ApplicationsGetAsync`, `ApplicationsTakeInReviewAsync`, `ApplicationsDecideAsync` | `ApplicationDto`, `PagedResult<ApplicationDto>`, `ApplicationDto` |
 | Клиенты | `ClientsSearchAsync`, `ClientsGetAsync`, `ClientsSetBlockedAsync` | `PagedResult<ClientListItemDto>`, `ClientDetailDto`, `Task` |
+| Платежи | `PaymentsPayeesAsync`, `PaymentsExecuteAsync`, `PaymentsTemplatesAsync`, `PaymentsTemplateDeleteAsync`, `PaymentsSchedulesAsync`, `PaymentsScheduleSaveAsync`, `PaymentsScheduleDeleteAsync` | `List<PayeeDto>`, `TransactionDto`, `List<PaymentTemplateDto>`, `Task`, `List<AutoPaymentDto>`, `AutoPaymentDto`, `Task` |
+| Карты | `CardsMyAsync`, `CardsIssueAsync`, `CardsRevealAsync`, `CardsPayAsync`, `CardsCvvRequestAsync` (S18), `CardsSetBlockedAsync` | `List<CardDto>`, `IssueCardResult`, `CardRevealDto`, `TransactionDto`, `CardCvvResultDto`, `CardDto` |
+| Счёт банка (S18) | `BankAccountsAsync`, `BankTransactionsAsync` | `List<BankAccountDto>`, `PagedResult<TransactionDto>` |
+| Аналитика | `AnalyticsPersonalAsync`, `AnalyticsBankAsync` | `PersonalAnalyticsDto`, `BankAnalyticsDto` |
 | Журнал и уведомления | `OperationsListAsync`, `NotificationsListAsync`, `NotificationsUnreadCountAsync`, `NotificationsMarkReadAsync`, `NotificationsMarkAllReadAsync` | `PagedResult<TransactionDto>`, `PagedResult<NotificationDto>`, `int`, `Task` |
 | Отчёты | `ReportsApplicationsAsync`, `ReportsOperationsAsync`, `ReportsAdminStatsAsync` | `ApplicationsReportDto`, `OperationsReportDto`, `AdminStatsDto` |
 | Пользователи | `UsersListAsync`, `UsersCreateAsync`, `UsersUpdateAsync`, `UsersSetBlockedAsync`, `UsersResetPasswordAsync` | `PagedResult<UserDto>`, `UserDto`, `Task` |
@@ -423,6 +427,8 @@
 | `NotifyAsync(int userId, NotificationType type, string title, string message)` | `Task<NotificationDto>` | создаёт уведомление канала `InApp`, отправляет push `notification.new`, затем пробует отправить SMS; возвращает DTO для сокета и тестов |
 | `TrySendSmsAsync(int userId, NotificationType type, string message, DateTime createdAt)` | `Task<bool>` | если у клиента подключено «SMS-информирование» (`ClientServiceStatus.Active`) и тип относится к движениям по счёту — пишет запись канала `Sms` с `IsRead = true`; `true`, если запись создана |
 | `IsSmsType(NotificationType type)` (private static) | `bool` | SMS только для `TransferIn`, `Deposit`, `ServiceFee`; решения по заявкам остаются в приложении |
+| `SendSecuritySmsAsync(int userId, string message, DateTime createdAt)` | `Task<bool>` | служебное SMS с кодом подтверждения (`NotificationType.Otp`): пишется в журнал независимо от подключения услуги «SMS-информирование» (S16f) |
+| `SendSecuritySmsAsync(int userId, NotificationType type, string title, string message, DateTime createdAt)` | `Task<bool>` | то же для сообщения с заданным типом и заголовком: код подтверждения или новый CVV карты (`NotificationType.CardSecurityCode`, S18) |
 
 **Особенности:**
 
@@ -464,11 +470,11 @@
 - суммы в HTML показываются со знаком направления, отклонённые строки — серым и зачёркнутым; в CSV суммы без разделителей разрядов и с запятой, чтобы Excel видел числа;
 - HTML — один самодостаточный файл со встроенными стилями: открывается в браузере и печатается без настроек, внешних ресурсов нет.
 
-## 14. OtpService — одноразовые коды подтверждения (S16f, S17)
+## 14. OtpService — одноразовые коды подтверждения (S16f–S18)
 
 **Файл:** `src/BankHub.Server/Services/OtpService.cs`, пространство имён `BankHub.Server.Services`, `public sealed class`.
 
-**Назначение:** подтверждение перевода, платежа и оплаты с карты одноразовым кодом. Когда сумма операции достигает порога из настроек (`Otp.Threshold` для BYN — 1000, `Otp.ForeignThreshold` для иностранной валюты — 300), `TransferService` или `PaymentService` вызывает сервис: без кода — для выдачи нового кода, с кодом — для проверки. Код живёт `Constants.OtpTtlMinutes` минут, используется один раз и блокируется после `Constants.OtpMaxAttempts` неверных вводов; текст кода уходит клиенту записью канала SMS в «СМС-центр», поэтому в демо-режиме его видно прямо в приложении.
+**Назначение:** подтверждение перевода, платежа, оплаты с карты и запроса нового CVV одноразовым кодом. Пороги из настроек (`Otp.Threshold` для BYN, `Otp.ForeignThreshold` для иностранной валюты) с расширения S18 равны 0 — код нужен для любой суммы; при положительном пороге код требуется, когда сумма его достигает. `TransferService`, `PaymentService` или `CardService` вызывает сервис: без кода — для выдачи нового кода, с кодом — для проверки. Код живёт `Constants.OtpTtlMinutes` минут, используется один раз и блокируется после `Constants.OtpMaxAttempts` неверных вводов; текст кода уходит клиенту записью канала SMS в «СМС-центр», поэтому в демо-режиме его видно прямо в приложении.
 
 **Поля (константы):**
 
@@ -476,6 +482,7 @@
 | --- | --- | --- |
 | `TransferPurpose` | `public const string` = `"TRANSFER"` | назначение кода — подтверждение перевода |
 | `PaymentPurpose` | `public const string` = `"PAYMENT"` | назначение кода — подтверждение платежа или оплаты с карты (S17) |
+| `CardCvvPurpose` | `public const string` = `"CARD_CVV"` | назначение кода — подтверждение запроса нового CVV карты (S18) |
 | `Ru` | `private static readonly CultureInfo` | время в аудите и сообщениях в русской культуре |
 
 **Конструктор:** `OtpService(ServerServices services)` — общие службы сервера (БД, уведомления, аудит).
@@ -489,13 +496,14 @@
 | `FailAttemptAsync(...)` | `Task<ApiException>` | `private`: неверная попытка увеличивает счётчик, после `Constants.OtpMaxAttempts` попыток код блокируется |
 | `DenyAsync(...)` | `Task<ApiException>` | `private`: фиксирует неудачную проверку в аудите и возвращает ошибку для клиента |
 | `NextCode()` | `string` | `private static`: шесть цифр из `RandomNumberGenerator` (непредсказуемая последовательность) |
+| `RequiredMessage(string operation, decimal threshold, string currency)` | `string` (`public static`) | текст ответа `OTP_REQUIRED`: что подтверждается и где взять код; при пороге 0 сумма не называется (S18) |
 
 **Правила подтверждения:**
 
-- код требуется, когда сумма операции не меньше порога в валюте счёта (`OtpSection.For(currency)`: BYN и иностранная валюта — разные пороги); порог 0 отключает подтверждение;
+- код требуется, когда сумма операции не меньше порога в валюте счёта (`OtpSection.For(currency)`: BYN и иностранная валюта — разные пороги); порог 0 с расширения S18 означает, что код нужен для любой суммы;
 - код выдаётся после проверок остатка и суточного лимита: на заведомо невыполнимую операцию код не выдаётся (S17);
-- код привязан к назначению, сумме и получателю (`Target` — счёт получателя, `поставщик:лицевой счёт` или `маска карты:поставщик:лицевой счёт`): тем же кодом нельзя подтвердить другую сумму или операцию в пользу другого получателя (S17);
-- действующим считается последний выданный код — при выдаче нового прежние закрываются; пока действует код на ту же операцию, новый не выдаётся и SMS не отправляется (повторное нажатие «Выполнить перевод» открывает диалог, но не плодит сообщений);
+- код привязан к назначению, сумме и получателю (`Target` — счёт получателя, `поставщик:лицевой счёт`, `маска карты:поставщик:лицевой счёт` или идентификатор карты для запроса CVV): тем же кодом нельзя подтвердить другую сумму или операцию в пользу другого получателя (S17, S18);
+- действующим считается последний выданный код — при выдаче нового прежние закрываются; пока действует код на ту же операцию, новый не выдаётся и SMS не отправляется (повторное нажатие «Выполнить перевод» открывает окно подтверждения, но не плодит сообщений);
 - код приходит клиенту всегда, независимо от подключения услуги «SMS-информирование»: без него операцию не выполнить, поэтому это не информационная рассылка.
 
 **Сущность `OtpCode`** (`src/BankHub.Server/Data/Entities/OtpCode.cs`, таблица `OtpCodes`): `Id`, `UserId`, `Code`, `Purpose`, `Amount`, `Target` (S17), `Attempts`, `IsUsed`, `CreatedAt`, `ExpiresAt`; индексы `(UserId, IsUsed)` и `(UserId, CreatedAt)`, ограничение `Attempts >= 0`.
@@ -548,7 +556,7 @@
 **Правила платежа:**
 
 - порядок проверок: сумма, лицевой счёт и назначение (`Validators`) → статус клиента (`CLIENT_NOT_VERIFIED`) → активный сервис («Автоплатежи» для расписаний, «Виртуальная карта» для оплаты с карты — `SERVICE_NOT_ACTIVE`) → поставщик (`NOT_FOUND`) → счёт (`NOT_FOUND`/`FORBIDDEN`) → валюта (`CURRENCY_MISMATCH`) → остаток (`INSUFFICIENT_FUNDS`) → суточный лимит (`LIMIT_EXCEEDED`);
-- от порога суммы платёж и оплата с карты подтверждаются одноразовым кодом (`OTP_REQUIRED`); код привязан к поставщику и лицевому счёту и выдаётся после проверок остатка и лимита (S17);
+- платёж и оплата с карты подтверждаются одноразовым кодом (`OTP_REQUIRED`); с расширения S18 код нужен для любой суммы; код привязан к поставщику и лицевому счёту и выдаётся после проверок остатка и лимита (S17, S18);
 - `RequestId` — ключ идемпотентности: повтор с тем же ключом возвращает созданную операцию и не списывает деньги второй раз (S17);
 - суточный лимит общий с переводами: `TransferService.SpentTodayAsync` суммирует успешные операции типов `Transfer` и `Payment` за текущие сутки;
 - комиссия за платёж не взимается: у операции нет записи `Commission`;
@@ -591,7 +599,7 @@
 
 **Связанные типы:** сущность `AutoPayment` (таблица `AutoPayments`: `Id`, `ClientId`, `AccountId`, `PayeeId`, `PayerAccount`, `Amount`, `PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`, `CreatedAt`; уникальный индекс `(ClientId, PayeeId, PayerAccount)`, индекс `(IsActive, NextRunAt)`), DTO `AutoPaymentDto` и запрос `AutoPaymentRequest` в `Shared/Dto/Payments.cs`, на клиенте — `AutoPaymentRowViewModel` и блок «Автоплатежи» страницы `PaymentsView`.
 
-## 17. CardService — виртуальные карты клиента (S16j, S17)
+## 17. CardService — виртуальные карты клиента (S16j–S18)
 
 **Файл:** `src/BankHub.Server/Services/CardService.cs`, пространство имён `BankHub.Server.Services`, `public sealed class`.
 
@@ -616,6 +624,7 @@
 | `IssueAsync(Session session, IssueCardRequest request, string ip)` | `Task<IssueCardResult>` | выпуск: активный сервис «Виртуальная карта», проверенный клиент, свой счёт, лимит карт, одна карта на счёт; номер по Луну, срок — последний день месяца через `Constants.CardValidityYears` лет; возвращает карту и CVV, который показывается один раз; аудит `CARD_ISSUE` и уведомление `Card` (S17) |
 | `RevealAsync(Session session, int cardId, string ip)` | `Task<CardRevealDto>` | полные реквизиты своей карты: номер, срок, держатель, счёт; аудит `CARD_REVEAL` (S17) |
 | `PayAsync(Session session, CardPayRequest request, string ip)` | `Task<TransactionDto>` | оплата с карты: проверки и списание выполняет `PaymentService.PayWithCardAsync` (S17) |
+| `RequestCvvAsync(Session session, CardCvvRequest request, string ip)` | `Task<CardCvvResultDto>` | запрос нового CVV в SMS (S18): активный сервис «Виртуальная карта», своя неистёкшая карта, лимит `Constants.CvvSmsDailyLimit` успешных отправок за сутки (`CONFLICT`); без кода — выдача кода и `OTP_REQUIRED`, с кодом — новый CVV, перезапись `CvvHash`, SMS `CardSecurityCode` в «СМС-центр» и аудит `CARD_CVV_SMS`; сам CVV в ответе не возвращается |
 | `SetBlockedAsync(Session session, CardBlockRequest request, string ip)` | `Task<CardDto>` | блокировка и разблокировка: истёкшую карту менять нельзя (`CONFLICT`), повтор того же состояния — `CONFLICT`, причина необязательна (до 100 символов); аудит `CARD_BLOCK`/`CARD_UNBLOCK` и уведомление |
 | `WriteAuditAsync(...)` | `Task` | `private`: запись аудита после изменения карты; сбой журнала не отменяет операцию |
 | `ToDto(...)` | `CardDto` | `private static`: карта → DTO с маской и вычисленным статусом |
@@ -632,9 +641,10 @@
 - блокировка и разблокировка идемпотентно-строгие: повтор возвращает `CONFLICT`, а разблокировка очищает причину;
 - после изменения — аудит (`CARD_ISSUE`, `CARD_BLOCK`, `CARD_UNBLOCK`, `CARD_REVEAL`, `CARD_PAY`) и уведомление `NotificationType.Card`; сбой этих шагов не отменяет операцию;
 - CVV не хранится: в `Cards.CvvHash` лежит PBKDF2-хеш с солью, сверка идёт по хешу, неверный CVV даёт `VALIDATION` без списания (S17);
-- оплата с карты выполняется только с карты в BYN и списывает деньги со счёта карты; от порога суммы требуется код подтверждения (S17).
+- оплата с карты выполняется только с карты в BYN и списывает деньги со счёта карты; код подтверждения требуется для любой суммы (S17, S18);
+- забытый CVV восстановить нельзя, но можно запросить новый в SMS (`cards.cvvRequest`, S18): запрос подтверждается одноразовым кодом, прежний CVV перестаёт действовать, новый код приходит только в «СМС-центр» и в открытом виде нигде не хранится; неудачные попытки кода лимит не расходуют.
 
-**Связанные типы:** сущность `Card` (таблица `Cards`, поле `CvvHash`), DTO `CardDto`, `IssueCardResult`, `CardRevealDto`, запросы `IssueCardRequest`, `CardBlockRequest` и `CardPayRequest` в `Shared/Dto/Cards.cs`, перечисление `CardStatus` в `Shared/Enums.cs`, на клиенте — страница `CardsView`, `CardsViewModel`, `CardRowViewModel`, диалоги `IssueCardDialogView` и `CardPayDialogView`.
+**Связанные типы:** сущность `Card` (таблица `Cards`, поле `CvvHash`), DTO `CardDto`, `IssueCardResult`, `CardRevealDto`, `CardCvvResultDto`, запросы `IssueCardRequest`, `CardBlockRequest`, `CardPayRequest` и `CardCvvRequest` в `Shared/Dto/Cards.cs`, перечисление `CardStatus` в `Shared/Enums.cs`, на клиенте — страница `CardsView`, `CardsViewModel`, `CardRowViewModel`, диалоги `IssueCardDialogView` и `CardPayDialogView`.
 
 ## 18. RequestKey и SchemaGuard — ключ идемпотентности и проверка схемы БД (S17)
 
@@ -642,7 +652,7 @@
 
 **`RequestKey`** — нормализация ключа идемпотентности клиентского запроса: `MaxLength` = 64 (совпадает с ограничением столбца `Transactions.RequestKey`), метод `Normalize(string? value)` обрезает пробелы, отклоняет ключ длиннее 64 символов и с любым символом, кроме латинских букв, цифр, дефиса и подчёркивания (`VALIDATION`), а пустой ключ превращает в `null` — обычный запрос без защиты от повтора. Ключ сохраняется в операции, а уникальный отфильтрованный индекс `(InitiatedByUserId, RequestKey) WHERE RequestKey IS NOT NULL` не даёт создать вторую операцию.
 
-**`SchemaGuard`** — проверка при старте сервера, что существующая база соответствует модели: `FindMissingAsync(BankDbContext db)` спрашивает `INFORMATION_SCHEMA.COLUMNS` про поля `Cards.CvvHash`, `OtpCodes.Target` и `Transactions.RequestKey` и возвращает список отсутствующих. Миграций в проекте нет (схема создаётся `EnsureCreated`), поэтому при непустом списке сервер пишет понятное сообщение и предлагает ключ `--recreate-db` вместо ошибки SQL посреди работы.
+**`SchemaGuard`** — проверка при старте сервера, что существующая база соответствует модели: `FindMissingAsync(BankDbContext db)` спрашивает `INFORMATION_SCHEMA.COLUMNS` про поля `Cards.CvvHash`, `OtpCodes.Target`, `Transactions.RequestKey` (S17), `BankAccounts.Balance`, `Transactions.FromBankAccountId` и `Transactions.ToBankAccountId` (S18) и возвращает список отсутствующих. Миграций в проекте нет (схема создаётся `EnsureCreated`), поэтому при непустом списке сервер пишет понятное сообщение и предлагает ключ `--recreate-db` вместо ошибки SQL посреди работы.
 
 ## 19. AnalyticsHandlers — аналитика (S17)
 
@@ -671,6 +681,34 @@
 
 **Связанные типы:** `ChartPoint` (`Label`, `Value`, `Tooltip`, `Color`), `ChartSeries` (`Name`, `Color`, `Points`), `ChartPalette` (палитра и готовые цвета доходов и расходов). Элемент используется на страницах «Аналитика» (`AnalyticsView`) и «Аналитика банка» (`BankAnalyticsView`).
 
+## 21. BankAccountService и BankAccountHandlers — счёт банка (S18)
+
+**Файлы:** `src/BankHub.Server/Services/BankAccountService.cs` (`public sealed class`) и `src/BankHub.Server/Handlers/BankAccountHandlers.cs` (`public sealed class : IHandlerGroup`), пространства имён `BankHub.Server.Services` и `BankHub.Server.Handlers`.
+
+**Назначение:** собственные средства банка по валютам и операции, которые проходят через счёт банка: пополнения счетов клиентов, комиссии за переводы и плата за подключённые сервисы. Счёт банка не принадлежит клиенту, суточный лимит на него не распространяется, остаток может быть отрицательным (овердрафт).
+
+| Член | Вид | Назначение |
+| --- | --- | --- |
+| `OwnerName` | `public const string` = «Банк» | имя владельца счёта банка в операциях и отчётах |
+| `RequireAsync(BankDbContext db, string currency, CancellationToken ct)` | `Task<BankAccount>` (`public static`) | счёт банка в валюте операции; отсутствие — `CONFLICT` с подсказкой пересоздать базу ключом `--recreate-db` |
+| `ListAsync()` | `Task<List<BankAccountDto>>` | счета банка для сотрудников: по одному на валюту, в порядке BYN, USD, EUR |
+| `AccountsAsync(RequestContext ctx)` | `Task<object?>` | `bank.accounts` (роли `Operator`, `Administrator`) |
+| `TransactionsAsync(RequestContext ctx)` | `Task<object?>` | `bank.transactions`: операции по счёту банка за период и вид, постранично; направление и остаток считаются по счёту банка, имена сторон — полные; чужой счёт — `NOT_FOUND` |
+
+**Особенности:** пополнение счёта клиента (`TransferService.DepositAsync`) списывает сумму со счёта банка, а комиссия за перевод и плата за сервис (`BillingService`) зачисляются на счёт банка в той же транзакции, что и операция клиента. В `TransactionMapper.ToDto` счёт банка подставляется вместо отсутствующего счёта клиента, а направление и `BalanceAfter` считаются по `FromBankAccountId`/`ToBankAccountId`. Поиск по номеру счёта в журнале операций (`operations.list`) учитывает и номера счетов банка. Сущность `BankAccount` (таблица `BankAccounts`): `Id`, `Number`, `Currency`, `Balance`, `OpenedAt`, `RowVersion`; уникальны номер и валюта.
+
+## 22. OtpWindow, DialogService и страница «Счёт банка» — клиент (S18)
+
+**Файлы:** `src/BankHub.Client/Infrastructure/OtpWindow.xaml(.cs)`, `Infrastructure/DialogService.cs`, `ViewModels/Dialogs/OtpDialogViewModel.cs`, `ViewModels/Pages/BankAccountViewModel.cs`, `BankAccountRowViewModel.cs`, `BankOperationRowViewModel.cs`, `Views/Pages/BankAccountView.xaml(.cs)`.
+
+**`OtpWindow`** — отдельное окно ввода одноразового кода: в отличие от модального `DialogWindow` не блокирует главное окно и его меню. `DataContext` — тот же `DialogHostViewModel`; `Enter` срабатывает на кнопке «Подтвердить» (`IsDefault`), `Esc` обрабатывается в `PreviewKeyDown`, потому что в не-модальном окне `IsCancel` не срабатывает.
+
+**`DialogService`:** `ShowNonModalAsync(DialogViewModel)` показывает `OtpWindow` в правом верхнем углу главного окна и возвращает `Task<bool>`, который завершается после закрытия окна; `HasPendingConfirmation` — открыто ли окно (пока открыто, новые операции не отправляются, а модальные диалоги не открываются); `ActivatePendingConfirmation()` — показать окно поверх; `CloseNonModal()` — закрыть окно при выходе из аккаунта, завершении сессии и потере соединения. Одновременно открыто не больше одного окна подтверждения: второй вызов показывает уже открытое и возвращает `false`.
+
+**`OtpDialogViewModel`** — общий для перевода, платежа, оплаты с карты и запроса нового CVV: фабрики `ForTransfer`, `ForPayment`, `ForCardPay`, `ForCardCvv` передают функцию повтора операции с кодом. Результат — `Result` (`TransactionDto` или `CardCvvResultDto`), `TransactionResult`, `CvvResult`. Ошибки кода (`VALIDATION`, `OTP_REQUIRED`) показываются под полем, прочие бизнес-ошибки — плашкой `FailureMessage`; кнопка «Открыть «СМС-центр»» переводит оболочку на журнал SMS.
+
+**Страница «Счёт банка»** (`BankAccountViewModel : PageViewModel`) — у оператора и администратора: карточки счетов банка по валютам (`BankAccountRowViewModel`: остаток, номер, дата открытия, «Собственные средства»/«Овердрафт»), фильтры периода и вида операции, таблица операций (`BankOperationRowViewModel`: дата, вид, назначение, клиент-контрагент, сумма со знаком, остаток счёта банка, инициатор) и пагинатор `PagerViewModel`. Действия: `bank.accounts`, `bank.transactions`.
+
 ## Сводка
 
 | Класс | Слой | Где используется |
@@ -685,10 +723,14 @@
 | `CommissionCalculator` | Shared / бизнес-логика | `TransferService` (списание), `TransferViewModel` (предупреждение до отправки) |
 | `BillingService` | Server / бизнес-логика | `ApplicationHandlers` (одобрение заявки на подключение), `BillingScheduler` (ежемесячные начисления), `TransferService` (возобновление после пополнения), `ServerConsole` (команда `charge`) |
 | `NotificationService` | Server / бизнес-логика | `TransferService`, `BillingService`, `ApplicationHandlers` (уведомления и SMS) |
-| `OtpService` | Server / бизнес-логика | `TransferService` и `PaymentService` (подтверждение перевода, платежа и оплаты с карты от порога суммы) |
+| `OtpService` | Server / бизнес-логика | `TransferService`, `PaymentService` и `CardService` (подтверждение перевода, платежа, оплаты с карты и запроса нового CVV) |
 | `PaymentService` | Server / бизнес-логика | `PaymentHandlers` (`payments.payees`, `payments.execute`, `payments.templates`, `payments.templateDelete`, `payments.schedules`, `payments.scheduleSave`, `payments.scheduleDelete`), `CardService` (оплата с карты), `AutoPaymentScheduler`, `ServerConsole` (команда `autopay`) |
 | `AutoPaymentScheduler` | Server / фоновая служба | `Program` (запуск рядом с `BillingScheduler`), `PaymentService.RunDueAsync` |
-| `CardService` | Server / бизнес-логика | `CardHandlers` (`cards.my`, `cards.issue`, `cards.setBlocked`, `cards.reveal`, `cards.pay`) |
+| `CardService` | Server / бизнес-логика | `CardHandlers` (`cards.my`, `cards.issue`, `cards.setBlocked`, `cards.reveal`, `cards.pay`, `cards.cvvRequest`) |
+| `BankAccountService` | Server / бизнес-логика | `TransferService` (пополнение и комиссия), `BillingService` (плата за сервис), `BankAccountHandlers` |
+| `BankAccountHandlers` | Server / обработчики | `Dispatcher` (`bank.accounts`, `bank.transactions`) |
+| `OtpWindow`, `DialogService` | Client / окна | `OtpDialogViewModel`, страницы «Перевод», «Платежи», «Карты» |
+| `BankAccountViewModel` | Client / страница | пункт меню «Счёт банка» у оператора и администратора |
 | `RequestKey` | Server / бизнес-логика | `TransferService`, `PaymentService` (ключ идемпотентности) |
 | `SchemaGuard` | Server / данные | `Program` (проверка схемы БД при старте) |
 | `AnalyticsHandlers` | Server / обработчики | `Dispatcher` (`analytics.personal`, `analytics.bank`) |

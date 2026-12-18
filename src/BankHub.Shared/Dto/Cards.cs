@@ -114,3 +114,31 @@ public class CardPayRequest
     /// <summary>Ключ идемпотентности: повтор запроса с тем же ключом не создаёт вторую операцию.</summary>
     public string? RequestId { get; set; }
 }
+
+/// <summary>
+/// Запрос нового CVV карты в SMS (cards.cvvRequest, расширение S18). Без кода сервер выдаёт одноразовый
+/// код подтверждения и отвечает OTP_REQUIRED; с кодом — выпускает новый CVV и отправляет его в SMS.
+/// </summary>
+public class CardCvvRequest
+{
+    public int CardId { get; set; }
+
+    /// <summary>Одноразовый код подтверждения запроса.</summary>
+    public string? Code { get; set; }
+}
+
+/// <summary>Результат отправки нового CVV: сам код в ответ не приходит, он доставляется только в SMS.</summary>
+public class CardCvvResultDto
+{
+    public int CardId { get; set; }
+
+    public string MaskedNumber { get; set; } = string.Empty;
+
+    /// <summary>Номер телефона клиента, на который отправлено сообщение.</summary>
+    public string Phone { get; set; } = string.Empty;
+
+    public DateTime SentAt { get; set; }
+
+    /// <summary>Сколько запросов CVV осталось у клиента до конца суток.</summary>
+    public int RemainingToday { get; set; }
+}

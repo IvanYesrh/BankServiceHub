@@ -149,17 +149,15 @@ public sealed partial class TransferService
             }
         }
 
-        // Подтверждение кодом (S16f): порог зависит от валюты счёта, код привязан к счёту получателя (S17)
-        var otpThreshold = _s.Settings.Otp.For(fromInfo.Currency);
-        if (otpThreshold > 0m && amount >= otpThreshold)
+        // Подтверждение кодом (S16f): с расширения S18 код нужен для любой суммы, код привязан к счёту получателя (S17)
+        if (_s.Settings.Otp.Requires(amount, fromInfo.Currency))
         {
             var otpDetails = $"{Money(amount)} {fromInfo.Currency}: {fromInfo.Number} → {toInfo.Number}";
             if (string.IsNullOrWhiteSpace(request.Code))
             {
                 await _otp.IssueAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, otpDetails, ip);
                 throw new ApiException(ErrorCodes.OtpRequired,
-                    $"Перевод на сумму от {Money(otpThreshold)} {fromInfo.Currency} подтверждается одноразовым кодом "
-                    + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
+                    OtpService.RequiredMessage("Перевод", _s.Settings.Otp.For(fromInfo.Currency), fromInfo.Currency));
             }
 
             await _otp.VerifyAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, request.Code.Trim(),
@@ -212,20 +210,25 @@ public sealed partial class TransferService
                 };
                 db.Transactions.Add(entity);
 
-                // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
+                // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него.
+                // С расширения S18 комиссия зачисляется на счёт банка в валюте счёта списания
                 if (commission > 0m)
                 {
+                    var bank = await BankAccountService.RequireAsync(db, src.Currency);
                     src.Balance -= commission;
+                    bank.Balance += commission;
                     var fee = new BankTransaction
                     {
                         Type = TransactionType.Commission,
                         FromAccountId = src.Id,
                         ToAccountId = null,
+                        ToBankAccountId = bank.Id,
                         Amount = commission,
                         Currency = src.Currency,
                         Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
                         Status = TransactionStatus.Success,
                         FromBalanceAfter = src.Balance,
+                        ToBalanceAfter = bank.Balance,
                         InitiatedByUserId = session.UserId,
                         CreatedAt = now
                     };
@@ -302,7 +305,10 @@ public sealed partial class TransferService
         return $"Превышен суточный лимит. Остаток лимита: {Money(Math.Max(0m, remaining))} {currency}";
     }
 
-    /// <summary>Пополняет счёт (операция оператора): увеличивает баланс и сохраняет операцию Deposit.</summary>
+    /// <summary>
+    /// Пополняет счёт (операция оператора): переводит сумму со счёта банка на счёт клиента и сохраняет
+    /// операцию Deposit (расширение S18).
+    /// </summary>
     public async Task<TransactionDto> DepositAsync(Session session, DepositRequest request, string ip)
     {
         var error = Validators.Amount(request.Amount) ?? Validators.Purpose(request.Note);
@@ -326,17 +332,22 @@ public sealed partial class TransferService
             await using var db = _s.NewDb();
             await using var tx = await db.Database.BeginTransactionAsync();
 
+            // Пополнение идёт со счёта банка в валюте счёта клиента (расширение S18)
+            var bank = await BankAccountService.RequireAsync(db, info.Currency);
+            bank.Balance -= amount;
             var account = await db.Accounts.FirstAsync(a => a.Id == info.Id);
             account.Balance += amount;
             var entity = new BankTransaction
             {
                 Type = TransactionType.Deposit,
                 FromAccountId = null,
+                FromBankAccountId = bank.Id,
                 ToAccountId = account.Id,
                 Amount = amount,
                 Currency = account.Currency,
                 Purpose = purpose,
                 Status = TransactionStatus.Success,
+                FromBalanceAfter = bank.Balance,
                 ToBalanceAfter = account.Balance,
                 InitiatedByUserId = session.UserId,
                 CreatedAt = DateTime.UtcNow
@@ -355,7 +366,7 @@ public sealed partial class TransferService
 
             await PublishDepositAsync(session, ip, info, entity);
             await ResumeSuspendedAsync(info.ClientId, ip);
-            return ToDepositDto(entity, info, session.FullName);
+            return ToDepositDto(entity, info, session.FullName, bank.Number);
         }
 
         throw new ApiException(ErrorCodes.Conflict, ConflictMessage);

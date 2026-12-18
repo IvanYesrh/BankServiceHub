@@ -5,7 +5,10 @@ namespace BankHub.Client.Infrastructure;
 /// <summary>Общие помощники для окон-надстроек (тосты, диалоги).</summary>
 internal static class WindowHelper
 {
-    /// <summary>Активное видимое окно приложения (иначе самое новое); тосты не считаются. null — окон нет.</summary>
+    /// <summary>
+    /// Активное видимое окно приложения (иначе самое новое); тосты и окно подтверждения не считаются.
+    /// null — окон нет.
+    /// </summary>
     public static Window? FindOwner()
     {
         var app = Application.Current;
@@ -16,7 +19,7 @@ internal static class WindowHelper
 
         var windows = app.Windows
             .OfType<Window>()
-            .Where(w => w.IsVisible && w is not ToastWindow)
+            .Where(w => w.IsVisible && w is not ToastWindow && w is not OtpWindow)
             .ToList();
         return windows.FirstOrDefault(w => w.IsActive) ?? windows.LastOrDefault();
     }

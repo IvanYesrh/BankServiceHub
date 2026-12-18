@@ -15,7 +15,7 @@ internal sealed partial class SmokeSteps
         await _report.StepAsync(ActionNames.PaymentsExecute, RoleCustomer, async () =>
         {
             SmokeReport.Need(_payeeId != 0 && _accountA != 0, "поставщик и счёт клиента");
-            var tx = await _client.CallAsync<TransactionDto>(ActionNames.PaymentsExecute, new PaymentRequest
+            var request = new PaymentRequest
             {
                 AccountId = _accountA,
                 PayeeId = _payeeId,
@@ -23,7 +23,9 @@ internal sealed partial class SmokeSteps
                 Amount = 10m,
                 SaveTemplate = false,
                 RepeatDays = 30
-            });
+            };
+            // S18: платёж подтверждается одноразовым кодом; создание автоплатежа кода не требует
+            var tx = await WithOtpAsync<TransactionDto>(ActionNames.PaymentsExecute, request, code => request.Code = code);
 
             SmokeReport.Check(tx.Type == TransactionType.Payment && tx.Status == TransactionStatus.Success,
                 $"тип {tx.Type}, статус {tx.Status}");

@@ -81,7 +81,7 @@
     <dlgviews:ReceiptDialogView />
   </DataTemplate>
 
-  <!-- Подтверждение перевода одноразовым кодом (S16f) -->
+  <!-- Подтверждение операции одноразовым кодом (S16f); с S18 — отдельное не-модальное окно -->
   <DataTemplate DataType="{x:Type dlgvm:OtpDialogViewModel}">
     <dlgviews:OtpDialogView />
   </DataTemplate>
@@ -98,6 +98,11 @@
 
   <DataTemplate DataType="{x:Type pagevm:BankAnalyticsViewModel}">
     <pageviews:BankAnalyticsView />
+  </DataTemplate>
+
+  <!-- Счёт банка (S18): страница оператора и администратора -->
+  <DataTemplate DataType="{x:Type pagevm:BankAccountViewModel}">
+    <pageviews:BankAccountView />
   </DataTemplate>
 
   <!-- Страницы оболочки: добавляются вместе с пунктом меню -->

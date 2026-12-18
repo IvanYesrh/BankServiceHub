@@ -6,7 +6,7 @@
   <!-- Заголовок и прокрутку даёт оболочка -->
   <StackPanel>
 
-    <!-- Выпуск виртуальной карты (расширение S16j) -->
+    <!-- Выпуск виртуальной карты (расширение S16j); кнопка «CVV в SMS» — расширение S18 -->
     <Border Style="{StaticResource Card}" Margin="0,0,0,16">
       <Grid>
         <Grid.ColumnDefinitions>
@@ -84,6 +84,14 @@
                         Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
 
+                <Button Style="{StaticResource SecondaryButton}"
+                        Height="36"
+                        MinWidth="120"
+                        Margin="0,0,8,0"
+                        Content="CVV в SMS"
+                        Visibility="{Binding CanRequestCvv, Converter={x:Static infra:BoolToVisibilityConverter.Instance}}"
+                        Command="{Binding DataContext.CvvCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
                 <Button Style="{StaticResource SecondaryButton}"
                         Height="36"
                         MinWidth="120"

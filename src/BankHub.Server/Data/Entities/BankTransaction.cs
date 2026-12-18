@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BankHub.Server.Data.Entities;
 
-/// <summary>Операция по счетам: перевод или пополнение (таблица Transactions).</summary>
+/// <summary>Операция по счетам: перевод, пополнение, платёж, комиссия или плата за сервис (таблица Transactions).</summary>
 public class BankTransaction
 {
     public int Id { get; set; }
@@ -14,6 +14,12 @@ public class BankTransaction
     public int? FromAccountId { get; set; }
 
     public int? ToAccountId { get; set; }
+
+    /// <summary>Счёт банка — источник пополнения счёта клиента (расширение S18).</summary>
+    public int? FromBankAccountId { get; set; }
+
+    /// <summary>Счёт банка — получатель комиссии или платы за сервис (расширение S18).</summary>
+    public int? ToBankAccountId { get; set; }
 
     [Precision(18, 2)]
     public decimal Amount { get; set; }
@@ -56,6 +62,10 @@ public class BankTransaction
     public Account? FromAccount { get; set; }
 
     public Account? ToAccount { get; set; }
+
+    public BankAccount? FromBankAccount { get; set; }
+
+    public BankAccount? ToBankAccount { get; set; }
 
     public User InitiatedByUser { get; set; } = null!;
 

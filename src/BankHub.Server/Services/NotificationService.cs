@@ -179,7 +179,17 @@ public sealed class NotificationService
     /// Пишет сообщение в журнал «СМС-центр» независимо от подключения услуги «SMS-информирование»
     /// (расширение S16f): без кода подтверждения операцию выполнить нельзя, поэтому код доставляется всегда.
     /// </summary>
-    public async Task<bool> SendSecuritySmsAsync(int userId, string message, DateTime createdAt)
+    public Task<bool> SendSecuritySmsAsync(int userId, string message, DateTime createdAt)
+    {
+        return SendSecuritySmsAsync(userId, NotificationType.Otp, OtpTitle, message, createdAt);
+    }
+
+    /// <summary>
+    /// Служебное SMS-сообщение, которое доставляется всегда: код подтверждения или код безопасности карты
+    /// (расширение S18). Тип и заголовок записи задаёт вызывающий код.
+    /// </summary>
+    public async Task<bool> SendSecuritySmsAsync(
+        int userId, NotificationType type, string title, string message, DateTime createdAt)
     {
         try
         {
@@ -187,8 +197,8 @@ public sealed class NotificationService
             db.Notifications.Add(new Notification
             {
                 UserId = userId,
-                Type = NotificationType.Otp,
-                Title = Truncate(OtpTitle, 100),
+                Type = type,
+                Title = Truncate(title, 100),
                 Message = Truncate(SmsPrefix + message, SmsMaxLength),
                 IsRead = true,
                 Channel = NotificationChannel.Sms,
@@ -200,7 +210,7 @@ public sealed class NotificationService
         catch (Exception ex)
         {
             // Отсутствие записи не отменяет выдачу кода: клиент увидит ошибку и запросит код повторно
-            Log.Warn($"Не удалось записать код подтверждения для пользователя {userId}: {ex.Message}");
+            Log.Warn($"Не удалось записать служебное SMS для пользователя {userId}: {ex.Message}");
             return false;
         }
     }

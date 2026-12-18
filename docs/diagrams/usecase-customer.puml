@@ -1,5 +1,5 @@
 @startuml usecase-customer
-title Варианты использования: клиент банка (ВИ-1 … ВИ-18, ВИ-39)
+title Варианты использования: клиент банка (ВИ-1 … ВИ-18, ВИ-39, ВИ-41, ВИ-42, ВИ-47, ВИ-48)
 
 left to right direction
 skinparam shadowing false
@@ -34,6 +34,10 @@ rectangle "BankServiceHub — клиентское приложение" {
   package "Карты (S16j)" {
     usecase "ВИ-42\nВыпуск виртуальной карты" as UC42
     usecase "Блокировка и разблокировка\nкарты" as UC42a
+  }
+  package "Подтверждение и новый CVV (S18)" {
+    usecase "ВИ-47\nПодтверждение операции\nодноразовым кодом" as UC47
+    usecase "ВИ-48\nЗапрос нового CVV\nкарты в SMS" as UC48
   }
   package "Сервисы и заявки" {
     usecase "ВИ-11\nПросмотр каталога сервисов" as UC11
@@ -76,6 +80,8 @@ Customer --> UC41b
 Customer --> UC41c
 Customer --> UC42
 Customer --> UC42a
+Customer --> UC47
+Customer --> UC48
 Server --> UC39
 Server --> UC41b : планировщик\nвыполняет по сроку
 
@@ -90,6 +96,9 @@ UC41b .> UC41 : <<extend>>\nRepeatDays
 UC41c .> UC41b : <<include>>
 UC42 .> UC6 : <<include>>\nвыбор счёта
 UC42a .> UC42 : <<extend>>
+UC47 .> UC10 : <<extend>>\nперевод
+UC47 .> UC41 : <<extend>>\nплатёж и оплата с карты
+UC48 .> UC42 : <<extend>>\nзабытый CVV
 
 note right of UC18
   balance.changed — при переводе
@@ -125,6 +134,20 @@ note right of UC42
   номер по Луну, в приложении —
   только маска; срок действия
   три года; одна карта на счёт.
+end note
+
+note right of UC47
+  Расширение S18: код нужен для любой
+  суммы и валюты; окно ввода кода
+  не блокирует меню, код берётся
+  в «СМС-центре».
+end note
+
+note right of UC48
+  Расширение S18: новый CVV приходит
+  в «СМС-центр», прежний перестаёт
+  действовать; не чаще 3 раз в сутки,
+  выдача пишется в аудит.
 end note
 
 note bottom of UC16

@@ -25,7 +25,8 @@ internal sealed partial class SmokeSteps
                 RequestId = Guid.NewGuid().ToString("N")
             };
 
-            var first = await _client.CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);
+            // S18: первый запрос подтверждается кодом; повтор с тем же ключом возвращает операцию до проверки кода
+            var first = await WithOtpAsync<TransactionDto>(ActionNames.TransfersExecute, request, code => request.Code = code);
             SmokeReport.Check(first.Status == TransactionStatus.Success, $"статус {first.Status}");
             var afterFirst = await BalanceAsync();
             SmokeReport.Check(afterFirst == before - 1m, $"остаток {afterFirst}, ожидалось {before - 1m}");
@@ -35,14 +36,16 @@ internal sealed partial class SmokeSteps
             SmokeReport.Check(await BalanceAsync() == afterFirst, "повтор с тем же ключом списал деньги ещё раз");
 
             // Новый ключ — новая операция: ключ защищает только от повтора одного и того же запроса
-            var next = await _client.CallAsync<TransactionDto>(ActionNames.TransfersExecute, new TransferRequest
+            var nextRequest = new TransferRequest
             {
                 FromAccountId = _accountA,
                 ToAccountNumber = _numberB,
                 Amount = 1m,
                 Purpose = "smoke idempotency",
                 RequestId = Guid.NewGuid().ToString("N")
-            });
+            };
+            var next = await WithOtpAsync<TransactionDto>(ActionNames.TransfersExecute, nextRequest,
+                code => nextRequest.Code = code);
             SmokeReport.Check(next.Id != first.Id, "новый ключ не создал новую операцию");
             return $"операция №{first.Id} создана один раз, повтор вернул её же; новый ключ — №{next.Id}";
         });

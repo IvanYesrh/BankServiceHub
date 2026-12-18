@@ -37,13 +37,16 @@ public sealed class OperationHandlers : IHandlerGroup
             operations = operations.Where(t => t.FromAccountId == accountId || t.ToAccountId == accountId);
         }
 
-        // Номер можно вводить частично: ищется подстрока в номере счёта отправителя или получателя
+        // Номер можно вводить частично: ищется подстрока в номере счёта отправителя или получателя,
+        // в том числе счёта банка (расширение S18)
         var number = query.AccountNumber?.Trim().ToUpperInvariant();
         if (!string.IsNullOrEmpty(number))
         {
             operations = operations.Where(t =>
                 (t.FromAccount != null && t.FromAccount.Number.Contains(number))
-                || (t.ToAccount != null && t.ToAccount.Number.Contains(number)));
+                || (t.ToAccount != null && t.ToAccount.Number.Contains(number))
+                || (t.FromBankAccount != null && t.FromBankAccount.Number.Contains(number))
+                || (t.ToBankAccount != null && t.ToBankAccount.Number.Contains(number)));
         }
 
         operations = TransactionMapper.ApplyFilters(operations, query.From, query.To, query.Type, query.Status);

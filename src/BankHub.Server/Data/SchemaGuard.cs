@@ -11,12 +11,16 @@ namespace BankHub.Server.Data;
 /// </summary>
 public static class SchemaGuard
 {
-    // Поля, добавленные в S17: без них карты, коды подтверждения и повторные запросы работать не будут
+    // Поля, добавленные в S17 и S18: без них карты, коды подтверждения, повторные запросы
+    // и счета банка работать не будут
     private static readonly (string Table, string Column)[] RequiredColumns =
     [
         ("Cards", "CvvHash"),
         ("OtpCodes", "Target"),
-        ("Transactions", "RequestKey")
+        ("Transactions", "RequestKey"),
+        ("BankAccounts", "Balance"),
+        ("Transactions", "FromBankAccountId"),
+        ("Transactions", "ToBankAccountId")
     ];
 
     /// <summary>Возвращает список отсутствующих полей вида «Таблица.Поле»; пустой список — схема актуальна.</summary>

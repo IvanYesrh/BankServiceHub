@@ -38,7 +38,7 @@ try
 
     await db.Database.EnsureCreatedAsync();
 
-    // База могла остаться от прежней версии: миграций нет, поэтому сверяем поля, добавленные в S17
+    // База могла остаться от прежней версии: миграций нет, поэтому сверяем поля, добавленные в S17 и S18
     var outdated = await SchemaGuard.FindMissingAsync(db);
     if (outdated.Count > 0)
     {

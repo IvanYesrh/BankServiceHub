@@ -122,6 +122,7 @@ entity "Виртуальная карта\nCards" as Cards {
   * ExpiresAt : дата-время
   * Status : перечисление
   BlockReason : строка
+  * CvvHash : хеш CVV
   CreatedAt : дата-время
 }
 
@@ -159,6 +160,8 @@ entity "Операция\nTransactions" as Transactions {
   * Type : перечисление
   FromAccountId : int <<FK>>
   ToAccountId : int <<FK>>
+  FromBankAccountId : int <<FK>>
+  ToBankAccountId : int <<FK>>
   * Amount : деньги
   * Currency : строка
   Purpose : строка
@@ -168,6 +171,16 @@ entity "Операция\nTransactions" as Transactions {
   ToBalanceAfter : деньги
   * InitiatedByUserId : int <<FK>>
   * CreatedAt : дата-время
+}
+
+entity "Счёт банка\nBankAccounts" as BankAccounts {
+  * Id : int <<PK>>
+  --
+  * Number : строка, уникальный
+  * Currency : строка, уникальный
+  * Balance : деньги
+  * OpenedAt : дата-время
+  * RowVersion : версия строки
 }
 
 entity "Уведомление\nNotifications" as Notifications {
@@ -204,6 +217,8 @@ Services ||--o{ Applications : "предмет заявки"
 Users ||--o{ Applications : "решает (оператор)"
 Accounts ||--o{ Transactions : "списание (From)"
 Accounts ||--o{ Transactions : "зачисление (To)"
+BankAccounts ||--o{ Transactions : "пополнение клиента (From)"
+BankAccounts ||--o{ Transactions : "комиссия и плата (To)"
 Users ||--o{ Transactions : "инициирует"
 Users ||--o{ Notifications : "получает"
 Users ||--o{ AuditLogs : "действует"
@@ -222,6 +237,13 @@ note bottom of Transactions
   Денормализация: Currency дублирует валюту счёта,
   FromBalanceAfter и ToBalanceAfter — снимок остатка
   на момент операции.
+end note
+
+note bottom of BankAccounts
+  Расширение S18: собственные средства банка по валютам.
+  С него пополняются счета клиентов, на него поступают
+  комиссии за переводы и плата за сервисы. Остаток может
+  быть отрицательным (овердрафт).
 end note
 
 note bottom of AuditLogs

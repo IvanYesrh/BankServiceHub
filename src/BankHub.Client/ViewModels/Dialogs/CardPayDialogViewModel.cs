@@ -10,7 +10,7 @@ namespace BankHub.Client.ViewModels.Dialogs;
 /// <summary>
 /// Диалог оплаты с виртуальной карты (cards.pay, расширение S17): поставщик услуг, лицевой счёт,
 /// сумма и CVV. Диалог только проверяет поля — запрос отправляет страница «Карты», она же открывает
-/// диалог одноразового кода, если сумма достигла порога.
+/// окно одноразового кода, если сервер его требует (с расширения S18 — для любой суммы).
 /// </summary>
 public sealed class CardPayDialogViewModel : DialogViewModel
 {
@@ -27,7 +27,7 @@ public sealed class CardPayDialogViewModel : DialogViewModel
     private decimal _amount;
     private string _otpHintText =
         "Деньги списываются со счёта, к которому привязана карта. "
-        + "Платёж на крупную сумму подтверждается одноразовым кодом из «СМС-центра».";
+        + "Платёж подтверждается одноразовым кодом из «СМС-центра».";
 
     /// <summary>Создаёт диалог для карты и справочника поставщиков.</summary>
     public CardPayDialogViewModel(CardRowViewModel card, IReadOnlyList<PayeeDto> payees)
@@ -48,7 +48,7 @@ public sealed class CardPayDialogViewModel : DialogViewModel
 
     /// <summary>
     /// Подсказка о подтверждении кодом: порог суммы берётся из настроек сервера (sys.ping),
-    /// поэтому подсказка не расходится с правилом, которое применит сервер.
+    /// поэтому подсказка не расходится с правилом, которое применит сервер; порог 0 — код для любой суммы.
     /// </summary>
     public string OtpHintText
     {
@@ -206,7 +206,7 @@ public sealed class CardPayDialogViewModel : DialogViewModel
                   + $"От {MoneyConverter.Format(threshold, "BYN")} платёж подтверждается одноразовым кодом "
                   + "из «СМС-центра»."
                 : "Деньги списываются со счёта, к которому привязана карта. "
-                  + "Платёж выполняется без кода подтверждения.";
+                  + "Платёж подтверждается одноразовым кодом из «СМС-центра».";
         }
         catch (ApiException)
         {

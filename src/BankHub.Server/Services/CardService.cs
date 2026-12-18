@@ -15,7 +15,9 @@ namespace BankHub.Server.Services;
 /// Виртуальные карты клиента (расширение S16j). Карта выпускается к счёту в его валюте и живёт
 /// заданный срок (Constants.CardValidityYears); клиент может её заблокировать и разблокировать.
 /// В списке карт в протокол уходит только маска «**** **** **** 1234»; полный номер владелец
-/// получает отдельным действием cards.reveal, а CVV — один раз при выпуске.
+/// получает отдельным действием cards.reveal, а CVV — один раз при выпуске. С расширения S18
+/// клиент может запросить новый CVV в SMS (cards.cvvRequest): сервер выпускает новый код,
+/// перезаписывает хеш и отправляет код в «СМС-центр».
 /// </summary>
 public sealed class CardService
 {
@@ -28,6 +30,7 @@ public sealed class CardService
     private readonly ServerServices _s;
     private readonly BillingService _billing;
     private readonly PaymentService _payments;
+    private readonly OtpService _otp;
 
     /// <summary>Создаёт сервис карт поверх общих служб сервера.</summary>
     public CardService(ServerServices services)
@@ -35,6 +38,7 @@ public sealed class CardService
         _s = services;
         _billing = new BillingService(services);
         _payments = new PaymentService(services);
+        _otp = new OtpService(services);
     }
 
     /// <summary>Карты клиента сессии: сначала новые; истёкшие показываются со статусом Expired.</summary>
@@ -166,6 +170,91 @@ public sealed class CardService
             Currency = card.Account.Currency,
             AccountNumber = card.Account.Number,
             Status = status
+        };
+    }
+
+    /// <summary>
+    /// Запрос нового CVV карты в SMS (cards.cvvRequest, расширение S18). Запрос подтверждается одноразовым
+    /// кодом: без кода сервер выдаёт код подтверждения и отвечает OTP_REQUIRED. После подтверждения
+    /// выпускается новый CVV — хеш в карточке перезаписывается, прежний код перестаёт действовать, —
+    /// и новый CVV отправляется в SMS. В ответе клиенту CVV не возвращается.
+    /// Не чаще Constants.CvvSmsDailyLimit раз в сутки.
+    /// </summary>
+    public async Task<CardCvvResultDto> RequestCvvAsync(Session session, CardCvvRequest request, string ip)
+    {
+        var clientId = RequireClientId(session);
+        var now = DateTime.UtcNow;
+        var cardId = request.CardId.ToString(CultureInfo.InvariantCulture);
+        string mask;
+        string phone;
+        int sentToday;
+
+        await using (var lookup = _s.NewDb())
+        {
+            await _billing.RequireServiceAsync(lookup, clientId, ServiceNames.VirtualCard);
+
+            var card = await lookup.Cards.AsNoTracking()
+                           .FirstOrDefaultAsync(c => c.Id == request.CardId && c.ClientId == clientId)
+                       ?? throw new ApiException(ErrorCodes.NotFound, "Карта не найдена");
+            if (card.ExpiresAt <= now)
+            {
+                throw new ApiException(ErrorCodes.Conflict, "Срок действия карты истёк");
+            }
+
+            mask = Mask(card.Number);
+            phone = await lookup.Clients
+                         .Where(c => c.Id == clientId)
+                         .Select(c => c.Phone)
+                         .FirstOrDefaultAsync() ?? string.Empty;
+
+            // Лимит считается по успешным отправкам за последние сутки: неудачные попытки кода его не расходуют
+            var since = now.AddDays(-1);
+            sentToday = await lookup.AuditLogs.CountAsync(a => a.UserId == session.UserId
+                                                              && a.Action == AuditActions.CardCvvSms
+                                                              && a.Result == AuditResult.Success
+                                                              && a.CreatedAt >= since);
+            if (sentToday >= Constants.CvvSmsDailyLimit)
+            {
+                throw new ApiException(ErrorCodes.Conflict,
+                    $"Новый CVV можно запросить не чаще {Constants.CvvSmsDailyLimit} раз в сутки. Повторите позже.");
+            }
+        }
+
+        // Код подтверждения привязан к карте: код, выданный для одной карты, не подойдёт для другой
+        var details = $"Запрос нового CVV карты {mask}";
+        if (string.IsNullOrWhiteSpace(request.Code))
+        {
+            await _otp.IssueAsync(session, OtpService.CardCvvPurpose, 0m, cardId, details, ip);
+            throw new ApiException(ErrorCodes.OtpRequired, OtpService.RequiredMessage("Запрос CVV", 0m, string.Empty));
+        }
+
+        await _otp.VerifyAsync(session, OtpService.CardCvvPurpose, 0m, cardId, request.Code.Trim(), details, ip);
+
+        // Новый CVV известен только клиенту: в карточке остаётся PBKDF2-хеш нового кода
+        var cvv = RandomNumberGenerator.GetInt32(0, 1_000).ToString("D" + CvvLength.ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture);
+        await using (var db = _s.NewDb())
+        {
+            var card = await db.Cards.FirstOrDefaultAsync(c => c.Id == request.CardId && c.ClientId == clientId)
+                       ?? throw new ApiException(ErrorCodes.NotFound, "Карта не найдена");
+            card.CvvHash = PasswordHasher.Hash(cvv);
+            await db.SaveChangesAsync();
+        }
+
+        var sentAt = DateTime.UtcNow;
+        await _s.Notifications.SendSecuritySmsAsync(session.UserId, NotificationType.CardSecurityCode, "CVV карты",
+            $"CVV карты {mask}: {cvv}. Никому не сообщайте. Прежний CVV больше не действует.", sentAt);
+        await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.CardCvvSms, "Card", cardId,
+            $"Новый CVV карты {mask} отправлен в SMS на номер {phone}", AuditResult.Success, ip);
+        Log.Info($"Клиент №{clientId} запросил новый CVV карты {mask}");
+
+        return new CardCvvResultDto
+        {
+            CardId = request.CardId,
+            MaskedNumber = mask,
+            Phone = phone,
+            SentAt = sentAt,
+            RemainingToday = Math.Max(0, Constants.CvvSmsDailyLimit - sentToday - 1)
         };
     }
 

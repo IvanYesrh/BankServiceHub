@@ -29,6 +29,7 @@ public sealed class CardHandlers : IHandlerGroup
         d.Register(ActionNames.CardsSetBlocked, [Role.Customer], SetBlockedAsync);
         d.Register(ActionNames.CardsReveal, [Role.Customer], RevealAsync);
         d.Register(ActionNames.CardsPay, [Role.Customer], PayAsync);
+        d.Register(ActionNames.CardsCvvRequest, [Role.Customer], RequestCvvAsync);
     }
 
     private async Task<object?> ListAsync(RequestContext ctx)
@@ -59,5 +60,11 @@ public sealed class CardHandlers : IHandlerGroup
     {
         var session = ctx.RequireSession();
         return await _cards.PayAsync(session, ctx.Payload<CardPayRequest>(), ctx.Ip);
+    }
+
+    private async Task<object?> RequestCvvAsync(RequestContext ctx)
+    {
+        var session = ctx.RequireSession();
+        return await _cards.RequestCvvAsync(session, ctx.Payload<CardCvvRequest>(), ctx.Ip);
     }
 }

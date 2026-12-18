@@ -527,7 +527,7 @@ public sealed class PaymentsViewModel : PageViewModel
             IsBusy = false;
         }
 
-        // Диалог кода закрыт отменой: платёж не выполнен, форма остаётся заполненной
+        // Окно кода закрыто отменой: платёж не выполнен, форма остаётся заполненной
         if (_lastPayment is null)
         {
             return;
@@ -545,10 +545,19 @@ public sealed class PaymentsViewModel : PageViewModel
         await ReloadQuietlyAsync();
     }
 
-    // S17: от порога суммы сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код
-    // в «СМС-центр». Код вводится в диалоге, который сам повторяет платёж с тем же ключом запроса.
+    // S17: сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код в «СМС-центр».
+    // С расширения S18 код нужен для любой суммы, а вводится он в отдельном окне, которое не блокирует меню.
     private static async Task<TransactionDto?> SubmitAsync(PaymentRequest request, string summary)
     {
+        // Одно подтверждение за раз: новый запрос обесценил бы код уже открытой операции
+        if (DialogService.Instance.HasPendingConfirmation)
+        {
+            DialogService.Instance.ActivatePendingConfirmation();
+            ToastService.Instance.Warning("Подтверждение операции",
+                "Сначала завершите или отмените подтверждение в открытом окне.");
+            return null;
+        }
+
         try
         {
             return await AppState.Api.PaymentsExecuteAsync(request);
@@ -556,12 +565,12 @@ public sealed class PaymentsViewModel : PageViewModel
         catch (ApiException ex) when (ex.Code == ErrorCodes.OtpRequired)
         {
             var dialog = OtpDialogViewModel.ForPayment(request, summary);
-            if (await DialogService.Instance.ShowAsync(dialog))
+            if (await DialogService.Instance.ShowNonModalAsync(dialog))
             {
-                return dialog.Result;
+                return dialog.TransactionResult;
             }
 
-            // Диалог закрыт отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
+            // Окно закрыто отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
             if (dialog.FailureMessage is { } failure)
             {
                 ToastService.Instance.Error("Ошибка", failure);

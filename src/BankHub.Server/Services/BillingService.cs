@@ -68,17 +68,22 @@ public sealed class BillingService
                 + $"{Money(account.Balance)} BYN. Пополните счёт и повторите решение");
         }
 
+        // Плата зачисляется на счёт банка в BYN (расширение S18)
+        var bank = await BankAccountService.RequireAsync(db, BaseCurrency);
         account.Balance -= service.MonthlyFee;
+        bank.Balance += service.MonthlyFee;
         var transaction = new BankTransaction
         {
             Type = TransactionType.ServiceFee,
             FromAccountId = account.Id,
             ToAccountId = null,
+            ToBankAccountId = bank.Id,
             Amount = service.MonthlyFee,
             Currency = account.Currency,
             Purpose = $"Плата за подключение сервиса «{service.Name}» (первый месяц)",
             Status = TransactionStatus.Success,
             FromBalanceAfter = account.Balance,
+            ToBalanceAfter = bank.Balance,
             InitiatedByUserId = operatorUserId,
             CreatedAt = now
         };
@@ -303,16 +308,21 @@ public sealed class BillingService
             return new ChargeOutcome(true, false, true, 0m);
         }
 
+        // Плата зачисляется на счёт банка в BYN (расширение S18)
+        var bank = await BankAccountService.RequireAsync(db, BaseCurrency, ct);
         account.Balance -= fee;
+        bank.Balance += fee;
         var transaction = new BankTransaction
         {
             Type = TransactionType.ServiceFee,
             FromAccountId = account.Id,
+            ToBankAccountId = bank.Id,
             Amount = fee,
             Currency = account.Currency,
             Purpose = $"Плата за сервис «{service.Name}» (ежемесячно)",
             Status = TransactionStatus.Success,
             FromBalanceAfter = account.Balance,
+            ToBalanceAfter = bank.Balance,
             InitiatedByUserId = connection.Client.UserId,
             CreatedAt = now
         };

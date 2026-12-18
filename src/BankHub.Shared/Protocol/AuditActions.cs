@@ -77,6 +77,8 @@ public static class AuditActions
 
     /// <summary>Оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
     public const string CardPay = "CARD_PAY";
+    /// <summary>Новый CVV карты отправлен клиенту в SMS (расширение S18).</summary>
+    public const string CardCvvSms = "CARD_CVV_SMS";
 
     public const string UserCreate = "USER_CREATE";
     public const string UserUpdate = "USER_UPDATE";

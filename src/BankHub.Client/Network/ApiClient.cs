@@ -7,7 +7,7 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Client.Network;
 
 /// <summary>
-/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 57 действий протокола.
+/// Типизированная обёртка над сетевым клиентом: один метод на каждое из 60 действий протокола.
 /// Токен берётся из AppState.Token (кроме анонимных действий), при ok=false бросается ApiException.
 /// Push-кадры превращаются в типизированные события (в UI-потоке).
 /// </summary>
@@ -160,12 +160,23 @@ public sealed class ApiClient
     /// <summary>cards.pay: оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
     public Task<TransactionDto> CardsPayAsync(CardPayRequest request) => CallAsync<TransactionDto>(ActionNames.CardsPay, request);
 
+    /// <summary>cards.cvvRequest: запрос нового CVV карты в SMS; подтверждается одноразовым кодом (расширение S18).</summary>
+    public Task<CardCvvResultDto> CardsCvvRequestAsync(CardCvvRequest request) =>
+        CallAsync<CardCvvResultDto>(ActionNames.CardsCvvRequest, request);
+
     /// <summary>cards.setBlocked: блокировка или разблокировка карты (расширение S16j).</summary>
     public Task<CardDto> CardsSetBlockedAsync(CardBlockRequest request) =>
         CallAsync<CardDto>(ActionNames.CardsSetBlocked, request);
 
     /// <summary>operations.list: журнал операций (оператор).</summary>
     public Task<PagedResult<TransactionDto>> OperationsListAsync(TransactionsQuery query) => CallAsync<PagedResult<TransactionDto>>(ActionNames.OperationsList, query);
+
+    /// <summary>bank.accounts: счета банка по валютам (оператор и администратор; расширение S18).</summary>
+    public Task<List<BankAccountDto>> BankAccountsAsync() => CallAsync<List<BankAccountDto>>(ActionNames.BankAccounts, null);
+
+    /// <summary>bank.transactions: операции по счёту банка (расширение S18).</summary>
+    public Task<PagedResult<TransactionDto>> BankTransactionsAsync(BankTransactionsQuery query) =>
+        CallAsync<PagedResult<TransactionDto>>(ActionNames.BankTransactions, query);
 
     /// <summary>notifications.list: уведомления клиента.</summary>
     public Task<PagedResult<NotificationDto>> NotificationsListAsync(NotificationsQuery query) => CallAsync<PagedResult<NotificationDto>>(ActionNames.NotificationsList, query);

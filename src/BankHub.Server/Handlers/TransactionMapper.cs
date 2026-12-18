@@ -20,6 +20,8 @@ internal static class TransactionMapper
             .AsNoTracking()
             .Include(t => t.FromAccount).ThenInclude(a => a!.Client).ThenInclude(c => c.User)
             .Include(t => t.ToAccount).ThenInclude(a => a!.Client).ThenInclude(c => c.User)
+            .Include(t => t.FromBankAccount)
+            .Include(t => t.ToBankAccount)
             .Include(t => t.InitiatedByUser)
             .Include(t => t.Payee);
     }
@@ -69,9 +71,11 @@ internal static class TransactionMapper
 
     /// <summary>
     /// Преобразует операцию в DTO. viewerClientId задан для клиента (чужие имена маскируются до «Фамилия И.О.»),
-    /// null — для оператора (имена полные). accountId задан, если запрос по счёту: тогда заполняются Direction и BalanceAfter.
+    /// null — для оператора (имена полные). accountId задан, если запрос по счёту клиента, bankAccountId — если
+    /// по счёту банка (расширение S18): тогда заполняются Direction и BalanceAfter.
     /// </summary>
-    internal static TransactionDto ToDto(BankTransaction t, int? viewerClientId, int viewerUserId, int? accountId)
+    internal static TransactionDto ToDto(
+        BankTransaction t, int? viewerClientId, int viewerUserId, int? accountId, int? bankAccountId = null)
     {
         var dto = new TransactionDto
         {
@@ -83,10 +87,14 @@ internal static class TransactionMapper
             Purpose = t.Purpose,
             RejectReason = t.RejectReason,
             CreatedAt = t.CreatedAt,
-            FromAccountNumber = t.FromAccount?.Number,
-            ToAccountNumber = t.ToAccount?.Number,
-            FromClientName = OwnerName(t.FromAccount, viewerClientId),
-            ToClientName = OwnerName(t.ToAccount, viewerClientId),
+            FromAccountNumber = t.FromAccount?.Number ?? t.FromBankAccount?.Number,
+            ToAccountNumber = t.ToAccount?.Number ?? t.ToBankAccount?.Number,
+            FromClientName = t.FromBankAccount is not null
+                ? BankAccountService.OwnerName
+                : OwnerName(t.FromAccount, viewerClientId),
+            ToClientName = t.ToBankAccount is not null
+                ? BankAccountService.OwnerName
+                : OwnerName(t.ToAccount, viewerClientId),
             InitiatedBy = InitiatorName(t.InitiatedByUser, viewerClientId, viewerUserId),
             PayeeName = t.Payee?.Name,
             PayeeCategory = t.Payee?.Category,
@@ -101,6 +109,19 @@ internal static class TransactionMapper
                 dto.BalanceAfter = t.FromBalanceAfter;
             }
             else if (t.ToAccountId == id)
+            {
+                dto.Direction = DirectionIn;
+                dto.BalanceAfter = t.ToBalanceAfter;
+            }
+        }
+        else if (bankAccountId is { } bankId)
+        {
+            if (t.FromBankAccountId == bankId)
+            {
+                dto.Direction = DirectionOut;
+                dto.BalanceAfter = t.FromBalanceAfter;
+            }
+            else if (t.ToBankAccountId == bankId)
             {
                 dto.Direction = DirectionIn;
                 dto.BalanceAfter = t.ToBalanceAfter;

@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:BankHub.Client.Infrastructure">
 
-  <!-- Содержимое диалога подтверждения одноразовым кодом (расширение S16f) -->
-  <StackPanel Width="440">
+  <!-- Содержимое окна подтверждения одноразовым кодом (расширение S16f) -->
+  <StackPanel Width="412">
 
     <Border Background="{StaticResource SurfaceAltBrush}"
             CornerRadius="8"
@@ -36,6 +36,14 @@
                TextWrapping="Wrap"
                Foreground="{StaticResource TextSecondaryBrush}"
                Text="{Binding HintText}" />
+    <!-- Окно не модальное: код можно посмотреть в журнале SMS, не закрывая окно (расширение S18) -->
+    <Button Style="{StaticResource SecondaryButton}"
+            HorizontalAlignment="Left"
+            Height="36"
+            Padding="16,0"
+            Margin="0,12,0,0"
+            Content="Открыть «СМС-центр»"
+            Command="{Binding OpenSmsCenterCommand}" />
 
     <Border Background="{StaticResource DangerBgBrush}"
             CornerRadius="8"

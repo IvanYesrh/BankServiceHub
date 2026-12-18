@@ -59,22 +59,29 @@ public class PingResult
     public decimal CommissionMax { get; set; }
 
     /// <summary>
-    /// Порог суммы перевода, от которого требуется одноразовый код (расширение S16f);
-    /// 0 — подтверждение кодом не требуется.
+    /// Порог суммы операции в BYN, от которого требуется одноразовый код (расширение S16f);
+    /// с расширения S18 порог 0 означает, что код нужен для любой суммы.
     /// </summary>
     public decimal OtpThreshold { get; set; }
 
     /// <summary>
     /// Порог для счетов в иностранной валюте (USD, EUR): в BYN и в валюте пороги разные,
-    /// чтобы 1000 USD не подтверждались так же, как 1000 BYN (расширение S17).
+    /// чтобы 1000 USD не подтверждались так же, как 1000 BYN (расширение S17); 0 — код для любой суммы.
     /// </summary>
     public decimal OtpForeignThreshold { get; set; }
 
-    /// <summary>Порог подтверждения для валюты счёта.</summary>
+    /// <summary>Порог подтверждения для валюты счёта; 0 — подтверждается любая сумма.</summary>
     public decimal ThresholdFor(string currency)
     {
         return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase)
             ? OtpThreshold
             : OtpForeignThreshold;
+    }
+
+    /// <summary>Нужен ли код подтверждения для суммы в указанной валюте (расширение S18).</summary>
+    public bool RequiresCode(decimal amount, string currency)
+    {
+        var threshold = ThresholdFor(currency);
+        return threshold <= 0m || amount >= threshold;
     }
 }

@@ -86,7 +86,7 @@ public sealed partial class TransferService
         try
         {
             await _s.Audit.WriteAsync(session.UserId, session.Login, AuditActions.Deposit, "Transaction",
-                t.Id.ToString(), $"{Money(t.Amount)} {t.Currency} на счёт {account.Number}",
+                t.Id.ToString(), $"{Money(t.Amount)} {t.Currency} на счёт {account.Number} со счёта банка",
                 AuditResult.Success, ip);
 
             await _s.Notifications.NotifyAsync(account.UserId, NotificationType.Deposit, "Пополнение счёта",
@@ -123,7 +123,8 @@ public sealed partial class TransferService
         };
     }
 
-    private static TransactionDto ToDepositDto(BankTransaction t, AccountInfo account, string initiatedBy)
+    // С расширения S18 у пополнения есть отправитель — счёт банка в валюте счёта клиента
+    private static TransactionDto ToDepositDto(BankTransaction t, AccountInfo account, string initiatedBy, string bankNumber)
     {
         return new TransactionDto
         {
@@ -134,6 +135,8 @@ public sealed partial class TransferService
             Currency = t.Currency,
             Purpose = t.Purpose,
             CreatedAt = t.CreatedAt,
+            FromAccountNumber = bankNumber,
+            FromClientName = BankAccountService.OwnerName,
             ToAccountNumber = account.Number,
             ToClientName = account.OwnerName,
             Direction = "In",

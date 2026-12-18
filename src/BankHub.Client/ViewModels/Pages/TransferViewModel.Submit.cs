@@ -48,10 +48,18 @@ public sealed partial class TransferViewModel
         }
     }
 
-    // S16f: от порога суммы сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код
-    // в «СМС-центр». Код вводится в диалоге, который сам повторяет перевод с кодом.
+    // S16f: сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код в «СМС-центр».
+    // С расширения S18 код нужен для любой суммы, а вводится он в отдельном окне, которое не блокирует меню.
     private async Task<TransactionDto?> SubmitAsync(TransferRequest request, string summary)
     {
+        // Одно подтверждение за раз: новый запрос обесценил бы код уже открытой операции
+        if (DialogService.Instance.HasPendingConfirmation)
+        {
+            DialogService.Instance.ActivatePendingConfirmation();
+            FormError = "Сначала завершите или отмените подтверждение в открытом окне.";
+            return null;
+        }
+
         try
         {
             return await AppState.Api.TransfersExecuteAsync(request);
@@ -59,12 +67,12 @@ public sealed partial class TransferViewModel
         catch (ApiException ex) when (ex.Code == ErrorCodes.OtpRequired)
         {
             var dialog = OtpDialogViewModel.ForTransfer(request, summary);
-            if (await DialogService.Instance.ShowAsync(dialog))
+            if (await DialogService.Instance.ShowNonModalAsync(dialog))
             {
-                return dialog.Result;
+                return dialog.TransactionResult;
             }
 
-            // Диалог закрыт отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
+            // Окно закрыто отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
             if (dialog.FailureMessage is { } failure)
             {
                 FormError = failure;

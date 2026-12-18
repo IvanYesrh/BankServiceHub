@@ -2,7 +2,7 @@
 
 Матрица связывает пожелания заказчика, функции системы, функциональные требования и варианты использования (ВИ-n из п. 4.1 ТЗ). Используется на защите для ответа на вопрос «где в системе реализовано это пожелание» и для проверки полноты: каждое пожелание и каждый вариант использования должны иметь реализацию и способ проверки.
 
-Источники: п. 1 ТЗ («Входит в объём»), п. 4 (функции ролей), п. 4.1 (39 вариантов использования), п. 7 (40 действий протокола и 5 push-событий), п. 10 (экраны), п. 12 (нефункциональные требования), п. 13 (тест-кейсы). Расширения S16a–S16j добавляют одиннадцать действий (`clients.verify`, четыре `payments.*`, три `payments.schedule*` и три `cards.*`), три варианта использования (ВИ-40–ВИ-42) и тест-кейсы TC29–TC38. Расширение S17 добавляет шесть действий (`applications.release`, `applications.cancel`, `cards.reveal`, `cards.pay`, `analytics.personal`, `analytics.bank`) и четыре варианта использования (ВИ-43–ВИ-46); всего в системе 57 действий и 46 вариантов использования.
+Источники: п. 1 ТЗ («Входит в объём»), п. 4 (функции ролей), п. 4.1 (39 вариантов использования), п. 7 (40 действий протокола и 5 push-событий), п. 10 (экраны), п. 12 (нефункциональные требования), п. 13 (тест-кейсы). Расширения S16a–S16j добавляют одиннадцать действий (`clients.verify`, четыре `payments.*`, три `payments.schedule*` и три `cards.*`), три варианта использования (ВИ-40–ВИ-42) и тест-кейсы TC29–TC38. Расширение S17 добавляет шесть действий (`applications.release`, `applications.cancel`, `cards.reveal`, `cards.pay`, `analytics.personal`, `analytics.bank`) и четыре варианта использования (ВИ-43–ВИ-46). Расширение S18 добавляет три действия (`cards.cvvRequest`, `bank.accounts`, `bank.transactions`), три варианта использования (ВИ-47–ВИ-49) и тест-кейсы TC47–TC49; всего в системе 60 действий и 49 вариантов использования.
 
 Обозначения:
 
@@ -10,7 +10,7 @@
 - **Ф-n** — функция системы (группа действий протокола одного модуля);
 - **ФТ-n** — функциональное требование (проверяемое правило поведения);
 - **ВИ-n** — вариант использования из п. 4.1 ТЗ;
-- **ТК** — тест-кейс из `docs/test-cases.md` (TC1–TC28), «—» — отдельного кейса нет.
+- **ТК** — тест-кейс из `docs/test-cases.md` (TC1–TC49), «—» — отдельного кейса нет.
 
 ## 1. Пожелания заказчика
 
@@ -53,6 +53,9 @@
 | Ж-37 | Клиент видит аналитику по счёту с графиками: приход, расход, динамика по дням, структура по видам операций (расширение S17) | пожелание заказчика сверх ТЗ |
 | Ж-38 | Сотрудник видит аналитику банка с графиками: клиенты, заявки, операции, доходы от сервисов (расширение S17) | пожелание заказчика сверх ТЗ |
 | Ж-39 | Повторная отправка запроса после обрыва связи не создаёт вторую операцию и не списывает деньги дважды (расширение S17) | пожелание заказчика сверх ТЗ |
+| Ж-40 | Любая денежная операция клиента подтверждается одноразовым кодом, а окно подтверждения не блокирует меню (расширение S18) | пожелание заказчика сверх ТЗ |
+| Ж-41 | Забытый CVV карты можно получить заново в SMS (расширение S18) | пожелание заказчика сверх ТЗ |
+| Ж-42 | Сотрудник видит собственные средства банка и операции по счёту банка (расширение S18) | пожелание заказчика сверх ТЗ |
 
 ## 2. Трассировочная матрица
 
@@ -95,7 +98,10 @@
 | Ж-36 | Реквизиты карты и оплата с карты | Ф-22 | ФТ-36: `cards.reveal` отдаёт владельцу полный номер, срок и держателя с аудитом `CARD_REVEAL`; CVV приходит только в ответе на `cards.issue` и хранится как PBKDF2-хеш; `cards.pay` списывает сумму со счёта карты в BYN в пользу поставщика по лицевому счёту, проверяет срок, блокировку и CVV (неверный CVV — `VALIDATION` без списания), требует код подтверждения от порога и пишет аудит `CARD_PAY` | ВИ-44 | cards.reveal, cards.pay, cards.issue | — (проверяется в `smoke`) |
 | Ж-37 | Личная аналитика | Ф-23 | ФТ-37: `analytics.personal` по счёту клиента за период до 366 календарных дней считает приход, расход, сальдо и число операций в валюте счёта, расходы и доходы по видам операций, приход и расход по каждому дню (нули включительно), топ-5 поставщиков и получателей (имена маскируются) и остатки по счетам; чужой счёт — `NOT_FOUND`, обратный и длинный период — `VALIDATION`; клиент рисует графики по этим данным | ВИ-45 | analytics.personal | — (проверяется в `smoke`) |
 | Ж-38 | Аналитика банка | Ф-23 | ФТ-38: `analytics.bank` (оператор и администратор) отдаёт число клиентов по статусам проверки, заявки по статусам, успешные и отклонённые операции, оборот и доход банка в BYN (оплаченные начисления за сервисы и комиссии), активные подключения по сервисам и число операций по дням; клиенту — `FORBIDDEN` | ВИ-46 | analytics.bank | — (проверяется в `smoke`) |
-| Ж-39 | Идемпотентность и коды подтверждения | Ф-5, Ф-21 | ФТ-39: перевод, платёж и оплата с карты принимают `RequestId` (до 64 символов, латиница, цифры, дефис и подчёркивание); повтор с тем же ключом возвращает созданную операцию и не списывает деньги второй раз (уникальный индекс `(InitiatedByUserId, RequestKey)`); код подтверждения привязан к назначению, сумме и получателю, выдаётся только после проверок остатка и лимита и не перевыпускается, пока действует | ВИ-9, ВИ-10, ВИ-41, ВИ-44 | transfers.execute, payments.execute, cards.pay | — (проверяется в `smoke`) |
+| Ж-39 | Идемпотентность и коды подтверждения | Ф-5, Ф-21 | ФТ-39: перевод, платёж и оплата с карты принимают `RequestId` (до 64 символов, латиница, цифры, дефис и подчёркивание); повтор с тем же ключом возвращает созданную операцию и не списывает деньги второй раз (уникальный индекс `(InitiatedByUserId, RequestKey)`); код подтверждения привязан к назначению, сумме и получателю, выдаётся только после проверок остатка и лимита и не перевыпускается, пока действует; с расширения S18 пороги равны 0 — код нужен для любой суммы | ВИ-9, ВИ-10, ВИ-41, ВИ-44 | transfers.execute, payments.execute, cards.pay | TC34, TC46, TC47 |
+| Ж-40 | Подтверждение любой операции кодом в отдельном окне | Ф-5, Ф-21 | ФТ-40: `Otp.Threshold = 0` и `Otp.ForeignThreshold = 0` — перевод, платёж и оплата с карты без кода отвечают `OTP_REQUIRED`; код приходит в «СМС-центр» независимо от подключения «SMS-информирования»; окно «Подтверждение операции» не модальное — меню и страницы работают, второе подтверждение не открывается, пока открыто первое, окно закрывается при выходе из аккаунта и потере соединения | ВИ-9, ВИ-10, ВИ-41, ВИ-44, ВИ-47 | transfers.execute, payments.execute, cards.pay, sys.ping | TC47 |
+| Ж-41 | Новый CVV карты в SMS | Ф-22 | ФТ-41: `cards.cvvRequest` без кода отвечает `OTP_REQUIRED`, с кодом — отправляет в «СМС-центр» SMS с новым CVV, перезаписывает `Cards.CvvHash` (прежний CVV перестаёт действовать), пишет аудит `CARD_CVV_SMS` и возвращает маску, телефон и остаток запросов; не чаще `Constants.CvvSmsDailyLimit` успешных отправок за сутки (`CONFLICT`); чужой карты нет — `NOT_FOUND` | ВИ-48 | cards.cvvRequest | TC48 |
+| Ж-42 | Счёт банка | Ф-24 | ФТ-42: таблица `BankAccounts` хранит собственные средства банка по валютам; пополнение счёта клиента списывает сумму со счёта банка, комиссия за перевод и плата за сервис зачисляются на счёт банка в той же транзакции; `bank.accounts` и `bank.transactions` доступны оператору и администратору, клиенту — `FORBIDDEN`; чужой счёт — `NOT_FOUND` | ВИ-49 | bank.accounts, bank.transactions | TC49 |
 | Ж-30 | Проверка клиента до операций | Ф-10 | ФТ-30: новый клиент регистрируется со статусом «на проверке»; до проверки сервер отклоняет переводы кодом `CLIENT_NOT_VERIFIED`; оператор подтверждает данные действием `clients.verify` (роль Operator), статусы видны в списке и карточке, в журнале — `CLIENT_VERIFY` | ВИ-40 | clients.verify, clients.search, clients.get, transfers.execute | TC35 |
 
 ## 3. Обратная трассировка: варианты использования
@@ -148,8 +154,11 @@
 | ВИ-44 | Полные реквизиты карты и оплата с карты (S17) | Ж-36 | Ф-22 | TC41, TC42 | S17 |
 | ВИ-45 | Личная аналитика по счёту с графиками (S17) | Ж-37 | Ф-23 | TC45 | S17 |
 | ВИ-46 | Аналитика банка с графиками (S17) | Ж-38 | Ф-23 | TC45 | S17 |
+| ВИ-47 | Подтверждение операции одноразовым кодом в отдельном окне (S18) | Ж-40 | Ф-5, Ф-21 | TC47 | S18 |
+| ВИ-48 | Запрос нового CVV карты в SMS (S18) | Ж-41 | Ф-22 | TC48 | S18 |
+| ВИ-49 | Просмотр счёта банка и операций по нему (S18) | Ж-42 | Ф-24 | TC49 | S18 |
 
-Все 39 вариантов использования из п. 4.1 ТЗ присутствуют в таблице, каждый связан с пожеланием и функцией. ВИ-40–ВИ-42 добавлены расширениями S16g–S16j, ВИ-43–ВИ-46 — расширением S17; всего 46 вариантов использования.
+Все 39 вариантов использования из п. 4.1 ТЗ присутствуют в таблице, каждый связан с пожеланием и функцией. ВИ-40–ВИ-42 добавлены расширениями S16g–S16j, ВИ-43–ВИ-46 — расширением S17, ВИ-47–ВИ-49 — расширением S18; всего 49 вариантов использования.
 
 ## 4. Покрытие действий протокола
 
@@ -198,6 +207,9 @@
 | 44d | cards.pay (S17) | ВИ-44 | Ж-36 |
 | 44e | analytics.personal (S17) | ВИ-45 | Ж-37 |
 | 44f | analytics.bank (S17) | ВИ-46 | Ж-38 |
+| 44g | cards.cvvRequest (S18) | ВИ-48 | Ж-41 |
+| 44h | bank.accounts (S18) | ВИ-49 | Ж-42 |
+| 44i | bank.transactions (S18) | ВИ-49 | Ж-42 |
 | 27 | operations.list | ВИ-27 | Ж-18 |
 | 28 | notifications.list | ВИ-17 | Ж-12 |
 | 29 | notifications.unreadCount | ВИ-17 | Ж-12 |
@@ -213,7 +225,7 @@
 | 39 | users.resetPassword | ВИ-35 | Ж-20 |
 | 40 | audit.list | ВИ-37 | Ж-22 |
 
-Все 40 действий из п. 7 ТЗ покрыты; действия `clients.verify` (S16g), `payments.payees`/`payments.execute`/`payments.templates`/`payments.templateDelete` (S16h), `payments.schedules`/`payments.scheduleSave`/`payments.scheduleDelete` (S16i) и `cards.my`/`cards.issue`/`cards.setBlocked` (S16j) добавлены расширениями сверх ТЗ; расширение S17 добавляет `applications.release`/`applications.cancel` (ВИ-43), `cards.reveal`/`cards.pay` (ВИ-44), `analytics.personal` (ВИ-45) и `analytics.bank` (ВИ-46) — всего 57 действий. Push-события: `session.terminated` — ВИ-39 (Ж-24), `notification.new` и `balance.changed` — ВИ-17, ВИ-18 (Ж-7, Ж-12), `application.changed` — ВИ-16, ВИ-18 (Ж-11, Ж-13), `application.created` — ВИ-30 (Ж-13).
+Все 40 действий из п. 7 ТЗ покрыты; действия `clients.verify` (S16g), `payments.payees`/`payments.execute`/`payments.templates`/`payments.templateDelete` (S16h), `payments.schedules`/`payments.scheduleSave`/`payments.scheduleDelete` (S16i) и `cards.my`/`cards.issue`/`cards.setBlocked` (S16j) добавлены расширениями сверх ТЗ; расширение S17 добавляет `applications.release`/`applications.cancel` (ВИ-43), `cards.reveal`/`cards.pay` (ВИ-44), `analytics.personal` (ВИ-45) и `analytics.bank` (ВИ-46); расширение S18 добавляет `cards.cvvRequest` (ВИ-48), `bank.accounts` и `bank.transactions` (ВИ-49) — всего 60 действий. Push-события: `session.terminated` — ВИ-39 (Ж-24), `notification.new` и `balance.changed` — ВИ-17, ВИ-18 (Ж-7, Ж-12), `application.changed` — ВИ-16, ВИ-18 (Ж-11, Ж-13), `application.created` — ВИ-30 (Ж-13).
 
 ## 5. Нефункциональные требования (п. 12 ТЗ)
 
@@ -221,7 +233,7 @@
 | --- | --- | --- |
 | Отклик до 1 с при локальной БД, до 100 соединений | асинхронная обработка, `TcpListener` + задача на соединение, `MaxConnections` = 200 | TC27 (`load 100 30`) |
 | Сервер устойчив к ошибкам запроса, обрыву, некорректному кадру | `Dispatcher.HandleAsync` ловит исключения и отвечает `INTERNAL_ERROR`; `ClientConnection.RunAsync` закрывает только своё соединение | TC21, TC22 |
-| Финансовые изменения в транзакциях, баланс не отрицательный | `BeginTransactionAsync`, `rowversion`, повторы до 3 раз, `CHECK (Balance >= 0)` | TC10 |
+| Финансовые изменения в транзакциях, баланс не отрицательный | `BeginTransactionAsync`, `rowversion`, повторы до 3 раз, `CHECK (Balance >= 0)` на счетах клиентов; счёт банка может уходить в овердрафт (S18) | TC10, TC49 |
 | Валидация любого запроса на сервере | `Validators` во всех обработчиках, клиентская проверка только дополняет | TC8, TC10–TC12, TC16 |
 | Интерфейс не блокируется сетевыми вызовами | все вызовы `async`/`await`, команды `AsyncRelayCommand`, `IsBusy` | визуально |
 | Слои «сеть → диспетчер → обработчики → сервисы → данные» | `Net/`, `Handlers/`, `Services/`, `Data/`; клиент не обращается к БД | структура решения |
@@ -237,9 +249,9 @@
 | Сводная статистика (ВИ-38) | кейса нет | сверить плитки «Обзора» с `stats` консоли сервера |
 | Отключение сервиса (ВИ-13) | отдельного кейса нет; отключение как разрешение проверяется в TC44 | отключить «SMS-информирование» и убедиться, что оно осталось в «Моих сервисах» со статусом «Отключена»; «Интернет-банкинг» отключить нельзя (S17) |
 
-## 7. Расширения S16 (сверх ТЗ v1.5)
+## 7. Расширения S16–S18 (сверх ТЗ v1.5)
 
-Матрица выше построена по требованиям ТЗ v1.5. Доработка предметной области идёт как расширение S16 (см. `STATE.md`): новые значения перечислений, коды аудита и операции не выдаются за требования ТЗ.
+Матрица выше построена по требованиям ТЗ v1.5. Доработка предметной области идёт как расширения S16–S18 (см. `STATE.md`): новые значения перечислений, коды аудита и операции не выдаются за требования ТЗ.
 
 | Подэтап | Что добавлено | Реализация | Проверка | Статус |
 | --- | --- | --- | --- | --- |
@@ -248,9 +260,10 @@
 | S16c | Комиссия за перевод | `TransactionType.Commission`, `CommissionCalculator` (Shared), секция `Commission` в настройках (`Percent`/`MinAmount`/`MaxAmount`), `PingResult` с правилами комиссии, отдельная операция списания, расчёт в подтверждении и на экране «Перевод», `CurrencySum.CommissionsCount`/`CommissionsSum` в `reports.operations` | TC31 | готов |
 | S16d | Канал SMS и «СМС-центр» | `NotificationChannel` (`InApp`/`Sms`), `Notification.Channel` и столбец `Channel` с индексом `(UserId, Channel, CreatedAt)`, `NotificationDto.Channel`/`Phone`, `NotificationsQuery.Channel`, `NotificationService.TrySendSmsAsync` (проверка подключённого «SMS-информирования»), страница «СМС-центр» | TC32 | готов |
 | S16e | Выписка как документ (остатки и обороты) | `StatementDto` (`OpeningBalance`, `ClosingBalance`, `IncomeSum`, `OutcomeSum`, `Count`, `Items`) как результат `accounts.statement`, расчёт остатков от текущего баланса, диалог «Выписка по счёту», `StatementDocuments` (CSV и HTML) | TC33 | выдан |
-| S16f | Одноразовые коды на крупный перевод | Таблица `OtpCodes`, `OtpService` (выдача, проверка, попытки, срок), `ErrorCodes.OtpRequired`, `AuditActions.OtpIssue`/`OtpSuccess`/`OtpFailed`, `NotificationType.Otp`, `TransferRequest.Code`, `PingResult.OtpThreshold`, секция `Otp` в настройках, `NotificationService.SendSecuritySmsAsync`, диалог «Подтверждение операции» | TC34 | выдан |
+| S16f | Одноразовые коды на перевод (с S18 — на любую сумму) | Таблица `OtpCodes`, `OtpService` (выдача, проверка, попытки, срок), `ErrorCodes.OtpRequired`, `AuditActions.OtpIssue`/`OtpSuccess`/`OtpFailed`, `NotificationType.Otp`, `TransferRequest.Code`, `PingResult.OtpThreshold`, секция `Otp` в настройках, `NotificationService.SendSecuritySmsAsync`, диалог «Подтверждение операции» (с S18 — отдельное не-модальное окно) | TC34, TC47 | выдан |
 | S16g | Проверка клиента (KYC) | `ClientStatus` (`Clients.Verification`, `VerifiedAt`, `VerifiedByUserId`), `clients.verify`, `ErrorCodes.ClientNotVerified`, `AuditActions.ClientVerify`, уведомление о проверке, бейдж и плашка в профиле, фильтр «На проверке» у оператора | TC35 | готов |
 | S16h | Платежи третьим лицам (справочник поставщиков) | `TransactionType.Payment`, `NotificationType.Payment`, `AuditActions.Payment`/`PaymentTemplateDelete`, таблицы `Payees` и `PaymentTemplates`, `Transactions.PayeeId`/`PayerAccount`, `PaymentService`, действия `payments.*`, страница «Платежи», диалог «Квитанция о платеже», `Validators.PayerAccount`, `Constants.PayeeCategories`, `CurrencySum.PaymentsCount`/`PaymentsSum` | TC36 | готов |
 | S16i | Автоплатежи по расписанию | `PaymentRequest.RepeatDays`, таблица `AutoPayments` (`PeriodDays`, `NextRunAt`, `LastRunAt`, `LastResult`, `IsActive`), `AutoPaymentDto`/`AutoPaymentRequest`, `Constants.AutoPaymentPeriods`/`AutoPaymentRetryHours`, `AuditActions.AutoPayment`/`AutoPaymentEdit`, `PaymentService.ListSchedulesAsync`/`SaveScheduleAsync`/`DeleteScheduleAsync`/`RunDueAsync`, `AutoPaymentScheduler`, секция `AutoPayments` в настройках, команда консоли `autopay [force]`, блок «Автоплатежи» и список «Повторять платёж» на странице «Платежи» | TC37 | готов |
 | S16j | Виртуальная карта | `CardStatus`, таблица `Cards` (`Number`, `HolderName`, `ExpiresAt`, `Status`, `BlockReason`), `CardDto`/`IssueCardRequest`/`CardBlockRequest`, `Constants.CardValidityYears`/`MaxCardsPerClient`/`CardBlockReasonMaxLength`, `AuditActions.CardIssue`/`CardBlock`/`CardUnblock`, `NotificationType.Card`, `CardService` (выпуск с номером по Луну, маска, блокировка), действия `cards.*`, страница «Карты» и диалог «Выпуск виртуальной карты» | TC38 | готов |
 | S17 | Сервисы как разрешения, отзыв и возврат заявок, реквизиты и оплата с карты, идемпотентность, аналитика с графиками | `ServiceNames` (Shared), `ErrorCodes.ServiceNotActive`, проверки активных услуг в `BillingService`/`CardService`/`PaymentService`/`NotificationService`/`AccountHandlers`, «Интернет-банкинг» обязателен при входе (`AuthHandlers`, `ServiceHandlers`), `ApplicationStatus.Cancelled`, `applications.release`/`applications.cancel`, `ApplicationDto.IsPriority` и приоритетная сортировка очереди, `Cards.CvvHash` и `IssueCardResult`/`CardRevealDto`/`CardPayRequest`, `cards.reveal`/`cards.pay`, `OtpCode.Target` и назначение кода, `Transaction.RequestKey` с уникальным индексом, `analytics.personal`/`analytics.bank` и DTO аналитики, `ChartControl` и страницы «Аналитика» и «Аналитика банка» | TC39–TC46; `smoke`: карты, заявки, идемпотентность, сервисы, аналитика | готов |
+| S18 | Код подтверждения для любой суммы, новый CVV в SMS, счёт банка | `Otp.Threshold = 0` и `Otp.ForeignThreshold = 0` (код для любой суммы), `OtpService.RequiredMessage`, назначение кода `CARD_CVV`, `cards.cvvRequest`, `CardCvvRequest`/`CardCvvResultDto`, `NotificationType.CardSecurityCode`, `AuditActions.CardCvvSms`, `Constants.CvvSmsDailyLimit`, таблица `BankAccounts` и `Transactions.FromBankAccountId`/`ToBankAccountId`, `BankAccountService`, `bank.accounts`/`bank.transactions`, списание со счёта банка при пополнении, зачисление комиссии и платы за сервис на счёт банка, `PingResult.RequiresCode`, клиент: `OtpWindow`, `DialogService.ShowNonModalAsync`/`HasPendingConfirmation`/`CloseNonModal`, страница «Счёт банка», кнопка «CVV в SMS» | TC47–TC49; `smoke`: OTP, карты (CVV), счёт банка | готов |

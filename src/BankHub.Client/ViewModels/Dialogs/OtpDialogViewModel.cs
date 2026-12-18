@@ -1,4 +1,6 @@
-﻿using BankHub.Client.Infrastructure;
+﻿using System.Windows.Input;
+using BankHub.Client.Infrastructure;
+using BankHub.Client.ViewModels.Pages;
 using BankHub.Shared;
 using BankHub.Shared.Dto;
 using BankHub.Shared.Protocol;
@@ -6,34 +8,38 @@ using BankHub.Shared.Protocol;
 namespace BankHub.Client.ViewModels.Dialogs;
 
 /// <summary>
-/// Диалог подтверждения операции одноразовым кодом (расширение S16f). Открывается, когда сервер ответил
-/// OTP_REQUIRED: код уже лежит в «СМС-центре», клиент вводит его здесь, а диалог сам повторяет операцию
-/// с кодом. С расширения S17 диалог общий для перевода, платежа и оплаты с карты: повторяемое действие
-/// передаётся функцией. Неверный код показывается под полем, прочие бизнес-ошибки — плашкой.
+/// Окно подтверждения операции одноразовым кодом (расширение S16f). Открывается, когда сервер ответил
+/// OTP_REQUIRED: код уже лежит в «СМС-центре», клиент вводит его здесь, а окно само повторяет операцию
+/// с кодом. С расширения S17 окно общее для перевода, платежа и оплаты с карты: повторяемое действие
+/// передаётся функцией. С расширения S18 окно показывается отдельно от главного и не блокирует меню:
+/// клиент может открыть «СМС-центр», посмотреть код и вернуться к вводу. Неверный код показывается
+/// под полем, прочие бизнес-ошибки — плашкой.
 /// </summary>
 public sealed class OtpDialogViewModel : DialogViewModel
 {
-    private readonly Func<string, Task<TransactionDto>> _submit;
+    private readonly Func<string, Task<object?>> _submit;
+    private readonly RelayCommand _openSmsCenterCommand;
     private string _code = string.Empty;
     private string? _codeError;
     private string? _failureMessage;
 
-    /// <summary>Создаёт диалог для операции, которую сервер не выполнил без кода.</summary>
-    /// <param name="submit">Повторяет операцию с введённым кодом и возвращает результат.</param>
+    /// <summary>Создаёт окно для операции, которую сервер не выполнил без кода.</summary>
+    /// <param name="submit">Повторяет операцию с введённым кодом и возвращает её результат.</param>
     /// <param name="summary">Параметры операции одной строкой (счёт, получатель, сумма).</param>
-    public OtpDialogViewModel(Func<string, Task<TransactionDto>> submit, string summary)
+    private OtpDialogViewModel(Func<string, Task<object?>> submit, string summary)
     {
         ArgumentNullException.ThrowIfNull(submit);
         _submit = submit;
         SummaryText = summary ?? string.Empty;
+        _openSmsCenterCommand = new RelayCommand(_ => OpenSmsCenter());
     }
 
-    /// <summary>Диалог для перевода: запрос повторяется с кодом и тем же ключом идемпотентности.</summary>
+    /// <summary>Окно для перевода: запрос повторяется с кодом и тем же ключом идемпотентности.</summary>
     public static OtpDialogViewModel ForTransfer(TransferRequest request, string summary)
     {
         ArgumentNullException.ThrowIfNull(request);
         return new OtpDialogViewModel(
-            code => AppState.Api.TransfersExecuteAsync(new TransferRequest
+            async code => await AppState.Api.TransfersExecuteAsync(new TransferRequest
             {
                 FromAccountId = request.FromAccountId,
                 ToAccountNumber = request.ToAccountNumber,
@@ -45,12 +51,12 @@ public sealed class OtpDialogViewModel : DialogViewModel
             summary);
     }
 
-    /// <summary>Диалог для платежа в пользу поставщика услуг (расширение S17).</summary>
+    /// <summary>Окно для платежа в пользу поставщика услуг (расширение S17).</summary>
     public static OtpDialogViewModel ForPayment(PaymentRequest request, string summary)
     {
         ArgumentNullException.ThrowIfNull(request);
         return new OtpDialogViewModel(
-            code => AppState.Api.PaymentsExecuteAsync(new PaymentRequest
+            async code => await AppState.Api.PaymentsExecuteAsync(new PaymentRequest
             {
                 AccountId = request.AccountId,
                 PayeeId = request.PayeeId,
@@ -65,12 +71,12 @@ public sealed class OtpDialogViewModel : DialogViewModel
             summary);
     }
 
-    /// <summary>Диалог для оплаты с виртуальной карты (расширение S17).</summary>
+    /// <summary>Окно для оплаты с виртуальной карты (расширение S17).</summary>
     public static OtpDialogViewModel ForCardPay(CardPayRequest request, string summary)
     {
         ArgumentNullException.ThrowIfNull(request);
         return new OtpDialogViewModel(
-            code => AppState.Api.CardsPayAsync(new CardPayRequest
+            async code => await AppState.Api.CardsPayAsync(new CardPayRequest
             {
                 CardId = request.CardId,
                 Cvv = request.Cvv,
@@ -80,6 +86,19 @@ public sealed class OtpDialogViewModel : DialogViewModel
                 Purpose = request.Purpose,
                 Code = code,
                 RequestId = request.RequestId
+            }),
+            summary);
+    }
+
+    /// <summary>Окно для запроса нового CVV карты в SMS (расширение S18).</summary>
+    public static OtpDialogViewModel ForCardCvv(CardCvvRequest request, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new OtpDialogViewModel(
+            async code => await AppState.Api.CardsCvvRequestAsync(new CardCvvRequest
+            {
+                CardId = request.CardId,
+                Code = code
             }),
             summary);
     }
@@ -96,16 +115,26 @@ public sealed class OtpDialogViewModel : DialogViewModel
     /// <summary>Параметры подтверждаемой операции.</summary>
     public string SummaryText { get; }
 
-    /// <summary>Пояснение: откуда взять код и сколько он действует.</summary>
+    /// <summary>Пояснение: откуда взять код, сколько он действует и что окно не мешает меню.</summary>
     public string HintText =>
-        $"Код из {Constants.OtpCodeLength} цифр отправлен в «СМС-центр» "
-        + $"и действует {Constants.OtpTtlMinutes} мин. Попыток ввода: {Constants.OtpMaxAttempts}.";
+        $"Код из {Constants.OtpCodeLength} цифр отправлен в «СМС-центр» и действует {Constants.OtpTtlMinutes} мин. "
+        + $"Попыток ввода: {Constants.OtpMaxAttempts}. Окно не блокирует меню: можно открыть «СМС-центр», "
+        + "посмотреть код и вернуться к вводу.";
 
     /// <summary>Правило ввода кода под полем.</summary>
     public string CodeHintText => $"Цифры из SMS, {Constants.OtpCodeLength} символов";
 
-    /// <summary>Выполненная операция; заполняется после успешной проверки кода.</summary>
-    public TransactionDto? Result { get; private set; }
+    /// <summary>Кнопка «Открыть «СМС-центр»»: переводит главное окно на страницу журнала SMS.</summary>
+    public ICommand OpenSmsCenterCommand => _openSmsCenterCommand;
+
+    /// <summary>Результат выполненной операции: <see cref="TransactionDto"/> или <see cref="CardCvvResultDto"/>.</summary>
+    public object? Result { get; private set; }
+
+    /// <summary>Выполненная денежная операция; заполняется после успешной проверки кода.</summary>
+    public TransactionDto? TransactionResult => Result as TransactionDto;
+
+    /// <summary>Результат отправки нового CVV; заполняется после успешной проверки кода.</summary>
+    public CardCvvResultDto? CvvResult => Result as CardCvvResultDto;
 
     /// <summary>Введённый код: только цифры, не длиннее допустимого.</summary>
     public string Code
@@ -147,11 +176,11 @@ public sealed class OtpDialogViewModel : DialogViewModel
         }
     }
 
-    /// <summary>Есть ли плашка бизнес-ошибки в диалоге.</summary>
+    /// <summary>Есть ли плашка бизнес-ошибки в окне.</summary>
     public bool HasFailure => !string.IsNullOrEmpty(_failureMessage);
 
     /// <summary>
-    /// Проверяет формат кода и повторяет операцию с кодом. Неверный код оставляет диалог открытым
+    /// Проверяет формат кода и повторяет операцию с кодом. Неверный код оставляет окно открытым
     /// с ошибкой под полем; остальные ошибки — плашкой, а на странице — над кнопкой или тостом.
     /// </summary>
     public override async Task<bool> ConfirmAsync()
@@ -165,7 +194,6 @@ public sealed class OtpDialogViewModel : DialogViewModel
 
         CodeError = null;
         FailureMessage = null;
-
         try
         {
             Result = await _submit(code);
@@ -179,9 +207,22 @@ public sealed class OtpDialogViewModel : DialogViewModel
         }
         catch (ApiException ex) when (ex.Code is not (ErrorCodes.NetworkError or ErrorCodes.NetworkTimeout))
         {
-            // Средства, лимит и прочие проверки: диалог остаётся открытым, текст виден и здесь, и на странице
+            // Средства, лимит и прочие проверки: окно остаётся открытым, текст виден и здесь, и на странице
             FailureMessage = ex.Message;
             return false;
+        }
+    }
+
+    // Переход на «СМС-центр» тем же пунктом меню, что и у страницы «Перевод» (переход к истории)
+    private void OpenSmsCenter()
+    {
+        foreach (var item in ShellViewModel.Current.MenuItems)
+        {
+            if (item.Title == SmsCenterViewModel.MenuTitle)
+            {
+                item.Command.Execute(null);
+                return;
+            }
         }
     }
 }

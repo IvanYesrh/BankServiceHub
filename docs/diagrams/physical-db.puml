@@ -94,6 +94,8 @@ entity "Transactions" as Transactions {
   * Type : int NOT NULL
   FromAccountId : int NULL <<FK1>>
   ToAccountId : int NULL <<FK2>>
+  FromBankAccountId : int NULL <<FK4>>
+  ToBankAccountId : int NULL <<FK5>>
   PayeeId : int NULL <<FK3>>
   PayerAccount : nvarchar(30) NULL
   * Amount : decimal(18,2) NOT NULL
@@ -104,7 +106,18 @@ entity "Transactions" as Transactions {
   FromBalanceAfter : decimal(18,2) NULL
   ToBalanceAfter : decimal(18,2) NULL
   * InitiatedByUserId : int NOT NULL <<FK>>
+  RequestKey : nvarchar(64) NULL
   * CreatedAt : datetime2 NOT NULL
+}
+
+entity "BankAccounts" as BankAccounts {
+  * Id : int IDENTITY <<PK>>
+  --
+  * Number : nvarchar(24) NOT NULL <<UNIQUE>>
+  * Currency : nvarchar(3) NOT NULL <<UNIQUE>>
+  * Balance : decimal(18,2) NOT NULL
+  * OpenedAt : datetime2 NOT NULL
+  * RowVersion : rowversion NOT NULL
 }
 
 entity "Payees" as Payees {
@@ -155,6 +168,7 @@ entity "Cards" as Cards {
   * ExpiresAt : datetime2 NOT NULL
   * Status : int NOT NULL DEFAULT 1
   BlockReason : nvarchar(100) NULL
+  * CvvHash : nvarchar(200) NOT NULL
   * CreatedAt : datetime2 NOT NULL
 }
 
@@ -205,6 +219,7 @@ entity "OtpCodes" as OtpCodes {
   * Code : nvarchar(6) NOT NULL
   * Purpose : nvarchar(16) NOT NULL
   * Amount : decimal(18,2) NOT NULL
+  * Target : nvarchar(64) NOT NULL
   * Attempts : int NOT NULL DEFAULT 0
   * IsUsed : bit NOT NULL DEFAULT 0
   * CreatedAt : datetime2 NOT NULL
@@ -221,6 +236,8 @@ Services ||--o{ Applications
 Users ||--o{ Applications
 Accounts ||--o{ Transactions
 Accounts ||--o{ Transactions
+BankAccounts ||--o{ Transactions
+BankAccounts ||--o{ Transactions
 Users ||--o{ Transactions
 Payees ||--o{ Transactions
 Payees ||--o{ PaymentTemplates
@@ -246,10 +263,20 @@ note right of Transactions
   CHECK (Amount > 0)
   IX (FromAccountId, CreatedAt)
   IX (ToAccountId, CreatedAt)
+  IX (FromBankAccountId, CreatedAt)
+  IX (ToBankAccountId, CreatedAt)
   IX (PayeeId, CreatedAt)
+  UX (InitiatedByUserId, RequestKey)
+  WHERE RequestKey IS NOT NULL
   FK → Accounts (From/To, Restrict)
+  FK → BankAccounts (From/To, Restrict)
   FK → Users (Restrict)
   FK → Payees (Restrict)
+end note
+
+note right of BankAccounts
+  UX (Number), UX (Currency) — один счёт на валюту
+  CHECK на Balance нет: овердрафт разрешён (S18)
 end note
 
 note right of ClientServices

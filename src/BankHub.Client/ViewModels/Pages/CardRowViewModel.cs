@@ -64,6 +64,9 @@ public sealed class CardRowViewModel
     /// <summary>Оплата с карты доступна: карта действует и привязана к счёту в BYN (расширение S17).</summary>
     public bool CanPay => IsActive && Item.Currency == "BYN";
 
+    /// <summary>Новый CVV можно запросить в SMS: срок действия карты ещё не истёк (расширение S18).</summary>
+    public bool CanRequestCvv => !IsExpired;
+
     /// <summary>Подпись состояния для бейджа: «Действует» / «Заблокирована» / «Истекла».</summary>
     public string StateText => IsExpired ? "Истекла" : IsBlocked ? "Заблокирована" : "Действует";
 }

@@ -10,11 +10,12 @@ using Microsoft.EntityFrameworkCore;
 namespace BankHub.Server.Services;
 
 /// <summary>
-/// Одноразовые коды подтверждения операций (расширение S16f). Сервер выдаёт код, когда сумма перевода
-/// или платежа достигает порога из настроек, отправляет его записью канала SMS в «СМС-центр» и проверяет
+/// Одноразовые коды подтверждения операций (расширение S16f). Сервер выдаёт код для денежной операции клиента
+/// (порог 0 в настройках — для любой суммы), отправляет его записью канала SMS в «СМС-центр» и проверяет
 /// при повторном запросе с кодом: срок действия, назначение, сумму, получателя и число попыток.
 /// С расширения S17 код привязан к получателю операции: код, выданный на один перевод или платёж,
-/// нельзя применить к операции в пользу другого получателя.
+/// нельзя применить к операции в пользу другого получателя. С расширения S18 кодом подтверждается
+/// и запрос нового CVV карты.
 /// </summary>
 public sealed class OtpService
 {
@@ -24,6 +25,9 @@ public sealed class OtpService
     /// <summary>Назначение кода — подтверждение платежа в пользу поставщика услуг (расширение S17).</summary>
     public const string PaymentPurpose = "PAYMENT";
 
+    /// <summary>Назначение кода — подтверждение запроса нового CVV карты (расширение S18).</summary>
+    public const string CardCvvPurpose = "CARD_CVV";
+
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
     private readonly ServerServices _s;
@@ -32,6 +36,17 @@ public sealed class OtpService
     public OtpService(ServerServices services)
     {
         _s = services;
+    }
+
+    /// <summary>
+    /// Текст ответа OTP_REQUIRED: что подтверждается и где взять код. Порог 0 — код нужен для любой суммы,
+    /// тогда сумма в тексте не называется.
+    /// </summary>
+    public static string RequiredMessage(string operation, decimal threshold, string currency)
+    {
+        var amount = threshold > 0m ? $" на сумму от {threshold.ToString("N2", Ru)} {currency}" : string.Empty;
+        return $"{operation}{amount} подтверждается одноразовым кодом из «СМС-центра» "
+               + $"(действует {Constants.OtpTtlMinutes} мин).";
     }
 
     /// <summary>

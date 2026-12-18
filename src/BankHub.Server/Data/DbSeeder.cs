@@ -58,6 +58,13 @@ public static class DbSeeder
         // Сидорова: 1204,50 − 4 (плата за сервисы) + 100 (перевод от Иванова) = 1300,50
         var sidorovaByn = NewAccount(sidorova, "BY13BSHB1000000000000003", "BYN", 1300.50m, 5000m, now.AddDays(-20));
 
+        // Счета банка (расширение S18): собственные средства, из которых пополняются счета клиентов и на которые
+        // поступают комиссии и плата за сервисы. Начальный остаток — уставный капитал; овердрафт разрешён.
+        // Остаток счёта банка в BYN по операциям ниже: 1 000 000 − 2602 − 1204,50 + 3 + 1 + 1 + 3 − 500 + 1 = 995 702,50
+        var bankByn = NewBankAccount("BY00BSHB0000000000000001", "BYN", 1_000_000m, now.AddDays(-60));
+        var bankUsd = NewBankAccount("BY00BSHB0000000000000002", "USD", 100_000m, now.AddDays(-60));
+        var bankEur = NewBankAccount("BY00BSHB0000000000000003", "EUR", 100_000m, now.AddDays(-60));
+
         var services = NewServices(now.AddDays(-60));
 
         // Подключения демо-клиентов (S17): у обоих базовый «Интернет-банкинг» и «Push-уведомления»,
@@ -106,14 +113,19 @@ public static class DbSeeder
             }
         };
 
-        // Плата за первый месяц по платным сервисам: операция ServiceFee и начисление ServiceCharge
-        var feeAutoPay = NewFee(ivanovByn, ivanovUser, services[3], 1.00m, 2601.00m, now.AddDays(-5));
-        var feeCard = NewFee(ivanovByn, ivanovUser, services[4], 3.00m, 2598.00m, now.AddDays(-5));
-        var sidorovaFeeCard = NewFee(sidorovaByn, sidorovaUser, services[4], 3.00m, 1201.50m, now.AddDays(-6));
-        var sidorovaFeeAutoPay = NewFee(sidorovaByn, sidorovaUser, services[3], 1.00m, 1200.50m, now.AddDays(-6));
+        // Плата за первый месяц по платным сервисам: операция ServiceFee и начисление ServiceCharge.
+        // Плата зачисляется на счёт банка (S18); остаток счёта банка указан на момент операции
+        var feeAutoPay = NewFee(ivanovByn, bankByn, 996_198.50m, ivanovUser, services[3], 1.00m, 2601.00m, now.AddDays(-5));
+        var feeCard = NewFee(ivanovByn, bankByn, 996_201.50m, ivanovUser, services[4], 3.00m, 2598.00m, now.AddDays(-5));
+        var sidorovaFeeCard = NewFee(sidorovaByn, bankByn, 996_196.50m, sidorovaUser, services[4], 3.00m, 1201.50m, now.AddDays(-6));
+        var sidorovaFeeAutoPay = NewFee(sidorovaByn, bankByn, 996_197.50m, sidorovaUser, services[3], 1.00m, 1200.50m, now.AddDays(-6));
 
         var transactions = new[]
         {
+            // Открытие счетов: остатки клиентов появляются переводом со счёта банка (S18)
+            NewOpening(bankByn, 997_398.00m, ivanovByn, 2602.00m, oper, now.AddDays(-20)),
+            NewOpening(bankByn, 996_193.50m, sidorovaByn, 1204.50m, oper, now.AddDays(-20)),
+            NewOpening(bankUsd, 99_700.00m, ivanovUsd, 300.00m, oper, now.AddDays(-20)),
             feeAutoPay,
             feeCard,
             sidorovaFeeCard,
@@ -121,11 +133,13 @@ public static class DbSeeder
             new BankTransaction
             {
                 Type = TransactionType.Deposit,
+                FromBankAccount = bankByn,
                 ToAccount = ivanovByn,
                 Amount = 500.00m,
                 Currency = "BYN",
                 Purpose = "Пополнение счёта",
                 Status = TransactionStatus.Success,
+                FromBalanceAfter = 995_701.50m,
                 ToBalanceAfter = 3098.00m,
                 InitiatedByUser = oper,
                 CreatedAt = now.AddDays(-2)
@@ -144,16 +158,19 @@ public static class DbSeeder
                 InitiatedByUser = ivanovUser,
                 CreatedAt = now.AddDays(-2)
             },
-            // Комиссия 1 % за перевод другому клиенту — отдельная операция, как в TransferService
+            // Комиссия 1 % за перевод другому клиенту — отдельная операция, как в TransferService;
+            // с расширения S18 она зачисляется на счёт банка
             new BankTransaction
             {
                 Type = TransactionType.Commission,
                 FromAccount = ivanovByn,
+                ToBankAccount = bankByn,
                 Amount = 1.00m,
                 Currency = "BYN",
                 Purpose = "Комиссия за перевод 100,00 BYN",
                 Status = TransactionStatus.Success,
                 FromBalanceAfter = 2997.00m,
+                ToBalanceAfter = 995_702.50m,
                 InitiatedByUser = ivanovUser,
                 CreatedAt = now.AddDays(-2)
             }
@@ -223,6 +240,7 @@ public static class DbSeeder
         };
 
         db.AddRange(admin, oper, oper2, ivanov, sidorova, ivanovByn, ivanovUsd, sidorovaByn);
+        db.AddRange(bankByn, bankUsd, bankEur);
         db.AddRange(services);
         db.AddRange(connections);
         db.AddRange(applications);
@@ -315,17 +333,45 @@ public static class DbSeeder
         NextChargeAt = service.MonthlyFee > 0m ? connectedAt.AddDays(30) : null
     };
 
-    // Плата за первый месяц: операция по счёту клиента
-    private static BankTransaction NewFee(Account account, User initiator, Service service, decimal amount,
-        decimal balanceAfter, DateTime createdAt) => new()
+    // Счёт банка в одной валюте: начальный остаток — собственные средства банка (расширение S18)
+    private static BankAccount NewBankAccount(string number, string currency, decimal balance, DateTime openedAt) => new()
+    {
+        Number = number,
+        Currency = currency,
+        Balance = balance,
+        OpenedAt = openedAt
+    };
+
+    // Открытие счёта клиента: сумма переводится со счёта банка (расширение S18)
+    private static BankTransaction NewOpening(BankAccount bank, decimal bankBalanceAfter, Account account, decimal amount,
+        User initiator, DateTime createdAt) => new()
+    {
+        Type = TransactionType.Deposit,
+        FromBankAccount = bank,
+        ToAccount = account,
+        Amount = amount,
+        Currency = account.Currency,
+        Purpose = "Открытие счёта",
+        Status = TransactionStatus.Success,
+        FromBalanceAfter = bankBalanceAfter,
+        ToBalanceAfter = amount,
+        InitiatedByUser = initiator,
+        CreatedAt = createdAt
+    };
+
+    // Плата за первый месяц: операция по счёту клиента с зачислением на счёт банка (расширение S18)
+    private static BankTransaction NewFee(Account account, BankAccount bank, decimal bankBalanceAfter, User initiator,
+        Service service, decimal amount, decimal balanceAfter, DateTime createdAt) => new()
     {
         Type = TransactionType.ServiceFee,
         FromAccount = account,
+        ToBankAccount = bank,
         Amount = amount,
         Currency = account.Currency,
         Purpose = $"Плата за подключение сервиса «{service.Name}» (первый месяц)",
         Status = TransactionStatus.Success,
         FromBalanceAfter = balanceAfter,
+        ToBalanceAfter = bankBalanceAfter,
         InitiatedByUser = initiator,
         CreatedAt = createdAt
     };

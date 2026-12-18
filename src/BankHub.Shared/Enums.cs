@@ -108,7 +108,10 @@ public enum NotificationType
     Payment = 7,
 
     /// <summary>Выпуск, блокировка или разблокировка виртуальной карты (расширение S16j).</summary>
-    Card = 8
+    Card = 8,
+
+    /// <summary>Код безопасности карты (CVV), отправленный в SMS (расширение S18); приходит только каналом Sms.</summary>
+    CardSecurityCode = 9
 }
 
 /// <summary>

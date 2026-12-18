@@ -1,6 +1,6 @@
 ﻿namespace BankHub.Shared.Protocol;
 
-/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 57 действий.</summary>
+/// <summary>Имена действий протокола (поле action кадра-запроса). Всего 60 действий.</summary>
 public static class ActionNames
 {
     public const string SysPing = "sys.ping";
@@ -82,7 +82,12 @@ public static class ActionNames
     /// <summary>Оплата с виртуальной карты в пользу поставщика услуг (расширение S17).</summary>
     public const string CardsPay = "cards.pay";
 
+    /// <summary>Запрос нового CVV карты в SMS: подтверждается одноразовым кодом (расширение S18).</summary>
+    public const string CardsCvvRequest = "cards.cvvRequest";
+
     public const string OperationsList = "operations.list";
+    public const string BankAccounts = "bank.accounts";
+    public const string BankTransactions = "bank.transactions";
 
     public const string NotificationsList = "notifications.list";
     public const string NotificationsUnreadCount = "notifications.unreadCount";

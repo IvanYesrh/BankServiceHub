@@ -306,9 +306,8 @@ public sealed class PaymentService
             }
         }
 
-        // Подтверждение кодом (S17): порог зависит от валюты счёта, код привязан к поставщику и лицевому счёту
-        var threshold = _s.Settings.Otp.For(account.Currency);
-        if (threshold > 0m && amount >= threshold)
+        // Подтверждение кодом (S17): с расширения S18 код нужен для любой суммы, код привязан к поставщику и лицевому счёту
+        if (_s.Settings.Otp.Requires(amount, account.Currency))
         {
             var target = order.Source is null
                 ? $"{payee.Id}:{order.PayerAccount}"
@@ -319,8 +318,7 @@ public sealed class PaymentService
             {
                 await _otp.IssueAsync(session, OtpService.PaymentPurpose, amount, target, otpDetails, ip);
                 throw new ApiException(ErrorCodes.OtpRequired,
-                    $"Платёж на сумму от {Money(threshold)} {account.Currency} подтверждается одноразовым кодом "
-                    + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
+                    OtpService.RequiredMessage("Платёж", _s.Settings.Otp.For(account.Currency), account.Currency));
             }
 
             await _otp.VerifyAsync(session, OtpService.PaymentPurpose, amount, target, order.Code.Trim(), otpDetails, ip);

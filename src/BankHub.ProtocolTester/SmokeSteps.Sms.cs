@@ -18,15 +18,18 @@ internal sealed partial class SmokeSteps
         await _report.StepAsync(ActionNames.NotificationsList, RoleCustomer, async () =>
         {
             var sms = await _client.CallAsync<PagedResult<NotificationDto>>(ActionNames.NotificationsList,
-                new NotificationsQuery { Channel = NotificationChannel.Sms });
-            SmokeReport.Check(sms.TotalCount == 0, $"без услуги в журнале SMS {sms.TotalCount} записей, ожидалось 0");
+                new NotificationsQuery { Channel = NotificationChannel.Sms, PageSize = Constants.MaxPageSize });
+            // S18: без услуги «SMS-информирование» в журнале есть только коды подтверждения операций —
+            // они доставляются всегда, потому что без них операцию выполнить нельзя
+            SmokeReport.Check(sms.TotalCount >= 1 && sms.Items.All(n => n.Type == NotificationType.Otp),
+                $"без услуги в журнале SMS {sms.TotalCount} записей, ожидались только коды подтверждения");
 
             // По умолчанию notifications.list отдаёт только канал «в приложении»
             var inbox = await _client.CallAsync<PagedResult<NotificationDto>>(ActionNames.NotificationsList,
                 new NotificationsQuery { PageSize = Constants.MaxPageSize });
             SmokeReport.Check(inbox.TotalCount >= 1 && inbox.Items.All(n => n.Channel == NotificationChannel.InApp),
                 "в списке уведомлений встретились записи не из канала InApp");
-            return $"в приложении {inbox.TotalCount}, SMS 0 (услуга не подключена)";
+            return $"в приложении {inbox.TotalCount}, SMS {sms.TotalCount} (только коды подтверждения, услуга не подключена)";
         });
 
         await _report.StepAsync(ActionNames.ApplicationsCreate, RoleCustomer, async () =>

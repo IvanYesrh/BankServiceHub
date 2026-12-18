@@ -146,6 +146,7 @@ package "BankHub.Server.Handlers" {
   class ApplicationHandlers
   class ClientHandlers
   class PaymentHandlers
+  class BankAccountHandlers
   class OperationHandlers
   class NotificationHandlers
   class ReportHandlers
@@ -179,8 +180,16 @@ package "BankHub.Server.Services" {
   }
   class OtpService {
     + {static} TransferPurpose : string
-    + IssueAsync(session, amount, details, ip) : Task
-    + VerifyAsync(session, amount, code, details, ip) : Task
+    + {static} PaymentPurpose : string
+    + {static} CardCvvPurpose : string
+    + {static} RequiredMessage(operation, threshold, currency) : string
+    + IssueAsync(session, purpose, amount, target, details, ip) : Task
+    + VerifyAsync(session, purpose, amount, target, code, details, ip) : Task
+  }
+  class BankAccountService {
+    + {static} OwnerName : string
+    + {static} RequireAsync(db, currency, ct) : Task<BankAccount>
+    + ListAsync() : Task<List<BankAccountDto>>
   }
   class PaymentService {
     + ListPayeesAsync(query) : Task<List<PayeeDto>>
@@ -197,7 +206,10 @@ package "BankHub.Server.Services" {
   }
   class CardService {
     + ListAsync(session) : Task<List<CardDto>>
-    + IssueAsync(session, request, ip) : Task<CardDto>
+    + IssueAsync(session, request, ip) : Task<IssueCardResult>
+    + RevealAsync(session, cardId, ip) : Task<CardRevealDto>
+    + PayAsync(session, request, ip) : Task<TransactionDto>
+    + RequestCvvAsync(session, request, ip) : Task<CardCvvResultDto>
     + SetBlockedAsync(session, request, ip) : Task<CardDto>
   }
   class PasswordHasher <<static>> {
@@ -224,6 +236,7 @@ package "BankHub.Server.Data" {
     + PaymentTemplates : DbSet<PaymentTemplate>
     + AutoPayments : DbSet<AutoPayment>
     + Cards : DbSet<Card>
+    + BankAccounts : DbSet<BankAccount>
   }
   class DbSeeder <<static>>
   class User
@@ -237,6 +250,16 @@ package "BankHub.Server.Data" {
   class BankTransaction {
     + PayeeId : int?
     + PayerAccount : string?
+    + RequestKey : string?
+    + FromBankAccountId : int?
+    + ToBankAccountId : int?
+  }
+  class BankAccount {
+    + Number : string
+    + Currency : string
+    + Balance : decimal
+    + OpenedAt : DateTime
+    + RowVersion : byte[]
   }
   class Payee {
     + Code : string
@@ -250,6 +273,7 @@ package "BankHub.Server.Data" {
     + ExpiresAt : DateTime
     + Status : CardStatus
     + BlockReason : string?
+    + CvvHash : string
   }
   class AutoPayment {
     + PayerAccount : string
@@ -274,6 +298,9 @@ package "BankHub.Server.Data" {
   class ServiceCharge
   class OtpCode {
     + Code : string
+    + Purpose : string
+    + Amount : decimal
+    + Target : string
     + Attempts : int
     + IsUsed : bool
     + ExpiresAt : DateTime
@@ -315,6 +342,8 @@ NotificationHandlers ..|> IHandlerGroup
 ReportHandlers ..|> IHandlerGroup
 UserHandlers ..|> IHandlerGroup
 AuditHandlers ..|> IHandlerGroup
+BankAccountHandlers ..|> IHandlerGroup
+BankAccountHandlers --> BankAccountService
 AccountHandlers --> TransferService
 TransferHandlers --> TransferService
 ApplicationHandlers --> BillingService
@@ -325,6 +354,8 @@ OtpService --> NotificationService : "код в «СМС-центр»"
 OtpService --> AuditService
 OtpService --> BankDbContext
 TransferService --> BillingService : "возобновление после пополнения"
+TransferService --> BankAccountService : "пополнение и комиссия (S18)"
+BillingService --> BankAccountService : "плата за сервис (S18)"
 BankDbContext --> ServiceCharge
 BankDbContext --> OtpCode
 BankDbContext --> ClientService
@@ -342,6 +373,7 @@ BankDbContext --> Client
 BankDbContext --> Account
 BankDbContext --> Application
 BankDbContext --> BankTransaction
+BankDbContext --> BankAccount
 BankDbContext --> Payee
 BankDbContext --> PaymentTemplate
 PaymentHandlers --> PaymentService
@@ -351,6 +383,7 @@ PaymentService --> AuditService
 PaymentService --> AutoPayment
 AutoPaymentScheduler --> PaymentService
 CardHandlers --> CardService
+CardService --> OtpService : "код на запрос CVV (S18)"
 CardService --> BankDbContext
 CardService --> NotificationService
 CardService --> AuditService

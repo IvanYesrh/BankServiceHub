@@ -105,21 +105,29 @@ public sealed class CommissionSection
 }
 
 /// <summary>
-/// Секция «Otp»: подтверждение перевода одноразовым кодом (расширение S16f). Код требуется,
-/// когда сумма перевода не меньше порога; 0 — переводы выполняются без кода.
+/// Секция «Otp»: подтверждение денежных операций клиента одноразовым кодом (расширение S16f).
+/// С расширения S18 код нужен для любой суммы: порог 0 означает «подтверждать всегда».
+/// Положительный порог оставлен как настройка банка: код требуется, когда сумма не меньше порога.
 /// </summary>
 public sealed class OtpSection
 {
-    /// <summary>Порог суммы операции в BYN.</summary>
-    public decimal Threshold { get; set; } = 1000m;
+    /// <summary>Порог суммы операции в BYN; 0 — код нужен для любой суммы.</summary>
+    public decimal Threshold { get; set; }
 
-    /// <summary>Порог суммы операции в иностранной валюте (USD, EUR): расширение S17.</summary>
-    public decimal ForeignThreshold { get; set; } = 300m;
+    /// <summary>Порог суммы операции в иностранной валюте (USD, EUR); 0 — код нужен для любой суммы (расширение S18).</summary>
+    public decimal ForeignThreshold { get; set; }
 
-    /// <summary>Порог подтверждения для валюты счёта; 0 — операции выполняются без кода.</summary>
+    /// <summary>Порог подтверждения для валюты счёта; 0 — подтверждается любая сумма.</summary>
     public decimal For(string currency)
     {
         return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase) ? Threshold : ForeignThreshold;
+    }
+
+    /// <summary>Нужен ли код подтверждения для суммы в указанной валюте.</summary>
+    public bool Requires(decimal amount, string currency)
+    {
+        var threshold = For(currency);
+        return threshold <= 0m || amount >= threshold;
     }
 }
 

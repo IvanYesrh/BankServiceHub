@@ -1,5 +1,5 @@
 @startuml usecase-admin
-title Варианты использования: администратор (ВИ-31 … ВИ-38, ВИ-39)
+title Варианты использования: администратор (ВИ-31 … ВИ-38, ВИ-39, ВИ-49)
 
 left to right direction
 skinparam shadowing false
@@ -24,6 +24,9 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "ВИ-34\nБлокировка и разблокировка пользователя" as UC34
     usecase "ВИ-35\nСброс пароля" as UC35
   }
+  package "Счёт банка (S18)" {
+    usecase "ВИ-49\nПросмотр счёта банка\nи операций по нему" as UC49
+  }
   package "Каталог и аудит" {
     usecase "ВИ-36\nУправление каталогом сервисов" as UC36
     usecase "ВИ-37\nПросмотр журнала аудита" as UC37
@@ -43,6 +46,7 @@ Admin --> UC35
 Admin --> UC36
 Admin --> UC37
 Admin --> UC38
+Admin --> UC49
 Server --> UC39
 
 UC32 .> UC31 : <<include>>
@@ -67,9 +71,16 @@ note right of UC35
 end note
 
 note bottom of UC37
-  28 кодов действий из п. 8.7 ТЗ,
+  28 кодов действий из п. 8.7 ТЗ
+  и коды расширений S16–S18,
   фильтры по периоду, логину,
   действию и результату.
+end note
+
+note right of UC49
+  Расширение S18: та же страница,
+  что у оператора, — остатки по валютам
+  и операции по счёту банка.
 end note
 
 @enduml

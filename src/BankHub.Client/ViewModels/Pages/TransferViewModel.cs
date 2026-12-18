@@ -34,7 +34,7 @@ public sealed partial class TransferViewModel : PageViewModel
     private decimal _commissionMin;
     private decimal _commissionMax;
 
-    // Пороги подтверждения кодом из sys.ping (S16f): для BYN и для иностранной валюты (S17); 0 — код не нужен
+    // Пороги подтверждения кодом из sys.ping (S16f): для BYN и для иностранной валюты (S17); 0 — код для любой суммы
     private decimal _otpThresholdByn;
     private decimal _otpThresholdForeign;
 
@@ -131,7 +131,7 @@ public sealed partial class TransferViewModel : PageViewModel
 
     /// <summary>
     /// Подсказка о подтверждении кодом (S16f): «Переводы от 1 000,00 BYN подтверждаются кодом
-    /// из «СМС-центра»»; при нулевом пороге — что код не нужен.
+    /// из «СМС-центра»». С расширения S18 порог 0 означает, что код нужен для любой суммы.
     /// </summary>
     public string OtpHintText
     {
@@ -140,13 +140,14 @@ public sealed partial class TransferViewModel : PageViewModel
             var currency = _selectedAccount?.Currency ?? "BYN";
             var threshold = OtpThresholdFor(currency);
             return threshold <= 0m
-                ? "Переводы выполняются без кода подтверждения."
+                ? "Каждый перевод подтверждается одноразовым кодом из «СМС-центра»."
                 : $"Переводы от {MoneyConverter.Format(threshold, currency)} "
                   + "подтверждаются одноразовым кодом из «СМС-центра».";
         }
     }
 
-    // Порог подтверждения для валюты счёта: в BYN и в иностранной валюте он разный (расширение S17)
+    // Порог подтверждения для валюты счёта: в BYN и в иностранной валюте он разный (расширение S17);
+    // 0 — код нужен для любой суммы (расширение S18)
     private decimal OtpThresholdFor(string currency)
     {
         return string.Equals(currency, "BYN", StringComparison.OrdinalIgnoreCase)
