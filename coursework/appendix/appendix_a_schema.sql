@@ -1,5 +1,5 @@
 -- Приложение А. Схема базы данных BankServiceHub (SQL Server, T-SQL)
--- Таблиц: 15, столбцов: 148, внешних ключей: 24
+-- Таблиц: 16, столбцов: 156, внешних ключей: 26
 -- Скрипт соответствует модели BankDbContext (src/BankHub.Server/Data).
 
 -- Пользователи (Users)
@@ -87,6 +87,20 @@ CREATE TABLE dbo.Accounts
     CONSTRAINT CK_Accounts_DailyLimit CHECK ([DailyLimit] > 0)
 );
 
+-- Счета банка (BankAccounts)
+CREATE TABLE dbo.BankAccounts
+(
+    Id                int IDENTITY(1,1)          NOT NULL,
+    Number            nvarchar(24)               NOT NULL,
+    Currency          nvarchar(3)                NOT NULL,
+    Balance           decimal(18,2)              NOT NULL,
+    OpenedAt          datetime2                  NOT NULL,
+    RowVersion        rowversion                 NOT NULL,
+    CONSTRAINT PK_BankAccounts PRIMARY KEY (Id),
+    CONSTRAINT UQ_BankAccounts_Number UNIQUE (Number),
+    CONSTRAINT UQ_BankAccounts_Currency UNIQUE (Currency)
+);
+
 -- Заявки (Applications)
 CREATE TABLE dbo.Applications
 (
@@ -112,6 +126,8 @@ CREATE TABLE dbo.Transactions
     Type              int                        NOT NULL,
     FromAccountId     int                        NULL,
     ToAccountId       int                        NULL,
+    FromBankAccountId int                        NULL,
+    ToBankAccountId   int                        NULL,
     Amount            decimal(18,2)              NOT NULL,
     Currency          nvarchar(3)                NOT NULL,
     Purpose           nvarchar(140)              NULL,
@@ -314,6 +330,12 @@ ALTER TABLE dbo.Transactions
     ADD CONSTRAINT FK_Transactions_Accounts_ToAccountId
     FOREIGN KEY (ToAccountId) REFERENCES dbo.Accounts (Id);
 ALTER TABLE dbo.Transactions
+    ADD CONSTRAINT FK_Transactions_BankAccounts_FromBankAccountId
+    FOREIGN KEY (FromBankAccountId) REFERENCES dbo.BankAccounts (Id);
+ALTER TABLE dbo.Transactions
+    ADD CONSTRAINT FK_Transactions_BankAccounts_ToBankAccountId
+    FOREIGN KEY (ToBankAccountId) REFERENCES dbo.BankAccounts (Id);
+ALTER TABLE dbo.Transactions
     ADD CONSTRAINT FK_Transactions_Users_InitiatedByUserId
     FOREIGN KEY (InitiatedByUserId) REFERENCES dbo.Users (Id);
 ALTER TABLE dbo.Transactions
@@ -361,6 +383,10 @@ CREATE INDEX IX_Transactions_FromAccountId_CreatedAt
     ON dbo.Transactions (FromAccountId, CreatedAt);
 CREATE INDEX IX_Transactions_ToAccountId_CreatedAt
     ON dbo.Transactions (ToAccountId, CreatedAt);
+CREATE INDEX IX_Transactions_FromBankAccountId_CreatedAt
+    ON dbo.Transactions (FromBankAccountId, CreatedAt);
+CREATE INDEX IX_Transactions_ToBankAccountId_CreatedAt
+    ON dbo.Transactions (ToBankAccountId, CreatedAt);
 CREATE INDEX IX_Transactions_PayeeId_CreatedAt
     ON dbo.Transactions (PayeeId, CreatedAt);
 CREATE UNIQUE INDEX UX_Transactions_InitiatedByUserId_RequestKey

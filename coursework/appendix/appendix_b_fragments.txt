@@ -158,17 +158,15 @@ public async Task<Frame> HandleAsync(Frame request, ClientConnection connection)
                 ErrorCodes.LimitExceeded, LimitMessage(current.DailyLimit - spentBefore, fromInfo.Currency));
         }
     }
-    // Подтверждение кодом (S16f): порог зависит от валюты счёта, код привязан к счёту получателя (S17)
-    var otpThreshold = _s.Settings.Otp.For(fromInfo.Currency);
-    if (otpThreshold > 0m && amount >= otpThreshold)
+    // Подтверждение кодом (S16f): с расширения S18 код нужен для любой суммы, код привязан к счёту получателя (S17)
+    if (_s.Settings.Otp.Requires(amount, fromInfo.Currency))
     {
         var otpDetails = $"{Money(amount)} {fromInfo.Currency}: {fromInfo.Number} → {toInfo.Number}";
         if (string.IsNullOrWhiteSpace(request.Code))
         {
             await _otp.IssueAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, otpDetails, ip);
             throw new ApiException(ErrorCodes.OtpRequired,
-                $"Перевод на сумму от {Money(otpThreshold)} {fromInfo.Currency} подтверждается одноразовым кодом "
-                + $"из «СМС-центра» (действует {Constants.OtpTtlMinutes} мин).");
+                OtpService.RequiredMessage("Перевод", _s.Settings.Otp.For(fromInfo.Currency), fromInfo.Currency));
         }
         await _otp.VerifyAsync(session, OtpService.TransferPurpose, amount, toInfo.Number, request.Code.Trim(),
             otpDetails, ip);
@@ -214,20 +212,25 @@ public async Task<Frame> HandleAsync(Frame request, ClientConnection connection)
                 RequestKey = requestKey
             };
             db.Transactions.Add(entity);
-            // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него
+            // Комиссия — отдельная операция того же момента: в выписке видно и перевод, и плату за него.
+            // С расширения S18 комиссия зачисляется на счёт банка в валюте счёта списания
             if (commission > 0m)
             {
+                var bank = await BankAccountService.RequireAsync(db, src.Currency);
                 src.Balance -= commission;
+                bank.Balance += commission;
                 var fee = new BankTransaction
                 {
                     Type = TransactionType.Commission,
                     FromAccountId = src.Id,
                     ToAccountId = null,
+                    ToBankAccountId = bank.Id,
                     Amount = commission,
                     Currency = src.Currency,
                     Purpose = $"Комиссия за перевод {Money(amount)} {src.Currency}",
                     Status = TransactionStatus.Success,
                     FromBalanceAfter = src.Balance,
+                    ToBalanceAfter = bank.Balance,
                     InitiatedByUserId = session.UserId,
                     CreatedAt = now
                 };

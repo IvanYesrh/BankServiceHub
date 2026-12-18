@@ -4,9 +4,9 @@
 
 Запуск:  python3 gen_db.py
 Результат:
-  appendix/appendix_a_schema.sql   — DDL (SQL Server, T-SQL): 15 таблиц, 148 столбцов, 24 внешних ключа;
-  text/gen/table_2_4.txt           — таблица «Связи между таблицами» (24 строки);
-  text/gen/table_2_5.txt           — таблица «Состав таблиц» (15 строк).
+  appendix/appendix_a_schema.sql   — DDL (SQL Server, T-SQL): 16 таблиц, 156 столбцов, 26 внешних ключей;
+  text/gen/table_2_4.txt           — таблица «Связи между таблицами» (26 строк);
+  text/gen/table_2_5.txt           — таблица «Состав таблиц» (16 строк).
 Схемы БД (рисунки 2.21–2.26) строит gen_db_figs.py.
 """
 import os
@@ -82,6 +82,16 @@ TABLES = [
              ('OpenedAt', 'datetime2', []),
              ('RowVersion', 'rowversion', []),
          ]),
+    dict(name='BankAccounts', ru='Счета банка',
+         desc='Собственные средства банка по валютам (расширение S18), овердрафт разрешён',
+         cols=[
+             ('Id', 'int', ['PK']),
+             ('Number', 'nvarchar(24)', ['UQ']),
+             ('Currency', 'nvarchar(3)', ['UQ']),
+             ('Balance', 'decimal(18,2)', []),
+             ('OpenedAt', 'datetime2', []),
+             ('RowVersion', 'rowversion', []),
+         ]),
     dict(name='Applications', ru='Заявки',
          desc='Заявки клиентов на подключение сервиса и открытие счёта',
          cols=[
@@ -105,6 +115,8 @@ TABLES = [
              ('Type', 'int', []),
              ('FromAccountId', 'int', ['FK', 'NULL']),
              ('ToAccountId', 'int', ['FK', 'NULL']),
+             ('FromBankAccountId', 'int', ['FK', 'NULL']),
+             ('ToBankAccountId', 'int', ['FK', 'NULL']),
              ('Amount', 'decimal(18,2)', []),
              ('Currency', 'nvarchar(3)', []),
              ('Purpose', 'nvarchar(140)', ['NULL']),
@@ -247,6 +259,8 @@ RELATIONS = [
     ('Cards', 'AccountId', 'Accounts', '1 : 0..M', 'Restrict'),
     ('Transactions', 'FromAccountId', 'Accounts', '0..1 : 0..M', 'Restrict'),
     ('Transactions', 'ToAccountId', 'Accounts', '0..1 : 0..M', 'Restrict'),
+    ('Transactions', 'FromBankAccountId', 'BankAccounts', '0..1 : 0..M', 'Restrict'),
+    ('Transactions', 'ToBankAccountId', 'BankAccounts', '0..1 : 0..M', 'Restrict'),
     ('Transactions', 'InitiatedByUserId', 'Users', '1 : 0..M', 'Restrict'),
     ('Transactions', 'PayeeId', 'Payees', '0..1 : 0..M', 'Restrict'),
     ('Notifications', 'UserId', 'Users', '1 : 0..M', 'Restrict'),
@@ -282,6 +296,8 @@ INDEXES = [
     ('Cards', 'IX_Cards_AccountId_Status', ['AccountId', 'Status'], False, None),
     ('Transactions', 'IX_Transactions_FromAccountId_CreatedAt', ['FromAccountId', 'CreatedAt'], False, None),
     ('Transactions', 'IX_Transactions_ToAccountId_CreatedAt', ['ToAccountId', 'CreatedAt'], False, None),
+    ('Transactions', 'IX_Transactions_FromBankAccountId_CreatedAt', ['FromBankAccountId', 'CreatedAt'], False, None),
+    ('Transactions', 'IX_Transactions_ToBankAccountId_CreatedAt', ['ToBankAccountId', 'CreatedAt'], False, None),
     ('Transactions', 'IX_Transactions_PayeeId_CreatedAt', ['PayeeId', 'CreatedAt'], False, None),
     ('Transactions', 'UX_Transactions_InitiatedByUserId_RequestKey',
      ['InitiatedByUserId', 'RequestKey'], True, '[RequestKey] IS NOT NULL'),

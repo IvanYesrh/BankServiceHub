@@ -19,7 +19,7 @@ node "Компьютер сервера (Windows 10/11)" {
   folder "logs\server-yyyyMMdd.log" as Logs
 }
 node "SQL Server LocalDB" {
-  database "БД BankServiceHub\n15 таблиц" as Db
+  database "БД BankServiceHub\n16 таблиц" as Db
 }
 Client --> ClientCfg : читает
 Server --> ServerCfg : читает

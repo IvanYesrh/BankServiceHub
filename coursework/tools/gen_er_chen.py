@@ -41,14 +41,17 @@ FS_ENT = 9.5
 FS_REL = 8.0
 ROW_GAP = 22.0
 
+_XLIM = (0.0, W)                  # видимый диапазон по X (расширяется для широких диаграмм)
+
 ATTRS = {
     'Users': ('Пользователи', ['Id', 'Login', 'PasswordHash', 'Role', 'Status']),
     'Clients': ('Клиенты', ['Id', 'UserId', 'Passport', 'Phone', 'Verification']),
     'Accounts': ('Счета', ['Id', 'ClientId', 'Number', 'Balance', 'DailyLimit']),
-    'Cards': ('Карты', ['Id', 'ClientId', 'AccountId', 'Number', 'Status']),
+    'Cards': ('Карты', ['Id', 'ClientId', 'AccountId', 'Number', 'CvvHash']),
     'AuditLogs': ('Журнал аудита', ['Id', 'UserId', 'Action', 'Result', 'CreatedAt']),
     'Notifications': ('Уведомления', ['Id', 'UserId', 'Type', 'Title', 'IsRead']),
-    'OtpCodes': ('Коды OTP', ['Id', 'UserId', 'Code', 'Attempts', 'ExpiresAt']),
+    'OtpCodes': ('Коды OTP', ['Id', 'UserId', 'Code', 'Target', 'ExpiresAt']),
+    'BankAccounts': ('Счета банка', ['Id', 'Number', 'Currency', 'Balance', 'OpenedAt']),
     'Transactions': ('Операции', ['Id', 'Type', 'FromAccountId', 'ToAccountId', 'Amount']),
     'Services': ('Сервисы', ['Id', 'Name', 'Category', 'MonthlyFee', 'IsActive']),
     'ClientServices': ('Подключения', ['Id', 'ClientId', 'ServiceId', 'Status', 'NextChargeAt']),
@@ -144,7 +147,9 @@ class Rel:
         for (px, py), (qx, qy), card in ends:
             # подпись кардинальности у конца линии, примыкающего к сущности
             if abs(px - qx) >= abs(py - qy):
+                tw = text_w(card, FS_ATTR)
                 lx = px + (7 if qx > px else -7)
+                lx = min(max(lx, _XLIM[0] + tw / 2 + 1.0), _XLIM[1] - tw / 2 - 1.0)
                 ax.text(lx, py - 7, card, ha='center', va='center', fontsize=FS_ATTR,
                         bbox=dict(fc='white', ec='none', pad=0.6), zorder=5)
             else:
@@ -153,17 +158,23 @@ class Rel:
                         bbox=dict(fc='white', ec='none', pad=0.6), zorder=5)
 
 
-def draw_diagram(name, title, nrows, entities, rels):
+def draw_diagram(name, title, nrows, entities, rels, w=W):
+    global _XLIM
+    _XLIM = ((W - w) / 2.0, (W + w) / 2.0)
     ents = {}
     for key, col, row in entities:
         ents[key] = Ent(key, col, row)
     H = row_top(nrows - 1) + ROW_H + 12
-    fig = plt.figure(figsize=(W / 72.0, H / 72.0), dpi=DPI)
+    fig = plt.figure(figsize=(w / 72.0, H / 72.0), dpi=DPI)
     ax = fig.add_axes([0, 0, 1, 1])
-    ax.set_xlim(0, W)
+    ax.set_xlim(*_XLIM)
     ax.set_ylim(H, 0)
     ax.axis('off')
-    ax.text(W / 2, 5, title, ha='center', va='top', fontsize=11.5, fontweight='bold')
+    fs = 11.5                              # заголовок ужимается в ширину рисунка
+    tw = text_w(title, fs, True)
+    if tw > w - 2 * MARGIN:
+        fs = max(8.0, fs * (w - 2 * MARGIN) / tw)
+    ax.text(W / 2, 5, title, ha='center', va='top', fontsize=fs, fontweight='bold')
     for e in ents.values():
         e.draw(ax)
     for r in rels:
@@ -171,9 +182,9 @@ def draw_diagram(name, title, nrows, entities, rels):
     path = os.path.join(FIG, name + '.png')
     fig.savefig(path, dpi=DPI, facecolor='white')
     plt.close(fig)
-    k = fit_scale(W, H)
-    update_manifest(name, W * k, H * k)
-    print('%-24s %4.0fx%-4.0f пт  кегль %.1f пт' % (name, W * k, H * k, FS_ATTR * k))
+    k = fit_scale(w, H)
+    update_manifest(name, w * k, H * k)
+    print('%-24s %4.0fx%-4.0f пт  кегль %.1f пт' % (name, w * k, H * k, FS_ATTR * k))
 
 
 def main():
@@ -196,25 +207,29 @@ def main():
                  3, [('Users', 0, 0), ('Clients', 1, 0), ('AuditLogs', 0, 1), ('Accounts', 1, 1),
                      ('Cards', 1, 2)], rels)
 
-    # ---------------------------------------------------------------- 2.18 уведомления, коды, операции
-    U, N, O, T, A = (Ent(k, c, r) for k, c, r in (
-        ('Users', 0, 0), ('Notifications', 1, 0), ('OtpCodes', 0, 1), ('Transactions', 1, 1),
-        ('Accounts', 1, 2)))
+    # ---------------------------------------------------------------- 2.18 уведомления, коды, операции, счета банка
+    U, N, B, T, O, A = (Ent(k, c, r) for k, c, r in (
+        ('Users', 0, 0), ('Notifications', 1, 0), ('BankAccounts', 0, 1), ('Transactions', 1, 1),
+        ('OtpCodes', 0, 2), ('Accounts', 1, 2)))
     y0, y1 = hcor_y(0), hcor_y(1)
     rels = [
         Rel('получает', (233.5, 36), 'L', [U.R(dy=-10)], 'R', [N.L(dy=-10)], '1', '0..M'),
-        Rel('запрашивает', (60, y0), 'L', [U.L(), (X_LEFT, U.cy), (X_LEFT, y0)], 'B', [O.T()], '1', '0..M'),
+        Rel('запрашивает', (60, y1), 'L', [U.L(), (X_LEFT, U.cy), (X_LEFT, y1)], 'B', [O.T()], '1', '0..M'),
         Rel('инициирует', (233.5, y0), 'T', [U.R(dy=12), (233.5, U.cy + 12), (233.5, y0 - 15)], 'B',
-            [(233.5, T.cy - 6), T.L(dy=-6)], '1', '0..M'),
-        Rel('списывает', (330, y1), 'T', [T.L(dy=10), (330, T.cy + 10), (330, y1 - 15)], 'B',
+            [(233.5, y0 + 15), (370, y0 + 15), (370, T.y0)], '1', '0..M'),
+        Rel('пополняет', (190, T.cy - 6), 'R', [T.L(dy=-6)], 'L', [B.R(dy=-6)], '0..1', '0..M'),
+        Rel('получает доход', (292, T.cy + 8), 'R', [T.L(dy=8)], 'L', [B.R(dy=8)], '0..1', '0..M'),
+        Rel('списывает', (330, y1), 'T', [T.B(dx=-40), (367, y1 - 19), (330, y1 - 19)], 'B',
             [(385, A.y0)], '0..1', '0..M'),
         Rel('зачисляет', (420, y1), 'T', [T.R(dy=10), (X_RIGHT, T.cy + 10), (X_RIGHT, y1 - 19),
                                            (420, y1 - 19), (420, y1 - 15)], 'B', [(430, A.y0)],
             '0..1', '0..M'),
     ]
-    draw_diagram('fig-2-18-er-operations', 'ER-диаграмма: уведомления, коды подтверждения, операции',
-                 3, [('Users', 0, 0), ('Notifications', 1, 0), ('OtpCodes', 0, 1),
-                     ('Transactions', 1, 1), ('Accounts', 1, 2)], rels)
+    draw_diagram('fig-2-18-er-operations',
+                 'ER-диаграмма: уведомления, коды подтверждения, операции, счета банка',
+                 3, [('Users', 0, 0), ('Notifications', 1, 0), ('BankAccounts', 0, 1),
+                     ('Transactions', 1, 1), ('OtpCodes', 0, 2), ('Accounts', 1, 2)], rels,
+                 w=482.0)                      # запас по бокам для подписей кардинальности
 
     # ---------------------------------------------------------------- 2.19 сервисы и заявки
     S, C, CS, AP, SC = (Ent(k, c, r) for k, c, r in (

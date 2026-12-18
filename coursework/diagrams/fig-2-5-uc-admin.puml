@@ -25,6 +25,7 @@ rectangle "BankServiceHub" {
     usecase "Журнал аудита" as UC1_1
     usecase "Сводная статистика" as UC1_2
     usecase "Аналитика банка" as UC1_3
+    usecase "Счёт банка" as UC1_4
   }
 }
 Actor --> UC0_0
@@ -36,4 +37,5 @@ Actor --> UC1_0
 Actor --> UC1_1
 Actor --> UC1_2
 Actor --> UC1_3
+Actor --> UC1_4
 @enduml

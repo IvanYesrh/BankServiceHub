@@ -231,19 +231,22 @@ B_NOTE = [
     'Applications.OperatorId → Users; ServiceCharges.TransactionId → Transactions.',
 ]
 
-C_COLS = [['Payees', 'Transactions', 'PaymentTemplates'], ['Cards', 'AutoPayments']]
+C_COLS = [['Cards', 'Payees', 'AutoPayments'], ['BankAccounts', 'Transactions', 'PaymentTemplates']]
 C_LINKS = [
-    dict(child='Transactions', parent='Payees', kind='v', label=['PayeeId — 0..1 : 0..M']),
-    dict(child='AutoPayments', parent='Payees', kind='c', xc=62, side='left', yfrac_p=0.55,
-         label=['PayeeId', '1 : 0..M']),
-    dict(child='PaymentTemplates', parent='Payees', kind='c', xc=30, side='right', yfrac_p=0.28,
+    dict(child='Transactions', parent='Payees', kind='h', yoff=-6,
+         label=['PayeeId — 0..1 : 0..M']),
+    dict(child='Transactions', parent='BankAccounts', kind='v', xoff=30,
+         label=['FromBankAccountId, ToBankAccountId', '0..1 : 0..M']),
+    dict(child='AutoPayments', parent='Payees', kind='v', label=['PayeeId — 1 : 0..M']),
+    dict(child='PaymentTemplates', parent='Payees', kind='c', xc=62, side='left', yfrac_p=0.25,
          label=['PayeeId', '1 : 0..M']),
 ]
 C_NOTE = [
     'Ограничение: Transactions.Amount > 0. По умолчанию: Payees.IsActive = 1; Cards.Status = 1.',
-    'Уникальность: Payees.Code, Name; Cards.Number; (ClientId, PayeeId, PayerAccount);',
-    '(InitiatedByUserId, RequestKey). Внешние связи: FromAccountId, ToAccountId → Accounts;',
-    'InitiatedByUserId → Users; ClientId → Clients (контур A).',
+    'Уникальность: Payees.Code, Name; Cards.Number; BankAccounts.Number, Currency;',
+    '(ClientId, PayeeId, PayerAccount); (InitiatedByUserId, RequestKey). Внешние связи:',
+    'FromAccountId, ToAccountId → Accounts; InitiatedByUserId → Users; ClientId → Clients;',
+    'FromBankAccountId, ToBankAccountId → BankAccounts. На BankAccounts.Balance ограничений нет.',
 ]
 
 

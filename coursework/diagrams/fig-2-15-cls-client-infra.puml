@@ -48,7 +48,12 @@ class AsyncRelayCommand {
 }
 class DialogService {
   +ShowAsync(viewModel) : bool
+  +ShowNonModalAsync(viewModel) : bool
+  +HasPendingConfirmation : bool
   +ConfirmAsync(title, message) : bool
+}
+class OtpWindow {
+  +DataContext : DialogHostViewModel
 }
 class ToastService {
   +Success(title, message)
@@ -60,6 +65,7 @@ PageViewModel --|> ViewModelBase
 DialogViewModel --|> ViewModelBase
 PagerViewModel --|> ViewModelBase
 DialogService --> DialogViewModel
+DialogService --> OtpWindow : окно кода (S18)
 PagerViewModel --> RelayCommand
 PagerViewModel --> AsyncRelayCommand
 note bottom of ToastService
@@ -77,4 +83,5 @@ DialogViewModel -[hidden]down- DialogService
 DialogService -[hidden]down- ToastService
 AsyncRelayCommand -[hidden]down- PagerViewModel
 PagerViewModel -[hidden]right- ToastService
+ToastService -[hidden]right- OtpWindow
 @enduml

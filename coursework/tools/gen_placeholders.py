@@ -3,7 +3,7 @@
 """Рамки-заглушки для скриншотов (рисунки 3.7–3.29) и блоки текста к ним.
 
 Запуск:  PYTHONPATH=<pkgs> python3 gen_placeholders.py
-Результат: figures/shot-*.png (23 файла), text/gen/shots.txt.
+Результат: figures/shot-*.png (26 файлов), text/gen/shots.txt.
 """
 import os
 

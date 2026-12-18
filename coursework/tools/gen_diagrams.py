@@ -35,10 +35,10 @@ start
 :Отправка запроса;
 |Сервер|
 :Проверка сессии и прав;
-if (Нужен код подтверждения?) then (да)
-  :Выдача одноразового кода;
+if (Операция клиента с деньгами?) then (да)
+  :Выдача одноразового кода\nв «СМС-центр»;
   |Клиент|
-  :Ввод кода;
+  :Ввод кода в окне\nподтверждения;
   |Сервер|
   :Проверка кода;
 else (нет)
@@ -70,7 +70,7 @@ rectangle " " {
   component "BankHub.Shared\n(DTO, протокол)" as Shared
   note "Система BankServiceHub: один пользователь — одна активная сессия.\nPush-события: notification.new, balance.changed,\napplication.created, application.changed, session.terminated." as N
 }
-database "SQL Server LocalDB\n15 таблиц" as Db
+database "SQL Server LocalDB\n16 таблиц" as Db
 Client --> Wpf : счета, переводы,\nплатежи, заявки
 Operator --> Wpf : заявки, клиенты,\nоперации, отчёты
 Admin --> Wpf : пользователи,\nкаталог, аудит
@@ -134,7 +134,8 @@ D['fig-2-3-uc-customer-2'] = usecase(
     [('Платежи и карты', ['Платёж поставщику', 'Шаблоны платежей', 'Автоплатежи',
                           'Выпуск карты', 'Блокировка карты', 'Оплата с карты']),
      ('Сервисы и заявки', ['Каталог сервисов', 'Мои сервисы', 'Заявка на сервис',
-                           'Заявка на счёт', 'Отзыв заявки'])])
+                           'Заявка на счёт', 'Отзыв заявки']),
+     ('Подтверждение и CVV (S18)', ['Подтверждение операции кодом', 'Новый CVV в SMS'])])
 
 D['fig-2-4-uc-operator'] = usecase(
     'Варианты использования оператора банка',
@@ -144,7 +145,7 @@ D['fig-2-4-uc-operator'] = usecase(
      ('Клиенты', ['Поиск и карточка клиента', 'Блокировка клиента',
                   'Пополнение счёта', 'Изменение лимита', 'Проверка клиента']),
      ('Операции и отчёты', ['Журнал операций', 'Отчёты по заявкам и операциям',
-                            'Аналитика банка'])])
+                            'Аналитика банка', 'Счёт банка'])])
 
 D['fig-2-5-uc-admin'] = usecase(
     'Варианты использования администратора',
@@ -152,7 +153,7 @@ D['fig-2-5-uc-admin'] = usecase(
     [('Пользователи', ['Список пользователей', 'Создание сотрудника', 'Изменение сотрудника',
                        'Блокировка пользователя', 'Сброс пароля']),
      ('Каталог и аудит', ['Управление каталогом сервисов', 'Журнал аудита',
-                          'Сводная статистика', 'Аналитика банка'])])
+                          'Сводная статистика', 'Аналитика банка', 'Счёт банка'])])
 
 D['fig-2-6-act-transfer'] = r"""@startuml
 title Диаграмма деятельности: перевод средств
@@ -168,16 +169,14 @@ if (Данные корректны?) then (нет)
   :Отказ, операция «Отклонена»;
   stop
 endif
-if (Сумма не меньше\nпорога подтверждения?) then (да)
-  :Запрос и проверка\nодноразового кода;
-endif
 :Расчёт комиссии, проверка\nостатка и лимита;
 if (Хватает средств и лимита?) then (нет)
   :Отказ, операция «Отклонена»;
   stop
 endif
+:Запрос и проверка одноразового кода\n(с S18 — для любой суммы);
 repeat
-  :Транзакция: списание,\nзачисление, запись операции;
+  :Транзакция: списание, зачисление,\nзапись операции, комиссия на счёт банка;
 repeat while (Конфликт версии строки\nи попыток меньше трёх?) is (да) not (нет)
 :Аудит, push balance.changed,\nуведомления;
 |Клиент|
@@ -448,6 +447,7 @@ class CardService {
   +ListAsync(session)
   +IssueAsync(...)
   +RevealAsync(...)
+  +RequestCvvAsync(...)
   +SetBlockedAsync(...)
 }
 class TransferService {
@@ -473,6 +473,11 @@ class NotificationService {
 class OtpService {
   +IssueAsync(...)
   +VerifyAsync(...)
+  +{static} RequiredMessage(...)
+}
+class BankAccountService {
+  +{static} RequireAsync(db, currency)
+  +ListAsync()
 }
 class AuditService {
   +WriteAsync(...)
@@ -480,21 +485,26 @@ class AuditService {
 BillingScheduler --> BillingService : вызывает
 AutoPaymentScheduler --> PaymentService : вызывает
 note bottom of AuditService
-  Все сервисы обращаются к OtpService, NotificationService
-  и AuditService через контейнер ServerServices.
+  Все сервисы обращаются к OtpService, NotificationService,
+  AuditService и BankAccountService через контейнер ServerServices.
 end note
+TransferService --> BankAccountService : пополнение, комиссия (S18)
+BillingService --> BankAccountService : плата за сервис (S18)
+CardService --> OtpService : код на новый CVV (S18)
 BillingScheduler -[hidden]right- BillingService
 BillingService -[hidden]right- AutoPaymentScheduler
 CardService -[hidden]right- TransferService
 TransferService -[hidden]right- PaymentService
 PasswordHasher -[hidden]right- NotificationService
 NotificationService -[hidden]right- OtpService
+OtpService -[hidden]right- BankAccountService
 BillingScheduler -[hidden]down- CardService
 CardService -[hidden]down- PasswordHasher
 PasswordHasher -[hidden]down- AuditService
 BillingService -[hidden]down- TransferService
 TransferService -[hidden]down- NotificationService
 AutoPaymentScheduler -[hidden]down- PaymentService
+AutoPaymentScheduler -[hidden]down- BankAccountService
 PaymentService -[hidden]down- OtpService
 @enduml
 """
@@ -593,7 +603,12 @@ class AsyncRelayCommand {
 }
 class DialogService {
   +ShowAsync(viewModel) : bool
+  +ShowNonModalAsync(viewModel) : bool
+  +HasPendingConfirmation : bool
   +ConfirmAsync(title, message) : bool
+}
+class OtpWindow {
+  +DataContext : DialogHostViewModel
 }
 class ToastService {
   +Success(title, message)
@@ -605,6 +620,7 @@ PageViewModel --|> ViewModelBase
 DialogViewModel --|> ViewModelBase
 PagerViewModel --|> ViewModelBase
 DialogService --> DialogViewModel
+DialogService --> OtpWindow : окно кода (S18)
 PagerViewModel --> RelayCommand
 PagerViewModel --> AsyncRelayCommand
 note bottom of ToastService
@@ -622,6 +638,7 @@ DialogViewModel -[hidden]down- DialogService
 DialogService -[hidden]down- ToastService
 AsyncRelayCommand -[hidden]down- PagerViewModel
 PagerViewModel -[hidden]right- ToastService
+ToastService -[hidden]right- OtpWindow
 @enduml
 """
 
@@ -642,7 +659,7 @@ node "Компьютер сервера (Windows 10/11)" {
   folder "logs\server-yyyyMMdd.log" as Logs
 }
 node "SQL Server LocalDB" {
-  database "БД BankServiceHub\n15 таблиц" as Db
+  database "БД BankServiceHub\n16 таблиц" as Db
 }
 Client --> ClientCfg : читает
 Server --> ServerCfg : читает
@@ -671,9 +688,9 @@ rectangle "Окно входа\nлогин, пароль,\nнастройки п
 rectangle "Регистрация\nнового клиента" as Reg
 rectangle "Оболочка\nменю роли, шапка,\nобласть страницы" as Shell
 rectangle "Клиент\nГлавная\nСчета и операции\nПеревод\nПлатежи\nКарты\nАналитика\nСервисы\nМои заявки\nУведомления\nСМС-центр\nПрофиль" as C
-rectangle "Оператор\nЗаявки\nКлиенты\nОперации\nОтчёты\nАналитика банка\nПрофиль" as O
-rectangle "Администратор\nОбзор\nПользователи\nКаталог сервисов\nЖурнал аудита\nАналитика банка\nПрофиль" as A
-rectangle "Диалоги (14)\nподтверждение, выписка,\nквитанция, карточка клиента" as D
+rectangle "Оператор\nЗаявки\nКлиенты\nОперации\nОтчёты\nАналитика банка\nСчёт банка\nПрофиль" as O
+rectangle "Администратор\nОбзор\nАналитика банка\nСчёт банка\nПользователи\nКаталог сервисов\nЖурнал аудита\nПрофиль" as A
+rectangle "Диалоги (14) и окно кода\nподтверждение, выписка,\nквитанция, карточка клиента" as D
 Login -[norank]right-> Reg : «Зарегистрироваться»
 Reg -[norank]left-> Login : «Назад»
 Login -down-> Shell : успешный вход

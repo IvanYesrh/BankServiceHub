@@ -18,7 +18,7 @@ rectangle " " {
   component "BankHub.Shared\n(DTO, протокол)" as Shared
   note "Система BankServiceHub: один пользователь — одна активная сессия.\nPush-события: notification.new, balance.changed,\napplication.created, application.changed, session.terminated." as N
 }
-database "SQL Server LocalDB\n15 таблиц" as Db
+database "SQL Server LocalDB\n16 таблиц" as Db
 Client --> Wpf : счета, переводы,\nплатежи, заявки
 Operator --> Wpf : заявки, клиенты,\nоперации, отчёты
 Admin --> Wpf : пользователи,\nкаталог, аудит

@@ -165,12 +165,20 @@ class Flow:
         if self.last is not None:
             self._arrow((0, self.last.bottom), (0, self.y))
             if getattr(self, 'next_label', ''):
-                self._label(6, (self.last.bottom + self.y) / 2, self.next_label)
+                self._main_label((self.last.bottom + self.y) / 2, self.next_label)
         self.next_label = ''
         n = self._draw(kind, text, 0, cy, self.w_main)
         self.y += h + GAP
         self.last = n
         return n
+
+    def _main_label(self, y, text):
+        """Подпись перехода в основном столбце; после слияния с побочной ветвью — слева."""
+        if getattr(self, 'merge_left', False):
+            self._label(-6, y, text, ha='right')
+        else:
+            self._label(6, y, text)
+        self.merge_left = False
 
     def term(self, text):
         return self.add('term', text)
@@ -248,13 +256,15 @@ class Flow:
         if self.last is not None:
             self._arrow((0, self.last.bottom), (0, self.y))
             if main_label:
-                self._label(6, (self.last.bottom + self.y) / 2, main_label)
+                self._main_label((self.last.bottom + self.y) / 2, main_label)
         d = self._draw('cond', text, 0, cy, self.w_main)
         y_merge = cy + h / 2 + GAP / 2
+        self.merge_left = False
         if side:
             self.y_side = cy
             sgn = 1 if side_pos == 'right' else -1
             self._side(side, (d.right if sgn > 0 else d.left, cy), side_label, y_merge, sgn)
+            self.merge_left = any(n[0] == 'merge' for n in side)   # линия слияния идёт в (0, y_merge)
         if loop is not None:                      # возврат в начало цикла (условие в конце)
             self._path([(d.left, cy), (X_LOOP, cy), (X_LOOP, loop), (self.loop_node.left, loop)])
             self._label(X_LOOP + 5, (cy + loop) / 2, loop_label)
@@ -350,13 +360,14 @@ def flow_transfer():
     f.cond('Данные корректны и клиент проверен?',
            side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
     f.proc('Расчёт комиссии: 1 %, от 0,50 до 50,00 BYN')
-    f.cond('Сумма не меньше порога подтверждения?', main_label='нет',
-           side=[('proc', 'Выдача и проверка одноразового кода'),
-                 ('cond', 'Код верный?', [('conn', A)]), ('merge',)], side_label='да')
     f.proc('Проверка остатка и суточного лимита')
     f.cond('Средств и лимита хватает?', side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
+    f.proc('Выдача и проверка одноразового кода (для любой суммы)')
+    f.cond('Код верный?', side=[('conn', A)])
     f.proc('Транзакция: списание, зачисление, запись операции')
     f.loop_start()
+    f.cond('Комиссия больше нуля?', main_label='нет',
+           side=[('proc', 'Списание комиссии на счёт банка'), ('merge',)], side_label='да')
     f.cond('Конфликт версии и попыток < 3?', loop=f.loop_node.cy, loop_label='да',
            main_label='нет')
     f.proc('Аудит, уведомления, push balance.changed')
@@ -372,11 +383,10 @@ def flow_payment():
     f.proc('Проверка сессии, роли, данных, счёта в BYN')
     f.cond('Данные корректны и клиент проверен?',
            side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
-    f.cond('Сумма не меньше порога подтверждения?', main_label='нет',
-           side=[('proc', 'Выдача и проверка одноразового кода'),
-                 ('cond', 'Код верный?', [('conn', A)]), ('merge',)], side_label='да')
     f.proc('Проверка остатка и суточного лимита')
     f.cond('Средств и лимита хватает?', side=[('proc', 'Операция «Отклонена»'), ('conn', A)])
+    f.proc('Выдача и проверка одноразового кода (для любой суммы)')
+    f.cond('Код верный?', side=[('conn', A)])
     f.proc('Транзакция: списание со счёта, запись операции')
     f.loop_start()
     f.cond('Конфликт версии и попыток < 3?', loop=f.loop_node.cy, loop_label='да',
@@ -424,7 +434,7 @@ def flow_card():
     f.cond('Номер уникален?', loop=f.loop_node.cy, loop_label='нет', main_label='да')
     f.proc('Срок 3 года, хеш CVV (PBKDF2)')
     f.proc('Сохранение карты, запись в аудит')
-    f.data('Ответ: маска номера, срок, CVV')
+    f.data('Ответ: маска номера, срок, CVV — один раз')
     f.finish('Ответ клиенту: код ошибки и сообщение')
     f.save('fig-3-5-flow-card')
 
