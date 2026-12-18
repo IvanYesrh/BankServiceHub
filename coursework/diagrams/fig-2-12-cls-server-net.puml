@@ -1,0 +1,85 @@
+@startuml
+title Диаграмма классов: сетевой слой сервера
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam classAttributeIconSize 0
+skinparam ClassFontSize 12
+skinparam ClassAttributeFontSize 11
+skinparam PackageFontSize 12
+hide empty members
+top to bottom direction
+class TcpServer {
+  +TcpServer(services, dispatcher)
+  +RunAsync(ct) : Task
+  +StopAsync() : Task
+}
+class ClientConnection {
+  +Id : string
+  +RemoteAddress : string
+  +Session : Session?
+  +SendAsync(frame, ct) : Task
+  +RunAsync(ct) : Task
+  +Close() : void
+}
+class Dispatcher {
+  +Register(action, roles, handler)
+  +RegisterAll(assembly)
+  +HandleAsync(request, connection) : Frame
+}
+interface IHandlerGroup {
+  +Register(d : Dispatcher)
+}
+class RequestContext {
+  +Request : Frame
+  +Connection : ClientConnection
+  +Services : ServerServices
+  +Session : Session?
+  +Ip : string
+  +Payload() : T
+  +RequireSession() : Session
+}
+class SessionManager {
+  +Count : int
+  +Create(userId, login, role, ...) : Session
+  +GetByToken(token) : Session?
+  +TerminateAsync(session, reason, ...)
+  +SendToUserAsync(userId, event, payload)
+  +SendToRoleAsync(role, event, payload)
+}
+class ServerServices {
+  +Settings : ServerSettings
+  +Sessions : SessionManager
+  +Audit : AuditService
+  +Notifications : NotificationService
+  +Stats : ServerStats
+  +NewDb() : BankDbContext
+}
+class Session {
+  +Token : string
+  +UserId : int
+  +Login : string
+  +Role : Role
+  +ClientId : int?
+  +LastActivityAt : DateTime
+}
+TcpServer --> ClientConnection : создаёт
+TcpServer --> Dispatcher
+ClientConnection --> Dispatcher : HandleAsync
+Dispatcher --> IHandlerGroup : регистрирует
+Dispatcher ..> RequestContext : формирует
+Dispatcher --> SessionManager : аутентификация
+RequestContext --> ServerServices
+SessionManager --> Session : управляет
+TcpServer -[hidden]right- ClientConnection
+ClientConnection -[hidden]right- Dispatcher
+IHandlerGroup -[hidden]right- RequestContext
+RequestContext -[hidden]right- SessionManager
+ServerServices -[hidden]right- Session
+TcpServer -[hidden]down- IHandlerGroup
+IHandlerGroup -[hidden]down- ServerServices
+ClientConnection -[hidden]down- RequestContext
+RequestContext -[hidden]down- Session
+Dispatcher -[hidden]down- SessionManager
+@enduml

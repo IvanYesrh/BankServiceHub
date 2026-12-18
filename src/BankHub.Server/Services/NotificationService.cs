@@ -17,7 +17,7 @@ namespace BankHub.Server.Services;
 public sealed class NotificationService
 {
     /// <summary>Название сервиса, подключение которого включает SMS-информирование.</summary>
-    public const string SmsServiceName = "SMS-информирование";
+    public const string SmsServiceName = ServiceNames.Sms;
 
     /// <summary>Заголовок SMS-записи: в SMS заголовка нет, в журнале видно название услуги.</summary>
     private const string SmsTitle = SmsServiceName;
@@ -72,12 +72,54 @@ public sealed class NotificationService
             CreatedAt = entity.CreatedAt
         };
 
-        // Если пользователь не в сети, push молча пропускается; сбой отправки логирует SessionManager
-        await _sessions.SendToUserAsync(userId, EventNames.NotificationNew, dto);
+        // Push в реальном времени — функция сервиса «Push-уведомления» (S17): без него уведомление ждёт в журнале
+        if (await IsPushEnabledAsync(userId))
+        {
+            // Если пользователь не в сети, push молча пропускается; сбой отправки логирует SessionManager
+            await _sessions.SendToUserAsync(userId, EventNames.NotificationNew, dto);
+        }
 
         // SMS отправляется после уведомления в приложении и не влияет на его результат
         await TrySendSmsAsync(userId, type, entity.Message, entity.CreatedAt);
         return dto;
+    }
+
+    /// <summary>
+    /// Push баланса владельцу счёта: отправляется, только если у него активен сервис «Push-уведомления» (S17).
+    /// </summary>
+    public async Task SendBalanceChangedAsync(int userId, int accountId, decimal balance)
+    {
+        if (!await IsPushEnabledAsync(userId))
+        {
+            return;
+        }
+
+        await _sessions.SendToUserAsync(userId, EventNames.BalanceChanged,
+            new BalanceChangedEvent { AccountId = accountId, Balance = balance });
+    }
+
+    // Сотрудникам (у них нет профиля клиента) push отправляется всегда; клиентам — при активном сервисе
+    private async Task<bool> IsPushEnabledAsync(int userId)
+    {
+        try
+        {
+            await using var db = new BankDbContext(_dbOptions);
+            var client = await db.Clients
+                .Where(c => c.UserId == userId)
+                .Select(c => new
+                {
+                    HasPush = c.ClientServices.Any(cs => cs.Status == ClientServiceStatus.Active
+                                                        && cs.Service.Name == ServiceNames.Push)
+                })
+                .FirstOrDefaultAsync();
+            return client is null || client.HasPush;
+        }
+        catch (Exception ex)
+        {
+            // Сбой проверки не должен лишать клиента уведомлений
+            Log.Warn($"Не удалось проверить сервис «{ServiceNames.Push}» для пользователя {userId}: {ex.Message}");
+            return true;
+        }
     }
 
     /// <summary>
@@ -137,7 +179,17 @@ public sealed class NotificationService
     /// Пишет сообщение в журнал «СМС-центр» независимо от подключения услуги «SMS-информирование»
     /// (расширение S16f): без кода подтверждения операцию выполнить нельзя, поэтому код доставляется всегда.
     /// </summary>
-    public async Task<bool> SendSecuritySmsAsync(int userId, string message, DateTime createdAt)
+    public Task<bool> SendSecuritySmsAsync(int userId, string message, DateTime createdAt)
+    {
+        return SendSecuritySmsAsync(userId, NotificationType.Otp, OtpTitle, message, createdAt);
+    }
+
+    /// <summary>
+    /// Служебное SMS-сообщение, которое доставляется всегда: код подтверждения или код безопасности карты
+    /// (расширение S18). Тип и заголовок записи задаёт вызывающий код.
+    /// </summary>
+    public async Task<bool> SendSecuritySmsAsync(
+        int userId, NotificationType type, string title, string message, DateTime createdAt)
     {
         try
         {
@@ -145,8 +197,8 @@ public sealed class NotificationService
             db.Notifications.Add(new Notification
             {
                 UserId = userId,
-                Type = NotificationType.Otp,
-                Title = Truncate(OtpTitle, 100),
+                Type = type,
+                Title = Truncate(title, 100),
                 Message = Truncate(SmsPrefix + message, SmsMaxLength),
                 IsRead = true,
                 Channel = NotificationChannel.Sms,
@@ -158,7 +210,7 @@ public sealed class NotificationService
         catch (Exception ex)
         {
             // Отсутствие записи не отменяет выдачу кода: клиент увидит ошибку и запросит код повторно
-            Log.Warn($"Не удалось записать код подтверждения для пользователя {userId}: {ex.Message}");
+            Log.Warn($"Не удалось записать служебное SMS для пользователя {userId}: {ex.Message}");
             return false;
         }
     }
@@ -170,9 +222,6 @@ public sealed class NotificationService
         return type is NotificationType.TransferIn or NotificationType.Deposit
             or NotificationType.ServiceFee or NotificationType.Payment;
     }
-
-    /// <summary>Длина текста SMS для проверки в тестах.</summary>
-    public static int SmsLengthLimit => SmsMaxLength;
 
     // Строки усекаются по длине столбцов, чтобы запись не отклонялась БД
     private static string Truncate(string value, int maxLength)

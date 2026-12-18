@@ -34,7 +34,8 @@ public sealed class SystemHandlers : IHandlerGroup
             CommissionPercent = commission.Percent,
             CommissionMin = commission.MinAmount,
             CommissionMax = commission.MaxAmount,
-            OtpThreshold = _s.Settings.Otp.Threshold
+            OtpThreshold = _s.Settings.Otp.Threshold,
+            OtpForeignThreshold = _s.Settings.Otp.ForeignThreshold
         });
     }
 }

@@ -51,4 +51,7 @@ public static class Constants
 
     /// <summary>Максимальная длина причины блокировки карты (расширение S16j).</summary>
     public const int CardBlockReasonMaxLength = 100;
+
+    /// <summary>Сколько раз в сутки клиент может запросить новый CVV карты в SMS (расширение S18).</summary>
+    public const int CvvSmsDailyLimit = 3;
 }

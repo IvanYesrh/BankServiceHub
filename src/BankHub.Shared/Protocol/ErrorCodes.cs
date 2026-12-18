@@ -21,6 +21,9 @@ public static class ErrorCodes
 
     /// <summary>Клиент ещё не проверен банком, денежные операции недоступны (расширение S16g).</summary>
     public const string ClientNotVerified = "CLIENT_NOT_VERIFIED";
+    /// <summary>Функция доступна только при активном подключении платного сервиса (расширение S17).</summary>
+    public const string ServiceNotActive = "SERVICE_NOT_ACTIVE";
+
     public const string InternalError = "INTERNAL_ERROR";
     public const string NetworkTimeout = "NETWORK_TIMEOUT";
     public const string NetworkError = "NETWORK_ERROR";

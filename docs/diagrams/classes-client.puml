@@ -53,8 +53,13 @@ package "BankHub.Client.Network" {
     + PaymentsScheduleSaveAsync(request) : Task<AutoPaymentDto>
     + PaymentsScheduleDeleteAsync(request) : Task
     + CardsMyAsync() : Task<List<CardDto>>
-    + CardsIssueAsync(request) : Task<CardDto>
+    + CardsIssueAsync(request) : Task<IssueCardResult>
+    + CardsRevealAsync(request) : Task<CardRevealDto>
+    + CardsPayAsync(request) : Task<TransactionDto>
+    + CardsCvvRequestAsync(request) : Task<CardCvvResultDto>
     + CardsSetBlockedAsync(request) : Task<CardDto>
+    + BankAccountsAsync() : Task<List<BankAccountDto>>
+    + BankTransactionsAsync(query) : Task<PagedResult<TransactionDto>>
   }
 }
 
@@ -100,6 +105,14 @@ package "BankHub.Client.Infrastructure" {
 
   class DialogService {
     + ShowAsync(viewModel) : Task<bool>
+    + ShowNonModalAsync(viewModel) : Task<bool>
+    + HasPendingConfirmation : bool
+    + ActivatePendingConfirmation()
+    + CloseNonModal()
+  }
+
+  class OtpWindow {
+    + DataContext : DialogHostViewModel
   }
 
   class ToastService <<singleton>> {
@@ -149,6 +162,7 @@ package "Страницы клиента" {
     + TotalText : string
   }
   class ServicesViewModel
+  class CardsViewModel
   class MyApplicationsViewModel
   class NotificationsViewModel
   class SmsCenterViewModel {
@@ -167,6 +181,13 @@ package "Страницы оператора" {
   class ClientsViewModel
   class OperationsViewModel
   class ReportsViewModel
+  class BankAccountViewModel {
+    + Accounts : ObservableCollection<BankAccountRowViewModel>
+    + Operations : ObservableCollection<BankOperationRowViewModel>
+    + SelectedType : int
+    + ShowOperationsCommand : ICommand
+    + ResetCommand : ICommand
+  }
 }
 
 package "Страницы администратора" {
@@ -209,8 +230,24 @@ package "Строки таблиц и диалоги" {
     + SummaryText : string
     + Code : string
     + CodeError : string?
-    + Result : TransactionDto?
+    + FailureMessage : string?
+    + Result : object?
+    + TransactionResult : TransactionDto?
+    + CvvResult : CardCvvResultDto?
+    + OpenSmsCenterCommand : ICommand
+    + {static} ForTransfer(request, summary) : OtpDialogViewModel
+    + {static} ForPayment(request, summary) : OtpDialogViewModel
+    + {static} ForCardPay(request, summary) : OtpDialogViewModel
+    + {static} ForCardCvv(request, summary) : OtpDialogViewModel
     + ConfirmAsync() : Task<bool>
+  }
+  class BankAccountRowViewModel {
+    + BalanceText : string
+    + StateText : string
+  }
+  class BankOperationRowViewModel {
+    + AmountText : string
+    + BankBalanceText : string
   }
   class StatementDialogViewModel {
     + AccountText : string
@@ -250,6 +287,7 @@ PageViewModel <|-- DashboardViewModel
 PageViewModel <|-- AccountsViewModel
 PageViewModel <|-- TransferViewModel
 PageViewModel <|-- ServicesViewModel
+PageViewModel <|-- CardsViewModel
 PageViewModel <|-- MyApplicationsViewModel
 PageViewModel <|-- NotificationsViewModel
 PageViewModel <|-- SmsCenterViewModel
@@ -258,6 +296,7 @@ PageViewModel <|-- QueueViewModel
 PageViewModel <|-- ClientsViewModel
 PageViewModel <|-- OperationsViewModel
 PageViewModel <|-- ReportsViewModel
+PageViewModel <|-- BankAccountViewModel
 PageViewModel <|-- AdminDashboardViewModel
 PageViewModel <|-- UsersViewModel
 PageViewModel <|-- ServicesAdminViewModel
@@ -266,6 +305,7 @@ DashboardViewModel --> ApiClient
 AccountsViewModel --> ApiClient
 TransferViewModel --> ApiClient
 ServicesViewModel --> ApiClient
+CardsViewModel --> ApiClient
 MyApplicationsViewModel --> ApiClient
 NotificationsViewModel --> ApiClient
 SmsCenterViewModel --> ApiClient
@@ -276,6 +316,10 @@ QueueViewModel --> ApiClient
 ClientsViewModel --> ApiClient
 OperationsViewModel --> ApiClient
 ReportsViewModel --> ApiClient
+BankAccountViewModel --> ApiClient
+BankAccountViewModel --> BankAccountRowViewModel
+BankAccountViewModel --> BankOperationRowViewModel
+BankAccountViewModel --> PagerViewModel
 AdminDashboardViewModel --> ApiClient
 UsersViewModel --> ApiClient
 ServicesAdminViewModel --> ApiClient
@@ -287,7 +331,10 @@ StatementDialogViewModel --> StatementDocuments
 StatementDialogViewModel --> TransactionRowViewModel
 TransferViewModel --> OtpDialogViewModel
 TransferViewModel --> DialogService
+CardsViewModel --> OtpDialogViewModel
 OtpDialogViewModel --> ApiClient
+DialogService --> OtpWindow : "окно кода (S18)"
+OtpWindow --> OtpDialogViewModel : "DataTemplate"
 MyApplicationsViewModel --> PagerViewModel
 NotificationsViewModel --> PagerViewModel
 OperationsViewModel --> PagerViewModel

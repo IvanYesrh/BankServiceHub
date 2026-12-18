@@ -496,19 +496,26 @@ public sealed class PaymentsViewModel : PageViewModel
             return;
         }
 
+        var request = new PaymentRequest
+        {
+            AccountId = _selectedAccount.Id,
+            PayeeId = _selectedPayee.Id,
+            PayerAccount = _payerAccount.Trim(),
+            Amount = amount,
+            Purpose = string.IsNullOrWhiteSpace(_purpose) ? null : _purpose.Trim(),
+            SaveTemplate = _saveTemplate,
+            RepeatDays = RepeatDays,
+            // Один ключ на попытку платежа: повтор с тем же ключом не создаст второй платёж (S17)
+            RequestId = Guid.NewGuid().ToString("N")
+        };
+        var summary = $"{_selectedPayee.Name}: {MoneyConverter.Format(amount, _selectedAccount.Currency)}, "
+                      + $"лицевой счёт {request.PayerAccount}\n"
+                      + $"Списание со счёта {AccountNumberFormatter.Format(_selectedAccount.Number)}.";
+
         IsBusy = true;
         try
         {
-            _lastPayment = await AppState.Api.PaymentsExecuteAsync(new PaymentRequest
-            {
-                AccountId = _selectedAccount.Id,
-                PayeeId = _selectedPayee.Id,
-                PayerAccount = _payerAccount.Trim(),
-                Amount = amount,
-                Purpose = string.IsNullOrWhiteSpace(_purpose) ? null : _purpose.Trim(),
-                SaveTemplate = _saveTemplate,
-                RepeatDays = RepeatDays
-            });
+            _lastPayment = await SubmitAsync(request, summary);
         }
         catch (ApiException ex)
         {
@@ -518,6 +525,12 @@ public sealed class PaymentsViewModel : PageViewModel
         finally
         {
             IsBusy = false;
+        }
+
+        // Окно кода закрыто отменой: платёж не выполнен, форма остаётся заполненной
+        if (_lastPayment is null)
+        {
+            return;
         }
 
         IsPaid = true;
@@ -530,6 +543,41 @@ public sealed class PaymentsViewModel : PageViewModel
             : PaidPayeeText);
 
         await ReloadQuietlyAsync();
+    }
+
+    // S17: сервер требует одноразовый код и отвечает OTP_REQUIRED, выдавая код в «СМС-центр».
+    // С расширения S18 код нужен для любой суммы, а вводится он в отдельном окне, которое не блокирует меню.
+    private static async Task<TransactionDto?> SubmitAsync(PaymentRequest request, string summary)
+    {
+        // Одно подтверждение за раз: новый запрос обесценил бы код уже открытой операции
+        if (DialogService.Instance.HasPendingConfirmation)
+        {
+            DialogService.Instance.ActivatePendingConfirmation();
+            ToastService.Instance.Warning("Подтверждение операции",
+                "Сначала завершите или отмените подтверждение в открытом окне.");
+            return null;
+        }
+
+        try
+        {
+            return await AppState.Api.PaymentsExecuteAsync(request);
+        }
+        catch (ApiException ex) when (ex.Code == ErrorCodes.OtpRequired)
+        {
+            var dialog = OtpDialogViewModel.ForPayment(request, summary);
+            if (await DialogService.Instance.ShowNonModalAsync(dialog))
+            {
+                return dialog.TransactionResult;
+            }
+
+            // Окно закрыто отменой или бизнес-ошибкой, не связанной с кодом (средства, лимит)
+            if (dialog.FailureMessage is { } failure)
+            {
+                ToastService.Instance.Error("Ошибка", failure);
+            }
+
+            return null;
+        }
     }
 
     // Квитанция — только чтение: номер операции, дата, поставщик, лицевой счёт, сумма и остаток

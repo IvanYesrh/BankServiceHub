@@ -158,6 +158,13 @@ public sealed class ServiceHandlers : IHandlerGroup
             throw new ApiException(ErrorCodes.Conflict, "Сервис уже отключён");
         }
 
+        // «Интернет-банкинг» — базовый сервис: без него клиент не сможет войти в систему (расширение S17)
+        if (connection.Service.Name == ServiceNames.InternetBanking)
+        {
+            throw new ApiException(ErrorCodes.Conflict,
+                "«Интернет-банкинг» — базовый сервис: без него работа с системой невозможна, отключить его нельзя");
+        }
+
         connection.Status = ClientServiceStatus.Disconnected;
         connection.DisconnectedAt = DateTime.UtcNow;
         // Начисления по отключённому сервису больше не планируются

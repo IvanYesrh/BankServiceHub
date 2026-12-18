@@ -186,8 +186,8 @@ public sealed class StatementDialogViewModel : DialogViewModel
             var statement = await AppState.Api.AccountsStatementAsync(new StatementQuery
             {
                 AccountId = _account.Id,
-                From = _from!.Value,
-                To = _to!.Value
+                From = CalendarDate.Normalize(_from!.Value),
+                To = CalendarDate.Normalize(_to!.Value)
             });
             Apply(statement);
         }
@@ -247,7 +247,8 @@ public sealed class StatementDialogViewModel : DialogViewModel
         OnPropertyChanged(nameof(SummaryText));
     }
 
-    // Экспорт работает по уже сформированной выписке: повторный запрос к серверу не нужен
+    // Экспорт запрашивает выписку у сервера с признаком ForExport: так сервер проверяет,
+    // что у клиента активен сервис «Электронные выписки» (расширение S17)
     private async Task ExportAsync(string extension)
     {
         if (_statement is null)
@@ -266,9 +267,26 @@ public sealed class StatementDialogViewModel : DialogViewModel
             return;
         }
 
-        var content = isHtml
-            ? StatementDocuments.BuildHtml(_statement)
-            : StatementDocuments.BuildCsv(_statement.Items);
+        string content;
+        try
+        {
+            var statement = await AppState.Api.AccountsStatementAsync(new StatementQuery
+            {
+                AccountId = _account.Id,
+                From = CalendarDate.Normalize(_from!.Value),
+                To = CalendarDate.Normalize(_to!.Value),
+                ForExport = true
+            });
+            content = isHtml
+                ? StatementDocuments.BuildHtml(statement)
+                : StatementDocuments.BuildCsv(statement.Items);
+        }
+        catch (ApiException ex)
+        {
+            FileError = ex.Message;
+            Message = null;
+            return;
+        }
 
         try
         {

@@ -1,0 +1,247 @@
+<UserControl x:Class="BankHub.Client.Views.Pages.BankAnalyticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BankHub.Client.Controls">
+
+  <!-- Заголовок и прокрутку даёт оболочка -->
+  <StackPanel>
+
+    <!-- Период (расширение S17) -->
+    <Border Background="{StaticResource SurfaceAltBrush}"
+            CornerRadius="10"
+            Padding="16"
+            Margin="0,0,0,16">
+      <StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition Width="160" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="С" />
+            <DatePicker Style="{StaticResource AppDatePicker}"
+                        SelectedDate="{Binding FromDate, Mode=TwoWay}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="8,0,8,0">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="По" />
+            <DatePicker Style="{StaticResource AppDatePicker}"
+                        SelectedDate="{Binding ToDate, Mode=TwoWay}" />
+          </StackPanel>
+
+          <Button Grid.Column="3"
+                  Style="{StaticResource PrimaryButton}"
+                  Height="40"
+                  MinWidth="150"
+                  Margin="8,0,0,0"
+                  VerticalAlignment="Bottom"
+                  Content="Показать"
+                  Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <Button Style="{StaticResource SecondaryButton}"
+                  Height="36"
+                  Padding="16,0"
+                  Content="7 дней"
+                  Command="{Binding WeekCommand}" />
+          <Button Style="{StaticResource SecondaryButton}"
+                  Height="36"
+                  Padding="16,0"
+                  Margin="8,0,0,0"
+                  Content="30 дней"
+                  Command="{Binding MonthCommand}" />
+          <Button Style="{StaticResource SecondaryButton}"
+                  Height="36"
+                  Padding="16,0"
+                  Margin="8,0,0,0"
+                  Content="90 дней"
+                  Command="{Binding QuarterCommand}" />
+          <Button Style="{StaticResource SecondaryButton}"
+                  Height="36"
+                  Padding="16,0"
+                  Margin="8,0,0,0"
+                  Content="Год"
+                  Command="{Binding YearCommand}" />
+
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="16,0,0,0"
+                     VerticalAlignment="Center"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="{Binding PeriodText}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Плитки показателей -->
+    <UniformGrid Columns="4" Margin="0,0,0,12">
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Клиентов" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding ClientsText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Проверены" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource SuccessBrush}"
+                     Text="{Binding VerifiedText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Ожидают проверки" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource WarningBrush}"
+                     Text="{Binding PendingText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Активных подключений" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding ConnectionsText}" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Margin="0,2,0,0"
+                     Text="{Binding SuspendedText, StringFormat='Приостановлено: {0}'}" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <UniformGrid Columns="4" Margin="0,0,0,16">
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Успешных операций" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding OperationsText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Отклонённых" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource DangerBrush}"
+                     Text="{Binding RejectedText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16" Margin="0,0,12,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Оборот, BYN" />
+          <TextBlock Style="{StaticResource Display}" Margin="0,6,0,0" Text="{Binding TurnoverText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Height="100" Padding="16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Доход банка, BYN" />
+          <TextBlock Style="{StaticResource Display}"
+                     Margin="0,6,0,0"
+                     Foreground="{StaticResource SuccessBrush}"
+                     Text="{Binding RevenueText}" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <!-- Операции по дням -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Операции по дням" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,-8,0,0"
+                   Text="Число успешных операций банка за каждый день периода" />
+        <controls:ChartControl Kind="Bar"
+                               Height="280"
+                               Margin="0,12,0,0"
+                               Series="{Binding OperationsByDaySeries}"
+                               ValueFormat="N0" />
+      </StackPanel>
+    </Border>
+
+    <!-- Клиенты и заявки -->
+    <Grid Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Клиенты по статусу проверки" />
+          <controls:ChartControl Kind="Pie"
+                                 Height="260"
+                                 Series="{Binding ClientsSeries}"
+                                 ValueFormat="N0" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Заявки по статусам" />
+          <controls:ChartControl Kind="Pie"
+                                 Height="260"
+                                 Series="{Binding ApplicationsSeries}"
+                                 ValueFormat="N0"
+                                 EmptyText="За период заявок не было" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Доходы и подключения -->
+    <Grid Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Доходы от сервисов" />
+          <controls:ChartControl Kind="Bar"
+                                 Height="260"
+                                 Series="{Binding RevenueSeries}"
+                                 ValueFormat="N2"
+                                 ShowValues="True"
+                                 EmptyText="За период начислений не было" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Активные подключения" />
+          <controls:ChartControl Kind="Bar"
+                                 Height="260"
+                                 Series="{Binding ConnectionsSeries}"
+                                 ValueFormat="N0"
+                                 ShowValues="True"
+                                 EmptyText="Активных подключений нет" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Виды операций -->
+    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Операции по видам" />
+        <TextBlock Style="{StaticResource Caption}"
+                   Margin="0,-8,0,0"
+                   Text="Доля видов операций по их числу; в подсказке — количество и сумма в BYN" />
+        <controls:ChartControl Kind="Pie"
+                               Height="280"
+                               Margin="0,12,0,0"
+                               Series="{Binding TypesSeries}"
+                               ValueFormat="N0"
+                               EmptyText="За период операций не было" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

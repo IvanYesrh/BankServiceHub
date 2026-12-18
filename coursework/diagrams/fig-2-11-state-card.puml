@@ -1,0 +1,25 @@
+@startuml
+title Диаграмма состояний: виртуальная карта
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam stateFontSize 12
+[*] --> Active : выпуск карты
+Active --> Blocked : клиент блокирует
+Blocked --> Active : клиент разблокирует
+Active --> Expired : срок действия истёк
+Blocked --> Expired : срок действия истёк
+Expired --> [*]
+Active : Активна
+Blocked : Заблокирована
+Expired : Срок действия истёк
+note right of Active
+  Оплата с карты доступна
+  при подключённом сервисе
+end note
+note right of Blocked
+  Оплата невозможна
+  до разблокировки
+end note
+@enduml

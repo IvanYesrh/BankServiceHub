@@ -51,6 +51,9 @@ public class BankDbContext : DbContext
 
     public DbSet<Card> Cards => Set<Card>();
 
+    /// <summary>Счета банка по валютам (расширение S18).</summary>
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(e =>
@@ -184,12 +187,21 @@ public class BankDbContext : DbContext
                 .HasForeignKey(x => x.FromAccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ToAccount).WithMany(a => a.IncomingTransactions)
                 .HasForeignKey(x => x.ToAccountId).OnDelete(DeleteBehavior.Restrict);
+            // Счёт банка как источник пополнения и как получатель комиссии или платы за сервис (S18)
+            e.HasIndex(x => new { x.FromBankAccountId, x.CreatedAt });
+            e.HasIndex(x => new { x.ToBankAccountId, x.CreatedAt });
+            e.HasOne(x => x.FromBankAccount).WithMany(a => a.OutgoingTransactions)
+                .HasForeignKey(x => x.FromBankAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ToBankAccount).WithMany(a => a.IncomingTransactions)
+                .HasForeignKey(x => x.ToBankAccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.InitiatedByUser).WithMany()
                 .HasForeignKey(x => x.InitiatedByUserId).OnDelete(DeleteBehavior.Restrict);
             // Платёж в пользу поставщика: получателя-счёта нет, есть поставщик и лицевой счёт (S16h)
             e.HasOne(x => x.Payee).WithMany()
                 .HasForeignKey(x => x.PayeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.PayeeId, x.CreatedAt });
+            // Идемпотентность (S17): один ключ запроса — одна операция клиента; NULL-ключи в индекс не входят
+            e.HasIndex(x => new { x.InitiatedByUserId, x.RequestKey }).IsUnique().HasFilter("[RequestKey] IS NOT NULL");
         });
 
         modelBuilder.Entity<Notification>(e =>
@@ -221,6 +233,14 @@ public class BankDbContext : DbContext
             e.HasIndex(x => x.CreatedAt);
             e.HasOne(x => x.User).WithMany()
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BankAccount>(e =>
+        {
+            // Один счёт банка на валюту; номер, как и у счёта клиента, уникален
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.Currency).IsUnique();
+            e.Property(x => x.RowVersion).IsRowVersion();
         });
 
         ApplyUtcDates(modelBuilder);

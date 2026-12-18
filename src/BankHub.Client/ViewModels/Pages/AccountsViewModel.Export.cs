@@ -2,6 +2,7 @@
 using System.Text;
 using System.Windows.Input;
 using BankHub.Client.Infrastructure;
+using BankHub.Shared;
 using BankHub.Shared.Dto;
 
 namespace BankHub.Client.ViewModels.Pages;
@@ -46,12 +47,14 @@ public sealed partial class AccountsViewModel
             return;
         }
 
-        // accounts.statement с S16e возвращает документ: операции по возрастанию даты плюс остатки и обороты
+        // accounts.statement с S16e возвращает документ: операции по возрастанию даты плюс остатки и обороты.
+        // ForExport: сервер проверяет, что активен сервис «Электронные выписки» (расширение S17)
         var statement = await AppState.Api.AccountsStatementAsync(new StatementQuery
         {
             AccountId = account.Id,
-            From = from,
-            To = to
+            From = CalendarDate.Normalize(from),
+            To = CalendarDate.Normalize(to),
+            ForExport = true
         });
 
         try

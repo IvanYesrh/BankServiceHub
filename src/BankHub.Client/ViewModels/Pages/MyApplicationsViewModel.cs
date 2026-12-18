@@ -22,15 +22,17 @@ public sealed class MyApplicationsViewModel : PageViewModel
 
     private readonly AsyncRelayCommand _openAccountCommand;
     private readonly RelayCommand _connectServiceCommand;
+    private readonly AsyncRelayCommand _cancelCommand;
     private int _statusIndex;
 
     /// <summary>Создаёт страницу заявок; данные загружаются при открытии.</summary>
     public MyApplicationsViewModel()
     {
         Applications = [];
-        StatusFilters = ["Все", "Новая", "На рассмотрении", "Одобрена", "Отклонена"];
+        StatusFilters = ["Все", "Новая", "На рассмотрении", "Одобрена", "Отклонена", "Отозвана"];
         _openAccountCommand = new AsyncRelayCommand(_ => OpenAccountAsync());
         _connectServiceCommand = new RelayCommand(_ => OpenServicesCatalog());
+        _cancelCommand = new AsyncRelayCommand(parameter => CancelAsync(parameter as ApplicationRowViewModel));
         Pager = new PagerViewModel(ReloadForPagerAsync, PageSize);
     }
 
@@ -46,7 +48,7 @@ public sealed class MyApplicationsViewModel : PageViewModel
     /// <summary>Пагинатор списка заявок (размер страницы 20).</summary>
     public PagerViewModel Pager { get; }
 
-    /// <summary>Индекс фильтра по статусу: 0 — все, 1 — новая, 2 — на рассмотрении, 3 — одобрена, 4 — отклонена.</summary>
+    /// <summary>Индекс фильтра по статусу: 0 — все, 1 — новая, 2 — на рассмотрении, 3 — одобрена, 4 — отклонена, 5 — отозвана.</summary>
     public int StatusIndex
     {
         get => _statusIndex;
@@ -70,6 +72,9 @@ public sealed class MyApplicationsViewModel : PageViewModel
 
     /// <summary>Кнопка «Подключить сервис» — переход на каталог «Сервисов».</summary>
     public ICommand ConnectServiceCommand => _connectServiceCommand;
+
+    /// <summary>Кнопка «Отозвать» в строке новой заявки (расширение S17).</summary>
+    public ICommand CancelCommand => _cancelCommand;
 
     /// <summary>Загружает заявки; подписывается на push-событие application.changed.</summary>
     public override async Task LoadAsync()
@@ -182,6 +187,38 @@ public sealed class MyApplicationsViewModel : PageViewModel
         await ReloadQuietlyAsync();
     }
 
+    // Отзыв заявки клиентом: доступен, пока заявку не взяли в работу
+    private async Task CancelAsync(ApplicationRowViewModel? row)
+    {
+        if (row is null || !row.CanCancel)
+        {
+            return;
+        }
+
+        var confirmed = await DialogService.Instance.ConfirmAsync(
+            "Отзыв заявки",
+            $"Отозвать заявку №{row.Id} ({row.ObjectText})? Она будет снята с рассмотрения. "
+            + "Если заявка уже взята в работу, отозвать её нельзя.",
+            "Отозвать",
+            isDanger: true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            await AppState.Api.ApplicationsCancelAsync(new CancelApplicationRequest { Id = row.Id });
+            ToastService.Instance.Success("Заявка отозвана", $"Заявка №{row.Id}");
+        }
+        catch (ApiException ex)
+        {
+            ToastService.Instance.Error("Ошибка", ex.Message);
+        }
+
+        await ReloadQuietlyAsync();
+    }
+
     private void OpenServicesCatalog()
     {
         ServicesViewModel.RequestCatalog();
@@ -207,6 +244,7 @@ public sealed class MyApplicationsViewModel : PageViewModel
         2 => ApplicationStatus.InReview,
         3 => ApplicationStatus.Approved,
         4 => ApplicationStatus.Rejected,
+        5 => ApplicationStatus.Cancelled,
         _ => null
     };
 }

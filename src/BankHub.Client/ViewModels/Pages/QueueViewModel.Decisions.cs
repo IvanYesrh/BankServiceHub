@@ -94,6 +94,41 @@ public sealed partial class QueueViewModel
         await RefreshQueueCounterAsync();
     }
 
+    // Возврат заявки из работы в очередь (S17): заявка снова новая и доступна любому оператору
+    private async Task ReleaseAsync()
+    {
+        var item = SelectedItem;
+        if (item is null || !item.IsInReviewMine)
+        {
+            return;
+        }
+
+        var confirmed = await DialogService.Instance.ConfirmAsync(
+            "Возврат заявки",
+            $"Вернуть заявку №{item.Id} ({item.ClientName}) в очередь? Её сможет взять в работу любой оператор.",
+            "Вернуть");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        ApplicationDto updated;
+        try
+        {
+            updated = await AppState.Api.ApplicationsReleaseAsync(new IdRequest { Id = item.Id });
+        }
+        catch (ApiException ex)
+        {
+            ToastService.Instance.Error("Ошибка", ex.Message);
+            await RefreshRowAsync(item.Id);
+            return;
+        }
+
+        ApplyRow(updated);
+        ToastService.Instance.Success("Заявка возвращена в очередь", $"Заявка №{updated.Id}");
+        await RefreshQueueCounterAsync();
+    }
+
     // Кнопка «Карточка клиента»: та же карточка, что и на странице «Клиенты» (S10b)
     private async Task OpenClientAsync()
     {

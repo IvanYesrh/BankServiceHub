@@ -10,6 +10,7 @@ namespace BankHub.Server.Handlers;
 public sealed class ReportHandlers : IHandlerGroup
 {
     private const int LastDaysCount = 7;
+    private const string BaseCurrency = "BYN";
     private const int MinYear = 2000;
     private const int MaxYear = 2200;
 
@@ -96,12 +97,15 @@ public sealed class ReportHandlers : IHandlerGroup
             .ToListAsync();
         var createdAt = await operations.Select(t => t.CreatedAt).ToListAsync();
 
-        // Доходы от сервисов за период: по одному Paid-начислению на сервис (S16b)
+        // Доходы от сервисов за период: по одному Paid-начислению на сервис (S16b).
+        // Отчёт считается в BYN: начисления в иностранной валюте сюда не входят, чтобы суммы не смешивались
         var revenueRows = await db.ServiceCharges
             .AsNoTracking()
-            .Where(c => c.Status == ServiceChargeStatus.Paid && c.CreatedAt >= start && c.CreatedAt < end)
+            .Where(c => c.Status == ServiceChargeStatus.Paid && c.Currency == BaseCurrency
+                        && c.CreatedAt >= start && c.CreatedAt < end)
             .Select(c => new { c.ClientService.Service.Name, c.Amount })
             .ToListAsync();
+
         var services = revenueRows
             .GroupBy(r => r.Name)
             .Select(g => new ServiceRevenueDto

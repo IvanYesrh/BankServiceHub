@@ -228,8 +228,9 @@ public sealed class ReportsViewModel : PageViewModel
     // Проверки периода те же, что на сервере: даты заданы, порядок верный, не длиннее ReportMaxDays
     private bool TryGetPeriod(out DateTime from, out DateTime to)
     {
-        from = _fromDate?.Date ?? default;
-        to = _toDate?.Date ?? default;
+        // Даты периода — календарные: без нормализации Local-дата ушла бы в UTC со сдвигом на сутки
+        from = _fromDate is { } fromValue ? CalendarDate.Normalize(fromValue) : default;
+        to = _toDate is { } toValue ? CalendarDate.Normalize(toValue) : default;
 
         if (_fromDate is null || _toDate is null)
         {

@@ -1,0 +1,22 @@
+@startuml
+title Диаграмма состояний: заявка клиента
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam stateFontSize 12
+[*] --> New : подать заявку
+New --> InReview : взять в работу
+New --> Cancelled : отозвать
+InReview --> Approved : одобрить
+InReview --> Rejected : отклонить
+InReview --> New : вернуть в очередь
+Cancelled --> [*]
+Rejected --> [*]
+Approved --> [*]
+New : Новая
+InReview : На рассмотрении
+Approved : Одобрена
+Rejected : Отклонена
+Cancelled : Отозвана
+@enduml

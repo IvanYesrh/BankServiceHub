@@ -67,6 +67,12 @@ public class StatementQuery
     public int AccountId { get; set; }
     public DateTime From { get; set; }
     public DateTime To { get; set; }
+
+    /// <summary>
+    /// Выписка запрашивается для сохранения в файл (CSV или HTML). Экспорт доступен только
+    /// при активном подключении сервиса «Электронные выписки» (расширение S17).
+    /// </summary>
+    public bool ForExport { get; set; }
 }
 
 /// <summary>
@@ -117,6 +123,12 @@ public class TransferRequest
     /// порога из настроек сервера; при пустом коде сервер выдаёт новый код и отвечает OTP_REQUIRED.
     /// </summary>
     public string? Code { get; set; }
+
+    /// <summary>
+    /// Ключ идемпотентности (расширение S17): клиент создаёт его на одну попытку перевода и повторяет
+    /// с тем же ключом после обрыва связи или ввода кода. Повтор с тем же ключом не создаёт вторую операцию.
+    /// </summary>
+    public string? RequestId { get; set; }
 }
 
 /// <summary>Запрос пополнения счёта оператором.</summary>

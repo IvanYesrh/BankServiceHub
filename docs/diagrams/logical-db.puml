@@ -94,6 +94,8 @@ entity "Transactions" as Transactions {
   * Type : TransactionType
   FromAccountId : int <<FK>>
   ToAccountId : int <<FK>>?
+  FromBankAccountId : int <<FK>>?
+  ToBankAccountId : int <<FK>>?
   PayeeId : int <<FK>>?
   PayerAccount : строка(30)?
   * Amount : decimal(18,2)
@@ -104,7 +106,18 @@ entity "Transactions" as Transactions {
   FromBalanceAfter : decimal(18,2)?
   ToBalanceAfter : decimal(18,2)?
   * InitiatedByUserId : int <<FK>>
+  RequestKey : строка(64)?
   * CreatedAt : datetime
+}
+
+entity "BankAccount" as BankAccount {
+  * Id : int <<PK>>
+  --
+  * Number : строка(24) <<UNIQUE>>
+  * Currency : строка(3) <<UNIQUE>>
+  * Balance : decimal(18,2)
+  * OpenedAt : datetime
+  * RowVersion : rowversion
 }
 
 entity "Notifications" as Notifications {
@@ -154,6 +167,7 @@ entity "OtpCode" as OtpCode {
   * Code : строка(6)
   * Purpose : строка(16)
   * Amount : decimal(18,2)
+  * Target : строка(64)
   * Attempts : int
   * IsUsed : bool
   * CreatedAt : datetime
@@ -178,6 +192,8 @@ Services ||--o{ Applications
 Users ||--o{ Applications
 Accounts ||--o{ Transactions
 Accounts ||--o{ Transactions
+BankAccount ||--o{ Transactions
+BankAccount ||--o{ Transactions
 Users ||--o{ Transactions
 Users ||--o{ Notifications
 Users ||--o{ AuditLogs
@@ -217,6 +233,16 @@ note bottom of Transactions
   пополнение: только ToAccountId,
   платёж (S16h): задан PayeeId
   и лицевой счёт плательщика.
+  Счёт банка (S18): пополнение —
+  FromBankAccountId, комиссия и плата
+  за сервис — ToBankAccountId.
+end note
+
+note bottom of BankAccount
+  Расширение S18: собственные средства
+  банка по валютам (один счёт на валюту);
+  суточный лимит и проверка «баланс ≥ 0»
+  не применяются — овердрафт разрешён.
 end note
 
 note bottom of AuditLogs
@@ -310,6 +336,7 @@ entity "Card" as Card {
   * ExpiresAt : datetime
   * Status : CardStatus
   BlockReason : строка(100)?
+  * CvvHash : строка(200)
   * CreatedAt : datetime
 }
 

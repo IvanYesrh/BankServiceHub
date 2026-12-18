@@ -209,7 +209,8 @@ internal sealed partial class SmokeSteps
             var query = new AuditQuery { UserLogin = _clientLogin, PageSize = Constants.MaxPageSize };
             var page = await _admin.CallAsync<PagedResult<AuditLogDto>>(ActionNames.AuditList, query);
             var actions = page.Items.Select(a => a.Action).ToHashSet();
-            string[] expected = [AuditActions.Register, AuditActions.LoginSuccess, AuditActions.Transfer, AuditActions.PasswordChange, AuditActions.Logout];
+            string[] expected = [AuditActions.Register, AuditActions.LoginSuccess, AuditActions.Transfer, AuditActions.PasswordChange,
+                AuditActions.Logout, AuditActions.CardCvvSms];
             var missing = expected.Where(a => !actions.Contains(a)).ToList();
             SmokeReport.Check(missing.Count == 0, $"в журнале нет записей: {string.Join(", ", missing)}");
             return $"записей по временному клиенту: {page.TotalCount}";

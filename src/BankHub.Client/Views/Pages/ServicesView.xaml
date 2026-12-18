@@ -221,6 +221,10 @@
                             <DataTrigger Binding="{Binding Status}" Value="Disconnected">
                               <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
+                            <!-- «Интернет-банкинг» — базовый сервис: без него вход в систему невозможен (S17) -->
+                            <DataTrigger Binding="{Binding ServiceName}" Value="Интернет-банкинг">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                           </Style.Triggers>
                         </Style>
                       </Button.Style>

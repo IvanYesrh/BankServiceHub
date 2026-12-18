@@ -37,7 +37,7 @@ public sealed partial class ApplicationHandlers
         }
 
         var application = await WithDetails(db).FirstAsync(a => a.Id == request.Id);
-        var dto = ToDto(application);
+        var dto = ToDto(application, isPriority: await IsPriorityAsync(db, application.ClientId));
         await _s.Audit.WriteAsync(ctx, AuditActions.ApplicationReview, "Application", dto.Id.ToString(),
             $"Заявка №{dto.Id}: {Describe(dto)}");
         await _s.Sessions.SendToUserAsync(application.Client.UserId, EventNames.ApplicationChanged,
@@ -98,7 +98,7 @@ public sealed partial class ApplicationHandlers
             await _billing.PublishChargeAsync(session, ctx.Ip, decided.Client.UserId, charge);
         }
 
-        return ToDto(decided);
+        return ToDto(decided, isPriority: await IsPriorityAsync(db, decided.ClientId));
     }
 
     // Решение возможно из New и из InReview (только у того же оператора)

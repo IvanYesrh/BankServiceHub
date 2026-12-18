@@ -51,27 +51,40 @@ public static class DbSeeder
             VerifiedBy = oper
         };
 
-        var ivanovByn = NewAccount(ivanov, "BY11BSHB1000000000000001", "BYN", 2500.00m, 5000m, now.AddDays(-20));
+        // Остатки согласованы с демо-операциями ниже: 2602 − 4 (плата за сервисы) + 500 − 100 − 1 = 2997,00
+        var ivanovByn = NewAccount(ivanov, "BY11BSHB1000000000000001", "BYN", 2997.00m, 5000m, now.AddDays(-20));
         var ivanovUsd = NewAccount(ivanov, "BY12BSHB1000000000000002", "USD", 300.00m, 2000m, now.AddDays(-20));
-        var sidorovaByn = NewAccount(sidorova, "BY13BSHB1000000000000003", "BYN", 1200.50m, 5000m, now.AddDays(-20));
+
+        // Сидорова: 1204,50 − 4 (плата за сервисы) + 100 (перевод от Иванова) = 1300,50
+        var sidorovaByn = NewAccount(sidorova, "BY13BSHB1000000000000003", "BYN", 1300.50m, 5000m, now.AddDays(-20));
+
+        // Счета банка (расширение S18): собственные средства, из которых пополняются счета клиентов и на которые
+        // поступают комиссии и плата за сервисы. Начальный остаток — уставный капитал; овердрафт разрешён.
+        // Остаток счёта банка в BYN по операциям ниже: 1 000 000 − 2602 − 1204,50 + 3 + 1 + 1 + 3 − 500 + 1 = 995 702,50
+        var bankByn = NewBankAccount("BY00BSHB0000000000000001", "BYN", 1_000_000m, now.AddDays(-60));
+        var bankUsd = NewBankAccount("BY00BSHB0000000000000002", "USD", 100_000m, now.AddDays(-60));
+        var bankEur = NewBankAccount("BY00BSHB0000000000000003", "EUR", 100_000m, now.AddDays(-60));
 
         var services = NewServices(now.AddDays(-60));
 
-        // ivanov: два бесплатных сервиса и один платный — чтобы S16b (ежемесячные начисления) было видно сразу.
-        // Плата за «Автоплатежи» считается уже списанной 5 дней назад; следующее начисление — по Billing:PeriodDays (30)
+        // Подключения демо-клиентов (S17): у обоих базовый «Интернет-банкинг» и «Push-уведомления»,
+        // у Иванова дополнительно «Электронные выписки». Платные сервисы подключены со списанной платой
+        // за первый месяц, поэтому отчёт «Доходы от услуг» и аналитика сразу показывают цифры.
+        var ivanovAutoPay = NewConnection(ivanov, services[3], now.AddDays(-5));
+        var ivanovCard = NewConnection(ivanov, services[4], now.AddDays(-5));
+        var sidorovaCard = NewConnection(sidorova, services[4], now.AddDays(-6));
+        var sidorovaAutoPay = NewConnection(sidorova, services[3], now.AddDays(-6));
         var connections = new[]
         {
-            new ClientService { Client = ivanov, Service = services[0], Status = ClientServiceStatus.Active, ConnectedAt = now.AddDays(-19) },
-            new ClientService { Client = ivanov, Service = services[1], Status = ClientServiceStatus.Active, ConnectedAt = now.AddDays(-19) },
-            new ClientService
-            {
-                Client = ivanov,
-                Service = services[4],
-                Status = ClientServiceStatus.Active,
-                ConnectedAt = now.AddDays(-5),
-                LastChargedAt = now.AddDays(-5),
-                NextChargeAt = now.AddDays(25)
-            }
+            NewConnection(ivanov, services[0], now.AddDays(-19)),
+            NewConnection(ivanov, services[5], now.AddDays(-19)),
+            NewConnection(ivanov, services[2], now.AddDays(-19)),
+            ivanovAutoPay,
+            ivanovCard,
+            NewConnection(sidorova, services[0], now.AddDays(-19)),
+            NewConnection(sidorova, services[5], now.AddDays(-19)),
+            sidorovaCard,
+            sidorovaAutoPay
         };
 
         var applications = new[]
@@ -80,7 +93,7 @@ public static class DbSeeder
             {
                 Client = sidorova,
                 Type = ApplicationType.ConnectService,
-                Service = services[2],
+                Service = services[1],
                 ClientComment = "Хочу получать SMS по операциям",
                 Status = ApplicationStatus.New,
                 CreatedAt = now.AddDays(-1),
@@ -100,17 +113,34 @@ public static class DbSeeder
             }
         };
 
+        // Плата за первый месяц по платным сервисам: операция ServiceFee и начисление ServiceCharge.
+        // Плата зачисляется на счёт банка (S18); остаток счёта банка указан на момент операции
+        var feeAutoPay = NewFee(ivanovByn, bankByn, 996_198.50m, ivanovUser, services[3], 1.00m, 2601.00m, now.AddDays(-5));
+        var feeCard = NewFee(ivanovByn, bankByn, 996_201.50m, ivanovUser, services[4], 3.00m, 2598.00m, now.AddDays(-5));
+        var sidorovaFeeCard = NewFee(sidorovaByn, bankByn, 996_196.50m, sidorovaUser, services[4], 3.00m, 1201.50m, now.AddDays(-6));
+        var sidorovaFeeAutoPay = NewFee(sidorovaByn, bankByn, 996_197.50m, sidorovaUser, services[3], 1.00m, 1200.50m, now.AddDays(-6));
+
         var transactions = new[]
         {
+            // Открытие счетов: остатки клиентов появляются переводом со счёта банка (S18)
+            NewOpening(bankByn, 997_398.00m, ivanovByn, 2602.00m, oper, now.AddDays(-20)),
+            NewOpening(bankByn, 996_193.50m, sidorovaByn, 1204.50m, oper, now.AddDays(-20)),
+            NewOpening(bankUsd, 99_700.00m, ivanovUsd, 300.00m, oper, now.AddDays(-20)),
+            feeAutoPay,
+            feeCard,
+            sidorovaFeeCard,
+            sidorovaFeeAutoPay,
             new BankTransaction
             {
                 Type = TransactionType.Deposit,
+                FromBankAccount = bankByn,
                 ToAccount = ivanovByn,
                 Amount = 500.00m,
                 Currency = "BYN",
                 Purpose = "Пополнение счёта",
                 Status = TransactionStatus.Success,
-                ToBalanceAfter = 2600.00m,
+                FromBalanceAfter = 995_701.50m,
+                ToBalanceAfter = 3098.00m,
                 InitiatedByUser = oper,
                 CreatedAt = now.AddDays(-2)
             },
@@ -123,11 +153,35 @@ public static class DbSeeder
                 Currency = "BYN",
                 Purpose = "Возврат долга",
                 Status = TransactionStatus.Success,
-                FromBalanceAfter = 2500.00m,
-                ToBalanceAfter = 1200.50m,
+                FromBalanceAfter = 2998.00m,
+                ToBalanceAfter = 1300.50m,
+                InitiatedByUser = ivanovUser,
+                CreatedAt = now.AddDays(-2)
+            },
+            // Комиссия 1 % за перевод другому клиенту — отдельная операция, как в TransferService;
+            // с расширения S18 она зачисляется на счёт банка
+            new BankTransaction
+            {
+                Type = TransactionType.Commission,
+                FromAccount = ivanovByn,
+                ToBankAccount = bankByn,
+                Amount = 1.00m,
+                Currency = "BYN",
+                Purpose = "Комиссия за перевод 100,00 BYN",
+                Status = TransactionStatus.Success,
+                FromBalanceAfter = 2997.00m,
+                ToBalanceAfter = 995_702.50m,
                 InitiatedByUser = ivanovUser,
                 CreatedAt = now.AddDays(-2)
             }
+        };
+
+        var charges = new[]
+        {
+            NewCharge(ivanovAutoPay, feeAutoPay, 1.00m, now.AddDays(-5)),
+            NewCharge(ivanovCard, feeCard, 3.00m, now.AddDays(-5)),
+            NewCharge(sidorovaCard, sidorovaFeeCard, 3.00m, now.AddDays(-6)),
+            NewCharge(sidorovaAutoPay, sidorovaFeeAutoPay, 1.00m, now.AddDays(-6))
         };
 
         // Справочник поставщиков услуг для платежей (S16h): имитация ЕРИП — код услуги, название, категория
@@ -169,8 +223,8 @@ public static class DbSeeder
         // Виртуальные карты демо-клиентов (S16j): срок действия — до конца месяца через три года
         var cards = new[]
         {
-            NewCard(ivanov, ivanovByn, "4276123456789014", "IVAN IVANOV", now.AddDays(-200)),
-            NewCard(sidorova, sidorovaByn, "4276987654321097", "ANNA SIDOROVA", now.AddDays(-120))
+            NewCard(ivanov, ivanovByn, "4276123456789014", "ИВАНОВ ИВАН ИВАНОВИЧ", now.AddDays(-200)),
+            NewCard(sidorova, sidorovaByn, "4276987654321097", "СИДОРОВА МАРИЯ ПЕТРОВНА", now.AddDays(-120))
         };
 
         var notifications = new[]
@@ -186,10 +240,12 @@ public static class DbSeeder
         };
 
         db.AddRange(admin, oper, oper2, ivanov, sidorova, ivanovByn, ivanovUsd, sidorovaByn);
+        db.AddRange(bankByn, bankUsd, bankEur);
         db.AddRange(services);
         db.AddRange(connections);
         db.AddRange(applications);
         db.AddRange(transactions);
+        db.AddRange(charges);
         db.AddRange(payees);
         db.AddRange(templates);
         db.AddRange(autoPayments);
@@ -229,31 +285,30 @@ public static class DbSeeder
         CreatedAt = createdAt
     };
 
+    // Каталог сервисов (S17): у каждого сервиса есть проверяемый эффект — см. ServiceNames
     private static Service[] NewServices(DateTime createdAt) =>
     [
         NewService("Интернет-банкинг", "Основные", 0m, true, createdAt,
-            "Доступ к счетам, переводам и заявкам через клиентское приложение в любое время.",
+            "Базовый сервис: доступ к счетам, переводам, платежам и заявкам через клиентское приложение. "
+            + "Подключается автоматически при регистрации.",
             "Наличие действующего счёта"),
-        NewService("Мобильный банкинг", "Основные", 0m, true, createdAt,
-            "Управление счетами и переводы со смартфона без визита в банк.",
-            "Наличие действующего счёта и номера телефона"),
         NewService("SMS-информирование", "Информирование", 2.50m, true, createdAt,
-            "SMS-сообщения о каждом движении средств по вашим счетам.",
+            "SMS-сообщения о каждом движении средств по счетам: записи видны в журнале «СМС-центр».",
             "Номер телефона белорусского оператора"),
         NewService("Электронные выписки", "Информирование", 0m, true, createdAt,
-            "Выписки по счетам на электронную почту раз в месяц.",
+            "Выгрузка выписки по счёту за выбранный период в файл CSV или HTML.",
             "Указанный email в профиле"),
         NewService("Автоплатежи", "Платежи", 1.00m, true, createdAt,
-            "Справочная запись о регулярных платежах по расписанию (в учебной версии не исполняется).",
-            "Наличие действующего счёта"),
+            "Регулярные платежи поставщикам услуг по расписанию: сервер сам списывает сумму каждые 7, 14 или 30 дней.",
+            "Наличие счёта в BYN"),
         NewService("Виртуальная карта", "Карты", 3.00m, true, createdAt,
-            "Цифровая карта для оплаты в интернете без выпуска пластикового носителя.",
+            "Цифровая карта для оплаты в интернете: выпуск к счёту, оплата поставщикам и блокировка в приложении.",
             "Наличие счёта в BYN"),
         NewService("Push-уведомления", "Информирование", 0m, true, createdAt,
-            "Мгновенные уведомления о событиях по счетам и заявкам.",
-            "Подключённый мобильный банкинг"),
-        NewService("Премиум-поддержка 24/7", "Поддержка", 10.00m, false, createdAt,
-            "Персональный менеджер и круглосуточная линия поддержки для клиентов банка.",
+            "Мгновенные уведомления о событиях по счетам и заявкам прямо во время работы в приложении.",
+            "Наличие действующего счёта"),
+        NewService("Премиум-поддержка 24/7", "Поддержка", 10.00m, true, createdAt,
+            "Персональный менеджер и приоритетное рассмотрение заявок: заявки клиента оператор видит первыми.",
             "Отсутствие просроченной задолженности")
     ];
 
@@ -267,6 +322,77 @@ public static class DbSeeder
         CreatedAt = createdAt
     };
 
+    // Подключение сервиса: у платного сразу отмечается списанная плата за первый месяц
+    private static ClientService NewConnection(Client client, Service service, DateTime connectedAt) => new()
+    {
+        Client = client,
+        Service = service,
+        Status = ClientServiceStatus.Active,
+        ConnectedAt = connectedAt,
+        LastChargedAt = service.MonthlyFee > 0m ? connectedAt : null,
+        NextChargeAt = service.MonthlyFee > 0m ? connectedAt.AddDays(30) : null
+    };
+
+    // Счёт банка в одной валюте: начальный остаток — собственные средства банка (расширение S18)
+    private static BankAccount NewBankAccount(string number, string currency, decimal balance, DateTime openedAt) => new()
+    {
+        Number = number,
+        Currency = currency,
+        Balance = balance,
+        OpenedAt = openedAt
+    };
+
+    // Открытие счёта клиента: сумма переводится со счёта банка (расширение S18)
+    private static BankTransaction NewOpening(BankAccount bank, decimal bankBalanceAfter, Account account, decimal amount,
+        User initiator, DateTime createdAt) => new()
+    {
+        Type = TransactionType.Deposit,
+        FromBankAccount = bank,
+        ToAccount = account,
+        Amount = amount,
+        Currency = account.Currency,
+        Purpose = "Открытие счёта",
+        Status = TransactionStatus.Success,
+        FromBalanceAfter = bankBalanceAfter,
+        ToBalanceAfter = amount,
+        InitiatedByUser = initiator,
+        CreatedAt = createdAt
+    };
+
+    // Плата за первый месяц: операция по счёту клиента с зачислением на счёт банка (расширение S18)
+    private static BankTransaction NewFee(Account account, BankAccount bank, decimal bankBalanceAfter, User initiator,
+        Service service, decimal amount, decimal balanceAfter, DateTime createdAt) => new()
+    {
+        Type = TransactionType.ServiceFee,
+        FromAccount = account,
+        ToBankAccount = bank,
+        Amount = amount,
+        Currency = account.Currency,
+        Purpose = $"Плата за подключение сервиса «{service.Name}» (первый месяц)",
+        Status = TransactionStatus.Success,
+        FromBalanceAfter = balanceAfter,
+        ToBalanceAfter = bankBalanceAfter,
+        InitiatedByUser = initiator,
+        CreatedAt = createdAt
+    };
+
+    // Начисление за сервис: по нему отчёт «Доходы от услуг» и аналитика считают доход банка
+    private static ServiceCharge NewCharge(ClientService connection, BankTransaction transaction, decimal amount,
+        DateTime createdAt) => new()
+    {
+        ClientService = connection,
+        Transaction = transaction,
+        Amount = amount,
+        Currency = "BYN",
+        PeriodStart = createdAt,
+        PeriodEnd = createdAt.AddDays(30),
+        Status = ServiceChargeStatus.Paid,
+        CreatedAt = createdAt
+    };
+
+    /// <summary>CVV демонстрационных карт: одинаковый для обеих карт сидера, чтобы оплату можно было показать на защите.</summary>
+    private const string DemoCardCvv = "123";
+
     private static Card NewCard(Client client, Account account, string number, string holder, DateTime createdAt) => new()
     {
         Client = client,
@@ -275,6 +401,8 @@ public static class DbSeeder
         HolderName = holder,
         ExpiresAt = new DateTime(createdAt.Year + 3, createdAt.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1).AddDays(-1),
         Status = CardStatus.Active,
+        // CVV демо-карт — 123: как и у выпущенных карт, на сервере хранится только PBKDF2-хеш (S17)
+        CvvHash = PasswordHasher.Hash(DemoCardCvv),
         CreatedAt = createdAt
     };
 

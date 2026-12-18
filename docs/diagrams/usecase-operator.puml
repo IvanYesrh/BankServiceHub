@@ -1,5 +1,5 @@
 @startuml usecase-operator
-title Варианты использования: оператор банка (ВИ-19 … ВИ-30, ВИ-39)
+title Варианты использования: оператор банка (ВИ-19 … ВИ-30, ВИ-39, ВИ-40, ВИ-49)
 
 left to right direction
 skinparam shadowing false
@@ -30,6 +30,9 @@ rectangle "BankServiceHub — клиентское приложение" {
     usecase "ВИ-26\nИзменение суточного лимита" as UC26
     usecase "ВИ-40\nПроверка клиента (S16g)" as UC40
   }
+  package "Счёт банка (S18)" {
+    usecase "ВИ-49\nПросмотр счёта банка\nи операций по нему" as UC49
+  }
   package "Операции и отчёты" {
     usecase "ВИ-27\nЖурнал операций" as UC27
     usecase "ВИ-28\nОтчёт по заявкам" as UC28
@@ -53,6 +56,7 @@ Operator --> UC40
 Operator --> UC27
 Operator --> UC28
 Operator --> UC29
+Operator --> UC49
 Server --> UC30
 Server --> UC39
 
@@ -79,6 +83,14 @@ note right of UC40
   (CLIENT_NOT_VERIFIED). Проверка
   необратима, повтор — CONFLICT.
   Действие protocol: clients.verify.
+end note
+
+note right of UC49
+  Расширение S18: остатки по валютам
+  и операции по счёту банка —
+  пополнения клиентов, комиссии,
+  плата за сервисы.
+  Действия: bank.accounts, bank.transactions.
 end note
 
 note bottom of UC30

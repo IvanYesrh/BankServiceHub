@@ -187,6 +187,8 @@ public sealed class ShellViewModel : ViewModelBase
     /// </summary>
     public void Close()
     {
+        // Окно подтверждения кодом не должно пережить сессию: без неё код уже не проверить
+        DialogService.Instance.CloseNonModal();
         AppState.Api.NotificationReceived -= OnNotificationReceived;
         AppState.Api.ApplicationCreated -= OnApplicationCreated;
         AppState.Network.Disconnected -= OnDisconnected;
@@ -304,5 +306,7 @@ public sealed class ShellViewModel : ViewModelBase
     private void OnDisconnected()
     {
         IsConnectionLost = true;
+        // Соединение потеряно: подтвердить операцию кодом уже нельзя, окно закрывается
+        DialogService.Instance.CloseNonModal();
     }
 }

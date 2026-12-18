@@ -1,0 +1,45 @@
+<Window x:Class="BankHub.Client.Infrastructure.OtpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:infra="clr-namespace:BankHub.Client.Infrastructure"
+        Title="{Binding Dialog.Title, Mode=OneWay}"
+        Width="460"
+        SizeToContent="Height"
+        MinHeight="200"
+        WindowStartupLocation="Manual"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource SurfaceBrush}"
+        PreviewKeyDown="OnPreviewKeyDown">
+  <Window.Resources>
+    <!-- Основная кнопка окна: Enter срабатывает на ней, как и в модальном диалоге -->
+    <Style x:Key="OtpConfirmButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+      <Setter Property="IsDefault" Value="True" />
+    </Style>
+  </Window.Resources>
+  <!-- Окно подтверждения кодом (расширение S18): отдельное, не блокирует главное окно и его меню -->
+  <Border Padding="24">
+    <StackPanel>
+      <ContentControl Content="{Binding Dialog}" />
+      <Border Margin="0,16,0,0"
+              Padding="12,8"
+              CornerRadius="8"
+              Background="{StaticResource DangerBgBrush}"
+              Visibility="{Binding Dialog.ServerError, Mode=OneWay, Converter={x:Static infra:StringEmptyToVisibilityConverter.Instance}}">
+        <TextBlock Style="{StaticResource ErrorText}"
+                   Margin="0"
+                   Text="{Binding Dialog.ServerError, Mode=OneWay}" />
+      </Border>
+      <Grid Margin="0,24,0,0">
+        <Button Style="{StaticResource SecondaryButton}"
+                HorizontalAlignment="Left"
+                Content="{Binding Dialog.CancelText, Mode=OneWay}"
+                Command="{Binding CancelCommand}" />
+        <Button Style="{StaticResource OtpConfirmButton}"
+                HorizontalAlignment="Right"
+                Content="{Binding Dialog.ConfirmText, Mode=OneWay}"
+                Command="{Binding ConfirmCommand}" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

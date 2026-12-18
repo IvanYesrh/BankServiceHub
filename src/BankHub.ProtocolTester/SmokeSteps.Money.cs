@@ -44,7 +44,8 @@ internal sealed partial class SmokeSteps
         {
             SmokeReport.Need(_depositDone && _accountB != 0, "пополнение и второй счёт");
             var request = new TransferRequest { FromAccountId = _accountA, ToAccountNumber = _numberB, Amount = 40m, Purpose = "smoke" };
-            var tx = await _client.CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);
+            // S18: перевод подтверждается одноразовым кодом из «СМС-центра»
+            var tx = await WithOtpAsync<TransactionDto>(ActionNames.TransfersExecute, request, code => request.Code = code);
             SmokeReport.Check(tx.Status == TransactionStatus.Success && tx.Direction == "Out" && tx.BalanceAfter == 60m,
                 $"статус {tx.Status}, остаток {tx.BalanceAfter}, ожидалось Success и 60");
             _transferDone = true;
@@ -119,7 +120,8 @@ internal sealed partial class SmokeSteps
 
             var clients = await _operator.CallAsync<PagedResult<ClientListItemDto>>(ActionNames.ClientsSearch,
                 new ClientsQuery { PageSize = 50 });
-            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId);
+            // S17: перевод другому клиенту возможен только проверенному и не заблокированному получателю
+            var other = clients.Items.FirstOrDefault(c => c.ClientId != _clientId && c.Verification == ClientStatus.Verified);
             SmokeReport.Need(other is not null, "второй клиент в системе (демо-данные)");
 
             var detail = await _operator.CallAsync<ClientDetailDto>(ActionNames.ClientsGet, new IdRequest { Id = other!.ClientId });
@@ -133,7 +135,7 @@ internal sealed partial class SmokeSteps
                 Amount = 10m,
                 Purpose = "smoke commission"
             };
-            var tx = await _client.CallAsync<TransactionDto>(ActionNames.TransfersExecute, request);
+            var tx = await WithOtpAsync<TransactionDto>(ActionNames.TransfersExecute, request, code => request.Code = code);
             SmokeReport.Check(tx.Status == TransactionStatus.Success && tx.Commission > 0m,
                 $"статус {tx.Status}, комиссия {tx.Commission}");
             // 1 % от 10,00 = 0,10 ниже минимума, поэтому комиссия 0,50: 60,00 − 10,00 − 0,50 = 49,50
